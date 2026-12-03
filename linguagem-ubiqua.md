@@ -34,7 +34,7 @@
 - **Inicialização da OS:** Abertura formal de uma ordem de serviço, que passa ao status "Recebida".
 - **Serviço Solicitado:** Serviço pedido explicitamente pelo cliente e adicionado à OS.
 - **Serviço Não Solicitado:** Serviço identificado pela empresa como necessário, mas não pedido pelo cliente. É adicionado à OS e passa pelo mesmo processo de aprovação.
-- **Adição de Peça à OS:** Inclusão de um item de estoque na OS como componente previsto do serviço.
+- **Adição de Peça à OS:** Inclusão de um item de estoque na OS como componente previsto do serviço. Feita pelo mecânico durante o diagnóstico, gera uma **reserva** do item e não baixa o estoque.
 - **Status da OS:** Estado atual da OS no fluxo. Os estados identificados são: Recebida, Em Diagnóstico, Aguardando Aprovação, Em Execução, Finalizada e Entregue.
 - **Consulta de Status:** Solicitação (via API) do estado atual da OS, que retorna o status vigente.
 
@@ -48,7 +48,7 @@
 
 - **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico.
 - **Aprovação do Orçamento:** Decisão do cliente que autoriza a execução do serviço.
-- **Reprovação do Orçamento:** Decisão do cliente que recusa o orçamento e impede a execução.
+- **Reprovação do Orçamento:** Decisão do cliente que recusa o orçamento e impede a execução. O atendente finaliza o atendimento e libera o veículo para entrega, e a OS vai direto para "Finalizada".
 - **Resposta por E-mail:** Canal pelo qual o cliente confirma ou recusa o orçamento.
 
 ## Execução e Entrega
@@ -60,7 +60,7 @@
 
 ## Notificações
 
-- **Notificação:** Comunicação enviada ao cliente sobre marcos relevantes. Os marcos são: orçamento gerado e serviço finalizado.
+- **Notificação:** Comunicação enviada ao cliente sobre marcos relevantes. Os marcos são: orçamento gerado e OS finalizada (com o serviço concluído ou após a reprovação do orçamento).
 - **Notificação por E-mail:** Notificação enviada pelo provedor de e-mail, com orçamento para aprovação ou aviso de conclusão.
 
 ## Estoque
@@ -69,9 +69,9 @@
 - **Cadastro de Peça/Insumo:** Registro de um novo item no catálogo, que pode ser editado, visualizado ou excluído.
 - **Entrada de Estoque:** Acréscimo de unidades de um item já cadastrado.
 - **Baixa de Estoque:** Redução automática da quantidade quando o item é usado em uma OS.
-- **Reserva de Peça:** Separação de um item para uma OS em execução.
-- **Abdicação de Reserva:** Liberação de uma peça antes reservada, que devolve o item à disponibilidade.
-- **Utilização de Peça:** Consumo efetivo do item em uma OS.
+- **Reserva de Peça:** Separação de um item para uma OS, que acontece quando a peça é adicionada à OS. O saldo em estoque ainda não é reduzido.
+- **Abdicação de Reserva:** Liberação de uma peça antes reservada e não utilizada na OS, que devolve o item à disponibilidade.
+- **Utilização de Peça:** Consumo efetivo de um item reservado em uma OS. É o que dispara a baixa de estoque.
 
 ## Políticas (Regras de Negócio)
 
@@ -81,8 +81,14 @@
 - **Orçamento Gerado → Notificação ao Cliente:** O cliente é avisado por e-mail e solicitado a aprovar.
 - **Início do Serviço → Status "Em Execução":** Iniciar a execução atualiza o status.
 - **Fim do Serviço → Status "Finalizada" e Notificação:** Concluir o serviço atualiza o status e avisa o cliente.
-- **Retirada do Bem → Status "Entregue":** A saída do bem registra a entrega.
+- **Orçamento Reprovado → Status "Finalizada":** Com a recusa, o atendente finaliza o atendimento sem executar o serviço, e a OS passa para "Finalizada".
+- **OS Finalizada → Notificação ao Cliente:** Em qualquer caminho (serviço concluído ou orçamento reprovado), o cliente é avisado por e-mail de que o veículo pode ser retirado.
+- **Retirada do Bem → Status "Entregue":** Quando o cliente retira o bem, o atendente sinaliza a entrega no sistema e a OS passa para "Entregue".
+- **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo.
 - **Uso de Peça → Baixa de Estoque:** Consumir um item em uma OS diminui o saldo.
+- **Peça Não Utilizada → Abdicação da Reserva:** Uma peça reservada e não usada volta à disponibilidade.
+- **OS Aberta Somente com Cliente e Veículo Identificados:** A OS só é iniciada depois que o cliente é identificado (ou cadastrado) pelo CPF/CNPJ e o veículo é identificado (ou cadastrado) na lista de veículos desse cliente.
+- **Itens da OS Somente no Diagnóstico:** Serviços solicitados, serviços não solicitados e peças são adicionados à OS pelo mecânico enquanto ela está "Em Diagnóstico".
 - **Validação de Documento e Identificador:** CPF/CNPJ e placa são validados antes de concluir os cadastros.
 - **Consulta de Status:** Uma requisição de consulta retorna o status atual da OS.
 
@@ -90,7 +96,7 @@
 
 - **Listagem de Clientes:** Visão geral dos clientes cadastrados.
 - **Veículos do Cliente:** Visão dos bens vinculados a um cliente.
-- **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento.
+- **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico.
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
 
