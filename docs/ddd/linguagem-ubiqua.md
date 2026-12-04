@@ -26,7 +26,7 @@
 - **Validação de Placa:** Verificação de que o identificador do veículo é válido antes de concluir o cadastro.
 - **Identificação de Cliente:** Busca de um cliente já existente no sistema. O resultado é "cliente identificado" ou "não identificado", e este último leva ao cadastro.
 - **Identificação de Veículo:** Busca do bem na lista de veículos do cliente. O resultado é "veículo identificado" ou "não identificado", e este último leva ao cadastro.
-- **Autenticação do Cliente:** Confirmação de identidade do cliente para que ele acesse o sistema.
+- **Autenticação do Cliente:** Confirmação da identidade do cliente para consultar suas OS. O cliente informa o CPF/CNPJ e a placa do veículo, e esse par serve como credencial. Não usa JWT, que é exigido apenas nas APIs administrativas.
 
 ## Atendimento e Ordem de Serviço
 
@@ -36,7 +36,7 @@
 - **Serviço Não Solicitado:** Serviço identificado pela empresa como necessário, mas não pedido pelo cliente. É adicionado à OS e passa pelo mesmo processo de aprovação.
 - **Adição de Peça à OS:** Inclusão de um item de estoque na OS como componente previsto do serviço. Feita pelo mecânico durante o diagnóstico, gera uma **reserva** do item e não baixa o estoque.
 - **Status da OS:** Estado atual da OS no fluxo. Os estados identificados são: Recebida, Em Diagnóstico, Aguardando Aprovação, Em Execução, Finalizada e Entregue.
-- **Consulta de Status:** Solicitação (via API) do estado atual da OS, que retorna o status vigente.
+- **Consulta de Status:** Solicitação (via API) do estado atual da OS, feita pelo cliente com CPF/CNPJ e placa do veículo. Retorna as OS daquele veículo com o status vigente de cada uma.
 
 ## Diagnóstico
 
@@ -91,6 +91,7 @@
 - **Itens da OS Somente no Diagnóstico:** Serviços solicitados, serviços não solicitados e peças são adicionados à OS pelo mecânico enquanto ela está "Em Diagnóstico".
 - **Validação de Documento e Identificador:** CPF/CNPJ e placa são validados antes de concluir os cadastros.
 - **Consulta de Status:** Uma requisição de consulta retorna o status atual da OS.
+- **Consulta de Status Somente com CPF/CNPJ e Placa Correspondentes:** O cliente informa o CPF/CNPJ e a placa do veículo, ambos validados com as mesmas regras do cadastro. A consulta só é atendida se a placa pertencer a um veículo daquele cliente. Qualquer divergência (documento inexistente, placa inexistente ou placa de outro cliente) recebe a mesma resposta de "não encontrado", para não revelar quais clientes ou placas estão cadastrados.
 
 ## Modelos de Leitura (Visões de Consulta)
 
@@ -99,4 +100,5 @@
 - **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico.
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
+- **Status das OS do Veículo:** Visão do cliente, obtida com CPF/CNPJ e placa, com as OS daquele veículo e o status atual de cada uma.
 

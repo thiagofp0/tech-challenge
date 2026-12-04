@@ -1,0 +1,40 @@
+# Sobe aplicação e banco juntos: docker compose up --build
+# No desenvolvimento (./mvnw spring-boot:run), o Spring sobe apenas o serviço postgres
+# (ver spring.docker.compose.start.arguments em application.yaml).
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-autorepair}
+      POSTGRES_USER: ${POSTGRES_USER:-autorepair}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-autorepair}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18+ images keep data under /var/lib/postgresql/<version>
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    image: autorepair:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-autorepair}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-autorepair}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-autorepair}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    labels:
+      # O suporte a Docker Compose do Spring Boot não deve tratar este serviço
+      org.springframework.boot.ignore: "true"
+
+volumes:
+  postgres-data:

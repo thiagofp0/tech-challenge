@@ -1,3 +1,8 @@
 spring:
   application:
     name: autorepair
+  docker:
+    compose:
+      start:
+        # Em ./mvnw spring-boot:run, sobe só o banco; a aplicação roda fora do contêiner
+        arguments: postgres

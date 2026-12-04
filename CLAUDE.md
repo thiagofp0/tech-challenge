@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Tech Challenge (Phase 1) backend for an auto repair shop: customers, vehicles, service orders, quotes and parts inventory. Java 25, Spring Boot 4.2, Spring Data JDBC (not JPA), Flyway, Spring Security OAuth2 client, springdoc OpenAPI, Lombok. The project is at skeleton stage: only `AutorepairApplication` exists under `com.techchallenge.autorepair`.
+Tech Challenge (Phase 1) backend for an auto repair shop: customers, vehicles, service orders, quotes and parts inventory. Java 25, Spring Boot 4.2, Spring Data JDBC (not JPA), Flyway, Spring Security OAuth2 resource server (app-issued JWT, see [ADR-0008](docs/adr/0008-jwt-nas-apis-administrativas.md)), springdoc OpenAPI, Lombok. The project is at skeleton stage: only `AutorepairApplication` exists under `com.techchallenge.autorepair`.
 
-The domain is defined in [linguagem-ubiqua.md](linguagem-ubiqua.md) (ubiquitous language, business policies, read models) and in the Event Storming board ([FigJam](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech), also exported as a PDF at the repo root). Read the glossary and the "Domain flows" section below before modeling anything.
+The domain is defined in [docs/ddd/linguagem-ubiqua.md](docs/ddd/linguagem-ubiqua.md) (ubiquitous language, business policies, read models) and in the Event Storming board ([FigJam](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech), exported to [docs/ddd/Event Storming - Pós-Tech.pdf](docs/ddd/Event%20Storming%20-%20Pós-Tech.pdf)). The challenge statement is [docs/ddd/Fase 1 - Tech Challenge.pdf](docs/ddd/Fase%201%20-%20Tech%20Challenge.pdf). Read the glossary and the "Domain flows" section below before modeling anything.
 
 ## Commands
 
@@ -20,7 +20,7 @@ On Windows use `mvnw.cmd` (or `./mvnw` from Git Bash).
 ./mvnw spring-boot:run                           # run the app
 ```
 
-`spring-boot-docker-compose` starts the services in `compose.yaml` automatically on `spring-boot:run`. The file is still empty (`services: {}`); PostgreSQL is the intended database. Flyway migrations go in `src/main/resources/db/migration`.
+`spring-boot-docker-compose` starts the services in `docker-compose.yml` automatically on `spring-boot:run`. It defines a PostgreSQL 18 service (credentials from `POSTGRES_*` env vars or a non-versioned `.env`, with dev defaults) and the `app` service built from the multi-stage `Dockerfile`. `docker compose up --build` starts both (the app waits for the database healthcheck); on `spring-boot:run` only `postgres` is started (`spring.docker.compose.start.arguments` in `application.yaml`). Docker Desktop must be running. Flyway migrations go in `src/main/resources/db/migration`.
 
 ## Conventions
 
@@ -43,47 +43,183 @@ On Windows use `mvnw.cmd` (or `./mvnw` from Git Bash).
 
 ## Domain flows (from the Event Storming)
 
-Aggregates: `Customer`, `Vehicle`, `ServiceOrder` (owns its requested/unrequested services, parts and the `Quote`), `InventoryItem`. Actors: customer, attendant, mechanic, administrator. External system: e-mail provider (outbound notifications **and** inbound customer replies).
+Source of truth: the final "Comandos, atores e políticas" / "Modelos de leitura e sistemas externos" timelines of the three flows on the FigJam board ([service order](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech?node-id=53-2307), [service order tracking](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech?node-id=29-2399), [parts and supplies](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech?node-id=53-2309)). The earlier timelines on the board (events in sequence, pivotal events, attention points) are drafts. Sticky texts are quoted in Portuguese below (as on the board) so they can be searched; the code uses the English names from the glossary.
 
-### 1. Service order creation and execution
-1. **Check-in (attendant):** start the attendance, look the customer up by `TaxId`. If not found, start registration → validate CPF/CNPJ → finish registration. Then look the plate up **in that customer's vehicle list**; if not found, start registration → validate `LicensePlate` → finish registration. A service order can only be opened once both customer and vehicle are identified.
-2. Opening the order sets it to `RECEIVED` automatically.
-3. **Diagnosis (mechanic):** the mechanic picks an order from the list of `RECEIVED` orders and starts diagnosis → `IN_DIAGNOSIS`. Only during diagnosis the mechanic adds requested services, unrequested services and parts to the order.
-4. Finishing diagnosis → `AWAITING_APPROVAL` **and** the quote is generated from the order's services and parts → policy sends the quote by e-mail asking for approval.
-5. **Decision (customer, by replying to the e-mail):**
-   - Approved → mechanic starts the service → `IN_PROGRESS` → mechanic finishes the service → `FINISHED`.
-   - Rejected → attendant closes the attendance and releases the vehicle → `FINISHED` (no execution).
-6. On `FINISHED` the customer is notified by e-mail. When the customer picks the vehicle up, the attendant marks it delivered → `DELIVERED`.
+- **Aggregates:** `Customer`, `Vehicle` (belongs to a customer), `ServiceOrder` (owns its requested services, unrequested services, parts/supplies and the `Quote`), `InventoryItem`.
+- **Actors:** customer (*Cliente*), attendant (*Atendente*), mechanic (*Mecânico*), administrator (*Administrador*).
+- **External system:** e-mail provider (*Provedor de serviço de email*), used both **outbound** (quote and "service finished" notifications) and **inbound** (the customer's reply approving or rejecting the quote).
+- **Notation:** `CMD` command, `EV` domain event, `POL` policy, `ML` read model, `SE` external system. `A → B` means "A leads to B".
 
-Status changes are never set directly by a client: each is a policy reacting to a domain event (order opened, diagnosis started/finished, service started/finished, vehicle picked up, quote rejected). Enforce valid transitions in the `ServiceOrder` aggregate.
+Pattern used across the board: an actor issues a command, the aggregate emits an event, and **every status change is a policy reacting to an event** (`EV → POL → CMD "change status" → EV "status changed to X"`). No API lets a client set a status directly. The `ServiceOrder` aggregate enforces the transitions:
 
-### 2. Service order tracking (customer)
-- Customer receives the quote e-mail and replies confirming or rejecting; the reply arrives through the e-mail provider and drives the decision above.
-- Customer queries the order status through the API; the policy simply returns the current status (requires customer authentication).
-- Customer is notified by e-mail when the quote is generated and when the service is finished.
+```text
+RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL ─┬─ approved → IN_PROGRESS → FINISHED → DELIVERED
+                                             └─ rejected ────────────────→ FINISHED → DELIVERED
+```
 
-### 3. Parts and supplies management
-- **Administrator:** registers an `InventoryItem`, adds stock to an existing item, and views/edits/deletes items (selected from the item list).
-- **Mechanic:** adding a part to an order **reserves** it (does not deduct stock). Using it in the order deducts the used quantity from stock (policy). Not using it releases the reservation back to availability.
+### 1. Service order: creation and execution (*Ordem de Serviço*)
+
+#### 1.1 Check-in and customer identification
+
+1. Customer arrives: `CMD` "Inicia atendimento" (the actor on the board is the **customer**) → `EV` "Atendimento foi iniciado".
+2. Attendant, from `ML` "Tela de listagem de clientes": `CMD` "Pesquisa cadastro do cliente no sistema" (by `TaxId`), two outcomes:
+   - `EV` "Cliente identificado" → go to 1.2.
+   - `EV` "Cliente não identificado" → registration sub-flow:
+     1. Attendant: `CMD` "Inicia cadastro do cliente" → `EV` "Cadastro foi iniciado".
+     2. `POL` "Validar CPF/CNPJ do novo cliente" → `CMD` "Valida CPF/CNPJ do novo cliente" → `EV` "CPF/CNPJ validado".
+     3. Attendant: `CMD` "Finaliza cadastro do cliente" → `EV` "Cliente cadastrado".
+     4. Back to the customer search, which now ends in "Cliente identificado".
+
+#### 1.2 Vehicle identification
+
+1. Attendant, from `ML` "Tela de veículos do cliente": `CMD` "Pesquisa placa do veículo **na lista de veículos do cliente**" (the plate is searched only among that customer's vehicles), two outcomes:
+   - `EV` "Veículo identificado" → go to 1.3.
+   - `EV` "Veículo não identificado" → registration sub-flow:
+     1. Attendant: `CMD` "Inicia cadastro do veículo" → `EV` "Cadastro foi iniciado".
+     2. `POL` "Validar placa do veículo" → `CMD` "Valida placa do veículo" → `EV` "Placa validada".
+     3. Attendant: `CMD` "Finaliza cadastro do veículo" → `EV` "Veículo cadastrado".
+     4. Back to the plate search, which now ends in "Veículo identificado".
+2. The vehicle record holds plate, brand, model and year (challenge requirement).
+
+#### 1.3 Opening the order → `RECEIVED`
+
+1. Only after the customer **and** the vehicle are identified. Attendant: `CMD` "Inicializa ordem de serviço" → `EV` "OS foi iniciada".
+2. `POL` "Quando iniciar a OS alterar o status para Recebida" → `CMD` "Altera o status da OS para Recebida" → `EV` "Status da OS alterado para Recebida".
+
+#### 1.4 Diagnosis → `IN_DIAGNOSIS`
+
+1. Mechanic picks the order from `ML` "Tela de listagem de OS Recebidas" (work queue): `CMD` "Inicia o diagnóstico no sistema" → `EV` "Diagnóstico iniciado no sistema".
+2. `POL` "Quando iniciar o diagnóstico, mudar o status para Em diagnóstico" → `CMD` "Altera o status da OS para Em diagnóstico" → `EV` "Status da OS alterado para Em diagnóstico".
+3. While `IN_DIAGNOSIS`, the mechanic may issue, in any order and any number of times:
+   - `CMD` "Adiciona serviço solicitado pelo cliente à OS" → `EV` "Serviço solicitado foi adicionado à OS" (a `RepairService` the customer asked for).
+   - `CMD` "Adiciona serviço não solicitado pelo cliente à OS" → `EV` "Serviço não solicitado adicionado à OS" (an extra service the mechanic found necessary; keep requested and unrequested distinguishable).
+   - `CMD` "Adiciona peça à OS" → `EV` "Peça adicionada à OS" (this **reserves** stock, see flow 3).
+
+#### 1.5 End of diagnosis → `AWAITING_APPROVAL` + quote
+
+1. Mechanic: `CMD` "Finaliza o diagnóstico no sistema" → `EV` "Diagnóstico finalizado".
+2. `POL` "Quando o diagnóstico é finalizado o status muda para Aguardando Aprovação e gera o orçamento" → `CMD` "Muda status para Aguardando aprovação e Gera orçamento" → `EV` "Orçamento gerado". The status change and the quote generation are one step (same transaction). The `Quote` is computed automatically from the order's services and parts.
+3. `POL` "Quando orçamento da OS é gerado, enviar notificação para o email do cliente solicitando aprovação" → `CMD` "Envia notificação via email" → `SE` e-mail provider → `EV` "Notificação enviada".
+
+#### 1.6 Customer decision (by e-mail reply)
+
+1. Customer: `CMD` "Avalia o orçamento da OS e responde o email com a decisão" → `SE` e-mail provider (inbound) → one of:
+   - `EV` "Orçamento aprovado" → 1.7.
+   - `EV` "Orçamento reprovado" → 1.8.
+2. The challenge requires the approval or rejection to be **recorded** on the order/quote.
+
+#### 1.7 Approved: execution → `IN_PROGRESS` → `FINISHED`
+
+1. Mechanic: `CMD` "Inicia serviço no sistema" → `EV` "Serviço iniciado no sistema".
+2. `POL` "Quando o serviço é iniciado no sistema o status da OS é mudado para Em Execução" → `CMD` "Muda status da OS para Em execução" → `EV` "Status da OS alterado para Em Execução".
+3. Mechanic: `CMD` "Finaliza o serviço no veículo" → `EV` "Serviço finalizado".
+4. `POL` "Quando o serviço é finalizado no sistema, o status da OS muda para Finalizada" → `CMD` "Muda status da OS para Finalizada" → `EV` "Status da OS alterado para Finalizada".
+5. The start and finish timestamps of the execution feed the "average service execution time" metric required by the challenge.
+
+#### 1.8 Rejected: closing without execution → `FINISHED`
+
+1. Attendant: `CMD` "Finaliza o atendimento e libera o veículo para entrega" → `EV` "Atendimento finalizado".
+2. `POL` "Quando o atendimento é finalizado no sistema, o status da OS muda para Finalizada" → `CMD` "Muda status da OS para Finalizada" → the same `EV` "Status da OS alterado para Finalizada".
+
+#### 1.9 Notification and delivery → `DELIVERED` (common to both branches)
+
+1. `POL` "Quando o serviço é Finalizado, o cliente é notificado por email" → `CMD` "Envia email avisando que foi finalizado o serviço" → `SE` e-mail provider → `EV` "Cliente foi notificado via email". On the board this also runs after a rejection (status is `FINISHED` in both cases).
+2. Customer: `CMD` "Busca o veículo na oficina" → `EV` "Veículo foi retirado da oficina".
+3. Attendant: `CMD` "Sinaliza que veículo foi entregue no sistema" → `EV` "Veículo sinalizado como entregue".
+4. `POL` "Quando o veículo é retirado da oficina status muda para Entregue" → `CMD` "Alterar status para Entregue" → `EV` "Status da OS alterado para Entregue". `DELIVERED` is final.
+
+### 2. Service order tracking (*Acompanhamento de OS*, customer's point of view)
+
+This flow is the customer side of steps 1.5 to 1.9:
+
+1. `POL` "Quando orçamento da OS é gerado, enviar notificação para o email do cliente solicitando aprovação" → `CMD` "Envia notificação via email" → `SE` e-mail provider → `EV` "Orçamento recebido por email".
+2. Customer: `CMD` "Avalia o orçamento da OS e responde o email com a decisão" → `SE` e-mail provider → one of:
+   - `EV` "Email respondido confirmando" (→ "Orçamento aprovado" in flow 1).
+   - `EV` "Email respondido recusando" (→ "Orçamento reprovado" in flow 1); on the board this goes straight to the "service finished" notification policy (step 4 here), since the order is closed without execution.
+3. Status query via API. Customer: `CMD` "Consulta pelo status da OS realizada na API" → `EV` "Consultou pelo status da OS realizada na API" → `POL` "Quando uma requisição para retornar o status da OS é recebida, retorna o status atual da OS" → `CMD` "Retornar o status atual da OS" → `EV` "Status da OS obtida na API". It is a read-only query and does not change state; the board draws it after the approval, but in practice it can happen at any status.
+   - **Customer identification (team decision, not on the board):** the endpoint does not use JWT. The customer must send **both** their `TaxId` (CPF/CNPJ) and the vehicle's `LicensePlate`; the pair acts as the credential.
+   - Both values are validated with the same rules as registration. The query only succeeds when the vehicle with that plate belongs to the customer with that `TaxId`; it returns that vehicle's service orders with their current status.
+   - Any mismatch (unknown `TaxId`, unknown plate, or a plate from another customer) gets the same "not found" response, so the endpoint does not reveal which customers or plates exist.
+   - The JWT requirement applies only to the administrative APIs.
+4. `POL` "Quando o serviço é Finalizado, o cliente é notificado por email" → `CMD` "Envia email avisando que foi finalizado o serviço" → `SE` e-mail provider → `EV` "Cliente foi notificado via email".
+
+So the customer receives exactly two e-mails: the quote asking for approval, and the "service finished" notice. The reply to the first is the only way the customer acts on the order.
+
+### 3. Parts and supplies management (*Peças e Insumos*)
+
+`InventoryItem` covers both parts (`PART`) and supplies (`SUPPLY`). Stock has two quantities to keep apart: **on hand** and **reserved** (available = on hand − reserved).
+
+#### 3.1 Stock lifecycle (main timeline)
+
+1. Administrator: `CMD` "Cadastrar nova peça/insumo" → `EV` "Cadastrou peça nova/insumo".
+2. Administrator: `CMD` "Adicionar mais exemplares do item no estoque" → `EV` "Adicionou mais exemplares da peça/insumo no estoque" (increases on-hand quantity of an existing item).
+3. Mechanic, from `ML` "Listagem de peças cadastradas": `CMD` "Adiciona peça/insumo à OS" → `EV` "Reservou peça para OS em execução". Adding to an order **only reserves**; on-hand stock is not touched. This is the same command as "Adiciona peça à OS" in step 1.4 (during diagnosis).
+4. Then, for each reserved item, the mechanic either:
+   - **uses it:** `CMD` "Utiliza peça/insumo na OS" → `EV` "Utilizou peça/insumo em OS" → `POL` "Quando uma peça/insumo é utilizada em uma OS, diminui-se a quantidade utilizada do item no estoque" → `CMD` "Subtrai a quantidade utilizada na OS do estoque" → `EV` "Diminuiu x unidades da peça/insumo no estoque" (deducts the quantity actually used and consumes the reservation);
+   - **does not use it:** `CMD` "Não Utiliza peça/insumo na OS" → `EV` "Abdicou da reserva da peça/insumo" (the reservation is released and the quantity becomes available again; on-hand stock is unchanged).
+
+#### 3.2 Administrative timelines
+
+All three start from `ML` "Listagem de peças cadastradas" → Administrator: `CMD` "Identifica a peça/insumo no sistema" → `EV` "Peça foi identificada".
+
+- **Edit:** from `ML` "Tela de detalhes do item", `CMD` "Altera os detalhes da peça/insumo" → `EV` "Editou os detalhes da peça/insumo".
+- **View:** from `ML` "Tela de detalhes do item", `CMD` "Visualiza os detalhes do item" → `EV` "Visualizou os detalhes da peça/insumo".
+- **Delete:** `CMD` "Exclui o cadastro do item" → `EV` "Excluiu o registro da peça/insumo".
 
 ### Read models
-Customer list, customer's vehicles, list of `RECEIVED` service orders (mechanic's work queue), inventory item list (with stock), item details.
 
-### Open questions on the board
-How the mechanic is assigned, exactly how customer/vehicle/CPF-CNPJ/plate are identified and validated, how the customer views the quote and how the e-mail reply is parsed. Ask before assuming.
+| Board (`ML`) | Used by | Feeds |
+|---|---|---|
+| Tela de listagem de clientes | Attendant | customer search by `TaxId` (1.1) |
+| Tela de veículos do cliente | Attendant | plate search within the customer's vehicles (1.2) |
+| Tela de listagem de OS Recebidas | Mechanic | picking an order to diagnose (1.4) |
+| Listagem de peças cadastradas | Mechanic, administrator | adding a part to an order (3.1), identifying an item (3.2) |
+| Tela de detalhes do item | Administrator | viewing/editing an item (3.2) |
+
+Plus the customer-facing status query, identified by `TaxId` + `LicensePlate` (flow 2, step 3).
+
+### Interpretations and gaps (not explicit on the board)
+
+Confirmed by the user (recorded in the ADRs):
+
+- **When parts are used** ([ADR-0009](docs/adr/0009-reserva-e-baixa-de-estoque.md)): parts are reserved during diagnosis (1.4); use/not-use of each item is decided during execution (`IN_PROGRESS`, 1.7). On a rejected quote (1.8) all of the order's reservations are released, without touching on-hand stock.
+- **Deleting an `InventoryItem`** ([ADR-0009](docs/adr/0009-reserva-e-baixa-de-estoque.md)): forbidden when the item has reservations or appears in any order.
+- **Customer decision on the quote** ([ADR-0010](docs/adr/0010-decisao-do-orcamento-por-email.md)): a single core use case (approve/reject). In phase 1 the quote e-mail carries approve/reject links with a single-use token that call a public REST endpoint; an inbound e-mail adapter may be added later for the same use case.
+- **Status `AWAITING_APPROVAL`** has no dedicated "status changed" event on the board: it is set by the same command that generates the quote ([ADR-0006](docs/adr/0006-status-da-os-por-politicas.md)).
+
+Open questions still marked on the board (diamonds): how the customer and the vehicle are identified, how CPF/CNPJ and the plate are validated, how the mechanic is assigned, how the customer sees the quote, how the customer approves/rejects it, how the customer is notified and how the reply is shaped. Ask before assuming.
+
+### Challenge requirements outside the three flows
+
+From [docs/ddd/Fase 1 - Tech Challenge.pdf](docs/ddd/Fase%201%20-%20Tech%20Challenge.pdf), to be covered even though the board does not draw them:
+
+- CRUD of customers, vehicles, services (`RepairService` catalog) and parts/supplies with stock control.
+- Listing and detail of service orders.
+- Average service execution time (monitoring or calculation).
+- JWT authentication for the administrative APIs; validation of CPF/CNPJ and license plate.
+- Proper transaction handling in the main flows (e.g. status change + quote generation; usage + stock deduction).
+- Unit tests, integration tests of the main flows, and at least 80% coverage on the critical domains.
+- RESTful API documented with Swagger/OpenAPI, Dockerfile, `docker-compose.yml`, and a README with the justification for the database choice.
 
 ## Architecture
 
-Hexagonal, with a **purely technical** package split under `com.techchallenge.autorepair`. Do not subdivide by bounded context (e.g. no `customer/`, `serviceorder/`, `inventory/` subpackages): this was tried and explicitly reverted.
+Hexagonal, with a package split **by layer only** (`core` and `infrastructure`) under `com.techchallenge.autorepair`. Do not subdivide by bounded context (no `customer/`, `serviceorder/`, `inventory/` subpackages), and keep the existing folders as they are. Decision recorded in [ADR-0002](docs/adr/0002-arquitetura-hexagonal.md); architecture decisions are recorded as ADRs in [docs/adr](docs/adr/README.md).
 
-```
+```text
 core/
-  domain/models, domain/enums, domain/services
-  application/usecases, application/ports     # port interfaces (repositories, notification)
+  domain/models               # aggregates, entities, value objects
+  domain/enums
+  application                 # use cases and port interfaces (repositories, notification)
+  services                    # domain services
 infrastructure/
-  controllers, persistence/repository, mappers, adapters
-  config                                      # all Spring configuration lives here only
+  controllers                 # inbound REST adapters
+  dto/apimodel                # API request/response models
+  dto/dbmodel                 # persistence models
+  mappers                     # domain <-> apimodel <-> dbmodel
+  plugin/clients              # external system clients (e-mail provider)
+  plugin/repositories         # persistence port implementations
+  plugin/config               # all Spring configuration lives here only
 ```
 
-- `core` must not depend on `infrastructure`, Spring or persistence frameworks. Ports are interfaces in `core/application/ports`; their implementations live in `infrastructure`.
+- `core` must not depend on `infrastructure`, Spring or persistence frameworks (enforce with an ArchUnit test). Ports are interfaces in `core`; their implementations live in `infrastructure`.
 - Business policies from the glossary (status transitions, quote generation at the end of diagnosis, part reservation/release and stock deduction on usage, customer e-mail notifications) belong in `core`. The e-mail provider is both an outbound adapter (notifications) and an inbound one (quote approval/rejection replies).
