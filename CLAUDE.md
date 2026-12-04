@@ -41,7 +41,7 @@ On Windows use `mvnw.cmd` (or `./mvnw` from Git Bash).
 
   Service order status: `RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL → IN_PROGRESS → FINISHED → DELIVERED`, plus the rejection branch `AWAITING_APPROVAL → FINISHED` (see below).
 
-- **SQL lives in `.sql` files, never inline in Java.** Each statement gets its own file in a `sql/` folder under `src/main/resources`, mirroring the package of the class that uses it (e.g. a class in `infrastructure/plugin/config` reads `src/main/resources/com/techchallenge/autorepair/infrastructure/plugin/config/sql/insert_app_user.sql`). Load it relative to the class (`new ClassPathResource("sql/<file>.sql", TheClass.class)`). Flyway migrations stay in `src/main/resources/db/migration`.
+- **SQL lives in `.sql` files, never inline in Java.** Each statement gets its own file in a `sql/` folder under `src/main/resources`, mirroring the package of the class that uses it (e.g. a class in `infrastructure/plugin/config/initialadmin` reads `src/main/resources/com/techchallenge/autorepair/infrastructure/plugin/config/initialadmin/sql/insert_app_user.sql`). Load it relative to the class (`new ClassPathResource("sql/<file>.sql", TheClass.class)`). Flyway migrations stay in `src/main/resources/db/migration`.
 - **Closed sets of values are domain enums.** Roles, statuses, types and any field with a small fixed set of values are enums in `core/domain/enums` (e.g. `UserRole`, `ServiceOrderStatus`, `DocumentType`). Everywhere else (infrastructure, SQL parameters, mappers) imports the enum from the domain; never repeat the values as string literals or constants.
 
 ## Domain flows (from the Event Storming)
@@ -221,7 +221,7 @@ infrastructure/
   mappers                     # domain <-> apimodel <-> dbmodel
   plugin/clients              # external system clients (e-mail provider)
   plugin/repositories         # persistence port implementations
-  plugin/config               # all Spring configuration lives here only
+  plugin/config               # all Spring configuration lives here only, in subpackages by concern (openapi/, security/, initialadmin/, ...)
 ```
 
 - `core` must not depend on `infrastructure`, Spring or persistence frameworks (enforce with an ArchUnit test). Ports are interfaces in `core`; their implementations live in `infrastructure`.

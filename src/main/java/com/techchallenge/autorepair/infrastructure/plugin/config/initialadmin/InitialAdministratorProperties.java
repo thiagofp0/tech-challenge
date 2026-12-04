@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.infrastructure.plugin.config;
+package com.techchallenge.autorepair.infrastructure.plugin.config.initialadmin;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

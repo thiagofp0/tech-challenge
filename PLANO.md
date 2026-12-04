@@ -57,7 +57,7 @@
 - [x] Criar o `Dockerfile` da aplicação
 - [x] Criar o `docker-compose.yml` com aplicação e banco
 - [x] Criar o `.env.example` e garantir que nenhum segredo vai para o repositório
-- [ ] Configurar o Swagger/OpenAPI
+- [x] Configurar o Swagger/OpenAPI
 - [ ] Configurar o tratamento global de exceções e o padrão de erros da API
 - [ ] Configurar a ferramenta de cobertura (JaCoCo)
 - [ ] Montar o pipeline de CI (build + testes + cobertura)

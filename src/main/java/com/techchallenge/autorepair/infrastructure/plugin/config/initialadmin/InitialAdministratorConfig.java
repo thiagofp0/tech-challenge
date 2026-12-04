@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.infrastructure.plugin.config;
+package com.techchallenge.autorepair.infrastructure.plugin.config.initialadmin;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
