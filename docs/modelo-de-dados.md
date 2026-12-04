@@ -263,7 +263,7 @@ Confirmadas em 2026-12-03:
    `ADMIN_USERNAME`, `ADMIN_PASSWORD` e `ADMIN_NAME` (ver `.env.example`). Ele só é
    criado se ainda não houver nenhum usuário com papel `ADMINISTRATOR`; sem
    `ADMIN_PASSWORD`, nada é criado e a aplicação registra um aviso. Implementação:
-   `InitialAdministratorConfig`, em `infrastructure/plugin/config`.
+   `InitialAdministratorConfig`, em `infrastructure/plugin/config/initialadmin`.
 6. **Placa única no sistema todo:** se o veículo for vendido para outro cliente, o
    registro troca de dono (`customer_id` muda); não se cria um registro novo. As OS
    antigas continuam com o dono da época em `service_order.customer_id`.

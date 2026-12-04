@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.infrastructure.plugin.config;
+package com.techchallenge.autorepair.infrastructure.plugin.config.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

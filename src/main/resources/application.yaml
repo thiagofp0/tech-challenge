@@ -17,3 +17,13 @@ app:
     username: ${ADMIN_USERNAME:admin}
     password: ${ADMIN_PASSWORD:}
     name: ${ADMIN_NAME:Administrador}
+  # Metadados do Swagger/OpenAPI. A versão é preenchida pelo Maven a partir do pom.xml.
+  openapi:
+    title: Autorepair API
+    description: API da oficina mecânica (Tech Challenge, Fase 1).
+    version: '@project.version@'
+
+springdoc:
+  swagger-ui:
+    # Mantém o token informado em "Authorize" ao recarregar a página
+    persist-authorization: true
