@@ -39,7 +39,7 @@ segue um glossário único:
 | Orçamento | `Quote` |
 | Peça/Insumo | `InventoryItem` (tipo `PART` / `SUPPLY`) |
 | Serviço do catálogo | `RepairService` |
-| CPF/CNPJ | `TaxId` |
+| CPF/CNPJ | `documentNumber` + `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) |
 | Placa | `LicensePlate` |
 | Dinheiro | `Money` |
 

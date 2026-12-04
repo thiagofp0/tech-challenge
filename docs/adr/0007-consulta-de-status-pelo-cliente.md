@@ -25,8 +25,8 @@ como o cliente se identifica nessa consulta.
 
 ## Decisão
 
-A consulta de status **não usa JWT**. O cliente informa **o seu `TaxId` (CPF/CNPJ)
-e a `LicensePlate` do veículo**, e o par funciona como credencial:
+A consulta de status **não usa JWT**. O cliente informa **o seu documento (`documentType`
+CPF ou CNPJ e `documentNumber`) e a `LicensePlate` do veículo**, e o par funciona como credencial:
 
 - os dois valores passam pelas mesmas validações do cadastro;
 - a consulta só tem sucesso se o veículo com aquela placa pertencer ao cliente com

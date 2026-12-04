@@ -20,7 +20,7 @@ Fluxos do board:
 | Cliente identificado | `CustomerIdentified` |
 | Cliente não identificado | `CustomerNotFound` |
 | Cadastro foi iniciado (cliente) | `CustomerRegistrationStarted` |
-| CPF/CNPJ validado | `TaxIdValidated` |
+| CPF/CNPJ validado | `DocumentValidated` |
 | Cliente cadastrado | `CustomerRegistered` |
 | Veículo identificado | `VehicleIdentified` |
 | Veículo não identificado | `VehicleNotFound` |
@@ -172,11 +172,11 @@ Além do board, o desafio exige o CRUD de clientes, veículos, serviços do cat�
 
 | Agregado | Raiz (código) | Conteúdo | Referências externas (por id) |
 |---|---|---|---|
-| Cliente | `Customer` | dados do cliente, `TaxId`, e-mail | — |
+| Cliente | `Customer` | dados do cliente, documento (`documentType` + `documentNumber`), e-mail | — |
 | Veículo | `Vehicle` | placa, marca, modelo, ano | `Customer` |
-| Ordem de Serviço | `ServiceOrder` | status, histórico de status, serviços (solicitados e não solicitados), peças/insumos, orçamento | `Customer`, `Vehicle`, `RepairService`, `InventoryItem` |
-| Peça/Insumo | `InventoryItem` | tipo (`PART`/`SUPPLY`), preço, quantidade em estoque, quantidade reservada | — |
-| Serviço do catálogo | `RepairService` | nome, descrição, preço | — |
+| Ordem de Serviço | `ServiceOrder` | status, histórico de status, mecânico responsável, serviços (solicitados e não solicitados), peças/insumos, orçamento | `Customer`, `Vehicle`, `RepairService`, `InventoryItem`, mecânico (usuário interno) |
+| Peça/Insumo | `InventoryItem` | tipo (`PART`/`SUPPLY`), unidade de medida, preço, quantidade em estoque, quantidade reservada | — |
+| Serviço do catálogo | `RepairService` | nome, descrição, preço, ativo/inativo | — |
 
 A **Ordem de Serviço** é o agregado central: ela concentra as regras de transição de status e de geração do orçamento. A reserva e a baixa de estoque são do **InventoryItem**, que reage aos eventos da OS. Assim, cada transação altera um agregado só, e a consistência entre os dois é garantida pelas políticas.
 
@@ -184,7 +184,7 @@ A **Ordem de Serviço** é o agregado central: ela concentra as regras de transi
 
 | Entidade | No código | Agregado | Identidade |
 |---|---|---|---|
-| Cliente | `Customer` | Cliente (raiz) | id; único por `TaxId` |
+| Cliente | `Customer` | Cliente (raiz) | id; único por `documentType` + `documentNumber` |
 | Veículo | `Vehicle` | Veículo (raiz) | id; único por `LicensePlate` |
 | Ordem de Serviço | `ServiceOrder` | OS (raiz) | id |
 | Serviço da OS | `ServiceOrderService` | OS | id; aponta para o `RepairService` e indica se foi solicitado ou não pelo cliente |
@@ -197,11 +197,13 @@ A **Ordem de Serviço** é o agregado central: ela concentra as regras de transi
 
 | Objeto de valor | No código | Regras |
 |---|---|---|
-| CPF/CNPJ | `TaxId` | aceita CPF (11 dígitos) ou CNPJ (14 dígitos), com validação dos dígitos verificadores; guardado sem máscara |
+| Número do documento | `documentNumber` | CPF (11 dígitos) ou CNPJ (14 caracteres), conforme o `documentType`, com validação dos dígitos verificadores; guardado sem máscara |
+| Tipo de documento | `DocumentType` (enum) | `CPF`, `CNPJ` |
 | Placa | `LicensePlate` | formato antigo (`AAA9999`) ou Mercosul (`AAA9A99`); normalizado em maiúsculas, sem hífen |
 | Dinheiro | `Money` | valor decimal não negativo, em BRL; usado em preços e no total do orçamento |
 | E-mail | `Email` | formato válido; destino das notificações |
-| Quantidade | `Quantity` | inteiro não negativo; usada em estoque, reserva e uso |
+| Quantidade | `Quantity` | decimal não negativo, com até 3 casas, na unidade de medida do item; usada em estoque, reserva e uso |
+| Unidade de medida | `UnitOfMeasure` (enum) | `UNIT`, `LITER`, `KILOGRAM`, `METER` |
 | Dados do veículo | marca, modelo e ano em `Vehicle` | ano dentro de um intervalo válido |
 | Mudança de status | `StatusChange` | status + data/hora; forma o histórico da OS e permite calcular o tempo médio de execução (de Em execução até Finalizada) |
 | Status da OS | `ServiceOrderStatus` (enum) | `RECEIVED`, `IN_DIAGNOSIS`, `AWAITING_APPROVAL`, `IN_PROGRESS`, `FINISHED`, `DELIVERED` |

@@ -35,11 +35,14 @@ On Windows use `mvnw.cmd` (or `./mvnw` from Git Bash).
   | Orçamento | `Quote` |
   | Peça/Insumo | `InventoryItem` (type `PART` / `SUPPLY`) |
   | Serviço do catálogo | `RepairService` |
-  | CPF/CNPJ | `TaxId` |
+  | CPF/CNPJ | `documentNumber` + `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) |
   | Placa | `LicensePlate` |
   | Dinheiro | `Money` |
 
   Service order status: `RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL → IN_PROGRESS → FINISHED → DELIVERED`, plus the rejection branch `AWAITING_APPROVAL → FINISHED` (see below).
+
+- **SQL lives in `.sql` files, never inline in Java.** Each statement gets its own file in a `sql/` folder under `src/main/resources`, mirroring the package of the class that uses it (e.g. a class in `infrastructure/plugin/config` reads `src/main/resources/com/techchallenge/autorepair/infrastructure/plugin/config/sql/insert_app_user.sql`). Load it relative to the class (`new ClassPathResource("sql/<file>.sql", TheClass.class)`). Flyway migrations stay in `src/main/resources/db/migration`.
+- **Closed sets of values are domain enums.** Roles, statuses, types and any field with a small fixed set of values are enums in `core/domain/enums` (e.g. `UserRole`, `ServiceOrderStatus`, `DocumentType`). Everywhere else (infrastructure, SQL parameters, mappers) imports the enum from the domain; never repeat the values as string literals or constants.
 
 ## Domain flows (from the Event Storming)
 
@@ -62,7 +65,7 @@ RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL ─┬─ approved → IN_PROGRE
 #### 1.1 Check-in and customer identification
 
 1. Customer arrives: `CMD` "Inicia atendimento" (the actor on the board is the **customer**) → `EV` "Atendimento foi iniciado".
-2. Attendant, from `ML` "Tela de listagem de clientes": `CMD` "Pesquisa cadastro do cliente no sistema" (by `TaxId`), two outcomes:
+2. Attendant, from `ML` "Tela de listagem de clientes": `CMD` "Pesquisa cadastro do cliente no sistema" (by `documentType` + `documentNumber`), two outcomes:
    - `EV` "Cliente identificado" → go to 1.2.
    - `EV` "Cliente não identificado" → registration sub-flow:
      1. Attendant: `CMD` "Inicia cadastro do cliente" → `EV` "Cadastro foi iniciado".
@@ -137,9 +140,9 @@ This flow is the customer side of steps 1.5 to 1.9:
    - `EV` "Email respondido confirmando" (→ "Orçamento aprovado" in flow 1).
    - `EV` "Email respondido recusando" (→ "Orçamento reprovado" in flow 1); on the board this goes straight to the "service finished" notification policy (step 4 here), since the order is closed without execution.
 3. Status query via API. Customer: `CMD` "Consulta pelo status da OS realizada na API" → `EV` "Consultou pelo status da OS realizada na API" → `POL` "Quando uma requisição para retornar o status da OS é recebida, retorna o status atual da OS" → `CMD` "Retornar o status atual da OS" → `EV` "Status da OS obtida na API". It is a read-only query and does not change state; the board draws it after the approval, but in practice it can happen at any status.
-   - **Customer identification (team decision, not on the board):** the endpoint does not use JWT. The customer must send **both** their `TaxId` (CPF/CNPJ) and the vehicle's `LicensePlate`; the pair acts as the credential.
-   - Both values are validated with the same rules as registration. The query only succeeds when the vehicle with that plate belongs to the customer with that `TaxId`; it returns that vehicle's service orders with their current status.
-   - Any mismatch (unknown `TaxId`, unknown plate, or a plate from another customer) gets the same "not found" response, so the endpoint does not reveal which customers or plates exist.
+   - **Customer identification (team decision, not on the board):** the endpoint does not use JWT. The customer must send **both** their document (`documentType` CPF/CNPJ + `documentNumber`) and the vehicle's `LicensePlate`; the pair acts as the credential.
+   - Both values are validated with the same rules as registration. The query only succeeds when the vehicle with that plate belongs to the customer with that document; it returns that vehicle's service orders with their current status.
+   - Any mismatch (unknown document, unknown plate, or a plate from another customer) gets the same "not found" response, so the endpoint does not reveal which customers or plates exist.
    - The JWT requirement applies only to the administrative APIs.
 4. `POL` "Quando o serviço é Finalizado, o cliente é notificado por email" → `CMD` "Envia email avisando que foi finalizado o serviço" → `SE` e-mail provider → `EV` "Cliente foi notificado via email".
 
@@ -170,13 +173,13 @@ All three start from `ML` "Listagem de peças cadastradas" → Administrator: `C
 
 | Board (`ML`) | Used by | Feeds |
 |---|---|---|
-| Tela de listagem de clientes | Attendant | customer search by `TaxId` (1.1) |
+| Tela de listagem de clientes | Attendant | customer search by `documentType` + `documentNumber` (1.1) |
 | Tela de veículos do cliente | Attendant | plate search within the customer's vehicles (1.2) |
 | Tela de listagem de OS Recebidas | Mechanic | picking an order to diagnose (1.4) |
 | Listagem de peças cadastradas | Mechanic, administrator | adding a part to an order (3.1), identifying an item (3.2) |
 | Tela de detalhes do item | Administrator | viewing/editing an item (3.2) |
 
-Plus the customer-facing status query, identified by `TaxId` + `LicensePlate` (flow 2, step 3).
+Plus the customer-facing status query, identified by document (`documentType` + `documentNumber`) + `LicensePlate` (flow 2, step 3).
 
 ### Interpretations and gaps (not explicit on the board)
 
