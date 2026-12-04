@@ -1,0 +1,29 @@
+# Architecture Decision Records (ADR)
+
+Registro das decisões arquiteturais do projeto. Cada ADR descreve o contexto,
+as opções consideradas, a decisão tomada e suas consequências.
+
+## Como usar
+
+1. Copie o [template.md](template.md) para `NNNN-titulo-em-kebab-case.md`, usando o próximo número livre.
+2. Comece com status `Proposta`; após acordo da equipe, mude para `Aceita`.
+3. Adicione a ADR ao índice abaixo.
+4. ADRs aceitas não são reescritas. Se a decisão mudar, crie uma nova ADR e marque
+   a antiga como `Substituída por ADR-NNNN`. Correções de redação são permitidas.
+
+Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída por ADR-NNNN`.
+
+## Índice
+
+| ADR | Título | Status | Data |
+|---|---|---|---|
+| [0001](0001-registrar-decisoes-com-adr.md) | Registrar decisões arquiteturais com ADRs | Aceita | 2026-12-03 |
+| [0002](0002-arquitetura-hexagonal.md) | Arquitetura hexagonal com pacotes divididos por camada | Aceita | 2026-12-03 |
+| [0003](0003-spring-data-jdbc.md) | Spring Data JDBC para persistência | Aceita | 2026-12-03 |
+| [0004](0004-postgresql.md) | PostgreSQL como banco de dados | Aceita | 2026-12-03 |
+| [0005](0005-idioma-do-codigo.md) | Código em inglês e documentação em português | Aceita | 2026-12-03 |
+| [0006](0006-status-da-os-por-politicas.md) | Status da OS muda apenas por políticas de domínio | Aceita | 2026-12-03 |
+| [0007](0007-consulta-de-status-pelo-cliente.md) | Consulta de status pelo cliente com CPF/CNPJ e placa, sem JWT | Aceita | 2026-12-03 |
+| [0008](0008-jwt-nas-apis-administrativas.md) | JWT apenas nas APIs administrativas | Aceita | 2026-12-03 |
+| [0009](0009-reserva-e-baixa-de-estoque.md) | Estoque com quantidade em mãos e reservada | Aceita | 2026-12-03 |
+| [0010](0010-decisao-do-orcamento-por-email.md) | Decisão do cliente sobre o orçamento por e-mail, com endpoint alternativo | Aceita | 2026-12-03 |

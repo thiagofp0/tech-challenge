@@ -1,3 +1,19 @@
 spring:
   application:
     name: autorepair
+  config:
+    # Em ./mvnw spring-boot:run, lê as variáveis do .env (no contêiner elas vêm do docker-compose)
+    import: optional:file:.env[.properties]
+  docker:
+    compose:
+      start:
+        # Em ./mvnw spring-boot:run, sobe só o banco; a aplicação roda fora do contêiner
+        arguments: postgres
+
+app:
+  # Primeiro administrador, criado na inicialização se ainda não houver nenhum.
+  # Sem ADMIN_PASSWORD, nada é criado e a aplicação registra um aviso.
+  initial-admin:
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_PASSWORD:}
+    name: ${ADMIN_NAME:Administrador}
