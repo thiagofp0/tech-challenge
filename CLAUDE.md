@@ -42,9 +42,9 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
   | Orçamento | `Quote` |
   | Peça/Insumo | `InventoryItem` (type `PART` / `SUPPLY`) |
   | Serviço do catálogo | `RepairService` |
-  | CPF/CNPJ | `documentNumber` + `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) |
+  | CPF/CNPJ (documento do cliente) | value object `CustomerDocument` = `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) + `documentNumber` |
   | Placa | `LicensePlate` |
-  | Dinheiro | `Money` |
+  | Dinheiro | `Money` (3 decimal places, `HALF_EVEN`, `Currency`, BRL by default; [ADR-0015](docs/adr/0015-valores-monetarios.md)) |
 
   Service order status: `RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL → IN_PROGRESS → FINISHED → DELIVERED`, plus the rejection branch `AWAITING_APPROVAL → FINISHED` (see below).
 

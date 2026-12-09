@@ -22,8 +22,10 @@
 
 - **Cadastro de Cliente:** Processo de registrar um novo cliente. Começa com o início do cadastro e a validação do documento, e termina com o cliente cadastrado.
 - **Cadastro de Veículo:** Processo de registrar um bem vinculado a um cliente, com validação do identificador único.
-- **Validação de CPF/CNPJ:** Verificação de que o documento informado é válido antes de concluir o cadastro do cliente.
-- **Validação de Placa:** Verificação de que o identificador do veículo é válido antes de concluir o cadastro.
+- **Documento do Cliente:** CPF (pessoa física) ou CNPJ (pessoa jurídica) que identifica o cliente. É guardado sem pontos, barra ou traço; o CNPJ pode ser alfanumérico (formato vigente a partir de 2026).
+- **Placa:** Identificador único do veículo, no padrão antigo (ABC1234) ou Mercosul (ABC1D23), guardado em maiúsculas e sem hífen.
+- **Validação de CPF/CNPJ:** Verificação de que o documento informado é válido (tamanho e dígitos verificadores) antes de concluir o cadastro do cliente.
+- **Validação de Placa:** Verificação de que o identificador do veículo segue o padrão antigo ou o Mercosul antes de concluir o cadastro.
 - **Identificação de Cliente:** Busca de um cliente já existente no sistema. O resultado é "cliente identificado" ou "não identificado", e este último leva ao cadastro.
 - **Identificação de Veículo:** Busca do bem na lista de veículos do cliente. O resultado é "veículo identificado" ou "não identificado", e este último leva ao cadastro.
 - **Autenticação do Cliente:** Confirmação da identidade do cliente para consultar suas OS. O cliente informa o CPF/CNPJ e a placa do veículo, e esse par serve como credencial. Não usa JWT, que é exigido apenas nas APIs administrativas.
@@ -46,6 +48,7 @@
 
 ## Orçamento
 
+- **Valor Monetário (Dinheiro):** Quantia numa moeda (real por padrão), nunca negativa, com 3 casas decimais e arredondamento bancário. Valores em moedas diferentes não são somados nem subtraídos.
 - **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico.
 - **Aprovação do Orçamento:** Decisão do cliente que autoriza a execução do serviço.
 - **Reprovação do Orçamento:** Decisão do cliente que recusa o orçamento e impede a execução. O atendente finaliza o atendimento e libera o veículo para entrega, e a OS vai direto para "Finalizada".

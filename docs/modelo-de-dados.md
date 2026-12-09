@@ -23,7 +23,11 @@ do [Event Storming](ddd/infos-ddd.md) e as decisões das ADRs, em especial
 - **Enums:** `VARCHAR` com `CHECK (col IN (...))`, em vez do tipo `ENUM` do
   PostgreSQL. Mapeia direto para o enum Java e é mais fácil de alterar numa
   migration.
-- **Valores em dinheiro:** `NUMERIC(12,2)`, sempre em reais.
+- **Valores em dinheiro:** `NUMERIC(10,3)`, a mesma escala do value object `Money`
+  (3 casas, arredondamento `HALF_EVEN`; [ADR-0015](adr/0015-valores-monetarios.md)).
+  O domínio já admite outras moedas, mas a moeda ainda não é persistida: por
+  enquanto todos os valores gravados estão em reais. Alterado de `NUMERIC(12,2)`
+  pela migration `V11__change_money_columns_scale.sql`.
 - **Datas e horas:** `TIMESTAMPTZ`. As colunas de auditoria `created_at` e
   `updated_at` têm `DEFAULT now()` em todas as tabelas que as têm (as raízes de
   agregado e `app_user`; `service_order` tem só `updated_at`, porque a criação é
@@ -105,7 +109,7 @@ Restrições da tabela:
 | `id` | `UUID` | **PK** | Identificador interno do serviço. |
 | `name` | `VARCHAR(120)` | `NOT NULL`, `UNIQUE` | Nome do serviço (ex.: "Troca de óleo"). |
 | `description` | `TEXT` | opcional | Detalhes do que o serviço inclui. |
-| `price` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (price >= 0)` | Preço atual de tabela, em reais. É copiado para a OS quando o serviço é adicionado. |
+| `price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (price >= 0)` | Preço atual de tabela, em reais. É copiado para a OS quando o serviço é adicionado. |
 | `active` | `BOOLEAN` | `NOT NULL DEFAULT true` | Se `false`, o serviço está inativo e não pode ser adicionado a novas OS. As OS que já o têm não mudam. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
@@ -124,7 +128,7 @@ nunca foi usado pode ser excluído.
 | `description` | `TEXT` | opcional | Detalhes como especificação, compatibilidade ou fabricante. |
 | `type` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('PART','SUPPLY')` | `PART` é uma peça e `SUPPLY` é um insumo (ex.: óleo, fluido). |
 | `unit_of_measure` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('UNIT','LITER','KILOGRAM','METER')` | Unidade em que o item é controlado: unidade, litro, quilograma ou metro. Vale para todas as quantidades e para o preço unitário do item. |
-| `unit_price` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Preço por unidade de medida (ex.: por litro), em reais. É copiado para a OS quando o item é adicionado. |
+| `unit_price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Preço por unidade de medida (ex.: por litro), em reais. É copiado para a OS quando o item é adicionado. |
 | `on_hand_quantity` | `NUMERIC(10,3)` | `NOT NULL DEFAULT 0`, `CHECK (on_hand_quantity >= 0)` | Quantidade que existe fisicamente, na unidade de medida do item. Aumenta com a entrada de estoque e diminui quando o item é usado. |
 | `reserved_quantity` | `NUMERIC(10,3)` | `NOT NULL DEFAULT 0`, `CHECK (reserved_quantity >= 0)` | Quantidade comprometida com OS em andamento. Aumenta na reserva e diminui no uso ou na liberação. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
@@ -175,7 +179,7 @@ As OS com orçamento reprovado ficam de fora porque essas colunas estão nulas.
 | `service_order_id` | `UUID` | `NOT NULL`, **FK** → `service_order(id)` `CASCADE` | OS a que o serviço pertence. |
 | `repair_service_id` | `UUID` | `NOT NULL`, **FK** → `repair_service(id)` `RESTRICT` | Serviço do catálogo que foi incluído. |
 | `service_name` | `VARCHAR(120)` | `NOT NULL` | Cópia do nome do serviço no momento da inclusão. |
-| `unit_price` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço no momento da inclusão. É o valor usado no orçamento. |
+| `unit_price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço no momento da inclusão. É o valor usado no orçamento. |
 | `quantity` | `INTEGER` | `NOT NULL DEFAULT 1`, `CHECK (quantity > 0)` | Quantas vezes o serviço é feito (ex.: alinhamento em 2 eixos). |
 | `requested_by_customer` | `BOOLEAN` | `NOT NULL` | `true` se o cliente pediu o serviço; `false` se o mecânico o encontrou como necessário. |
 | `added_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora em que o mecânico incluiu o serviço, durante o diagnóstico. |
@@ -192,7 +196,7 @@ um serviço do catálogo.
 | `service_order_id` | `UUID` | `NOT NULL`, **FK** → `service_order(id)` `CASCADE` | OS a que o item pertence. |
 | `inventory_item_id` | `UUID` | `NOT NULL`, **FK** → `inventory_item(id)` `RESTRICT` | Item do estoque reservado. O `RESTRICT` impede excluir um item que aparece em alguma OS. |
 | `item_name` | `VARCHAR(120)` | `NOT NULL` | Cópia do nome do item no momento da reserva. |
-| `unit_price` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço unitário no momento da reserva. É o valor usado no orçamento. |
+| `unit_price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço unitário no momento da reserva. É o valor usado no orçamento. |
 | `reserved_quantity` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (reserved_quantity > 0)` | Quantidade reservada para a OS durante o diagnóstico, na unidade de medida do item. |
 | `used_quantity` | `NUMERIC(10,3)` | nulo | Quantidade de fato usada na execução. É o valor baixado do estoque. |
 | `usage_status` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('RESERVED','USED','RELEASED')` | `RESERVED` = aguardando decisão; `USED` = utilizado; `RELEASED` = não utilizado ou orçamento reprovado. |
@@ -212,9 +216,9 @@ item de estoque.
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|
 | `service_order_id` | `UUID` | **PK** e **FK** → `service_order(id)` `CASCADE` | OS do orçamento. Também é a chave, porque cada OS tem no máximo um orçamento. |
-| `services_total` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (services_total >= 0)` | Soma de `unit_price × quantity` dos serviços da OS. |
-| `parts_total` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (parts_total >= 0)` | Soma de `unit_price × reserved_quantity` das peças e insumos da OS. |
-| `total_amount` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (total_amount >= 0)` | Valor total do orçamento (serviços + peças). |
+| `services_total` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (services_total >= 0)` | Soma de `unit_price × quantity` dos serviços da OS. |
+| `parts_total` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (parts_total >= 0)` | Soma de `unit_price × reserved_quantity` das peças e insumos da OS. |
+| `total_amount` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (total_amount >= 0)` | Valor total do orçamento (serviços + peças). |
 | `status` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('PENDING','APPROVED','REJECTED')` | Decisão do cliente: pendente, aprovado ou reprovado. |
 | `decision_token_hash` | `CHAR(64)` | `UNIQUE`, nulo | Hash SHA-256 do token de uso único que vai nos links do e-mail. O token em texto nunca é gravado. |
 | `generated_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora em que o orçamento foi gerado, no fim do diagnóstico. |
@@ -267,7 +271,8 @@ consultas usam essas colunas sem precisar juntar com o histórico.
 
 ## Ordem das migrations
 
-Uma migration por tabela, na ordem das chaves estrangeiras:
+Uma migration por tabela, na ordem das chaves estrangeiras, seguida das alterações
+posteriores:
 
 1. `V1__create_customer.sql`
 2. `V2__create_vehicle.sql`
@@ -279,11 +284,13 @@ Uma migration por tabela, na ordem das chaves estrangeiras:
 8. `V8__create_service_order_inventory_item.sql`
 9. `V9__create_quote.sql`
 10. `V10__create_service_order_status_history.sql`
+11. `V11__change_money_columns_scale.sql` (colunas de dinheiro passam para
+    `NUMERIC(10,3)`, ADR-0015)
 
 As migrations rodam ao subir a aplicação (Flyway). O teste `FlywayMigrationsTest`
 as aplica num PostgreSQL 18 de verdade, via Testcontainers, e confere que todas
-rodaram e que as tabelas acima existem. Por isso `./mvnw test` precisa do Docker
-em execução.
+rodaram, que as tabelas acima existem e que as colunas de dinheiro têm a escala
+do `Money`. Por isso `./mvnw test` precisa do Docker em execução.
 
 ## Decisões do modelo
 
@@ -309,3 +316,7 @@ Confirmadas em 2026-12-03:
 6. **Placa única no sistema todo:** se o veículo for vendido para outro cliente, o
    registro troca de dono (`customer_id` muda); não se cria um registro novo. As OS
    antigas continuam com o dono da época em `service_order.customer_id`.
+7. **Dinheiro com 3 casas decimais e moeda no domínio** (issue #13,
+   [ADR-0015](adr/0015-valores-monetarios.md)): as colunas de dinheiro são
+   `NUMERIC(10,3)`. A moeda só será persistida quando houver um caso de uso que
+   grave valores fora de BRL.

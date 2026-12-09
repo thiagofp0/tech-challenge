@@ -11,6 +11,7 @@ import java.util.List;
 
 import javax.sql.DataSource;
 
+import com.techchallenge.autorepair.core.domain.models.Money;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationState;
@@ -39,6 +40,15 @@ class FlywayMigrationsTest {
 			"quote",
 			"service_order_status_history");
 
+	private static final List<String[]> MONEY_COLUMNS = List.of(
+			new String[] { "repair_service", "price" },
+			new String[] { "inventory_item", "unit_price" },
+			new String[] { "service_order_service", "unit_price" },
+			new String[] { "service_order_inventory_item", "unit_price" },
+			new String[] { "quote", "services_total" },
+			new String[] { "quote", "parts_total" },
+			new String[] { "quote", "total_amount" });
+
 	@Autowired
 	private Flyway flyway;
 
@@ -53,12 +63,25 @@ class FlywayMigrationsTest {
 		assertThat(applied).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 		assertThat(flyway.info().pending()).isEmpty();
 		assertThat(Arrays.stream(applied).map(migration -> migration.getVersion().getVersion()))
-			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
 	}
 
 	@Test
 	void allTablesOfTheDataModelExist() throws SQLException {
 		assertThat(publicTables()).containsAll(EXPECTED_TABLES);
+	}
+
+	@Test
+	void moneyColumnsHaveTheScaleOfMoney() throws SQLException {
+		for (String[] column : MONEY_COLUMNS) {
+			try (Connection connection = dataSource.getConnection();
+					ResultSet resultSet = connection.getMetaData().getColumns(null, "public", column[0], column[1])) {
+				assertThat(resultSet.next()).as("%s.%s existe", column[0], column[1]).isTrue();
+				assertThat(resultSet.getInt("COLUMN_SIZE")).as("precisão de %s.%s", column[0], column[1]).isEqualTo(10);
+				assertThat(resultSet.getInt("DECIMAL_DIGITS")).as("escala de %s.%s", column[0], column[1])
+					.isEqualTo(Money.SCALE);
+			}
+		}
 	}
 
 	private List<String> publicTables() throws SQLException {
