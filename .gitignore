@@ -35,5 +35,14 @@ build/
 ### Claude Code ###
 .claude/settings.local.json
 
-### Environment ###
+### Environment and secrets ###
+# Only .env.example is versioned; real values stay in local .env files.
 .env
+.env.*
+!.env.example
+# Keys, certificates and keystores
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
