@@ -1,6 +1,6 @@
 # Modelo de dados
 
-Descrição das tabelas iniciais do banco (PostgreSQL), que serão criadas pelas
+Descrição das tabelas iniciais do banco (PostgreSQL), criadas pelas
 migrations Flyway em `src/main/resources/db/migration`. O modelo segue os agregados
 do [Event Storming](ddd/infos-ddd.md) e as decisões das ADRs, em especial
 [ADR-0003](adr/0003-spring-data-jdbc.md) (Spring Data JDBC),
@@ -24,7 +24,12 @@ do [Event Storming](ddd/infos-ddd.md) e as decisões das ADRs, em especial
   PostgreSQL. Mapeia direto para o enum Java e é mais fácil de alterar numa
   migration.
 - **Valores em dinheiro:** `NUMERIC(12,2)`, sempre em reais.
-- **Datas e horas:** `TIMESTAMPTZ`.
+- **Datas e horas:** `TIMESTAMPTZ`. As colunas de auditoria `created_at` e
+  `updated_at` têm `DEFAULT now()` em todas as tabelas que as têm (as raízes de
+  agregado e `app_user`; `service_order` tem só `updated_at`, porque a criação é
+  `opened_at`). As datas de eventos do
+  negócio (`opened_at`, `added_at`, `generated_at`, `changed_at` etc.) não têm
+  valor padrão: o domínio as preenche.
 - **Chaves estrangeiras:** `ON DELETE RESTRICT` entre agregados diferentes e
   `ON DELETE CASCADE` dentro do agregado `ServiceOrder`.
 - **Cópias de nome e preço:** quando um serviço ou peça entra na OS, o nome e o
@@ -39,6 +44,7 @@ customer 1──N service_order N──1 vehicle
 service_order 1──N service_order_service N──1 repair_service
 service_order 1──N service_order_inventory_item N──1 inventory_item
 service_order 1──0..1 quote
+service_order 1──N service_order_status_history
 app_user (mecânico) 1──N service_order
 ```
 
@@ -52,6 +58,7 @@ app_user (mecânico) 1──N service_order
 | `service_order_service` | `ServiceOrder` | entidade interna |
 | `service_order_inventory_item` | `ServiceOrder` | entidade interna |
 | `quote` | `ServiceOrder` | entidade interna (`Quote`) |
+| `service_order_status_history` | `ServiceOrder` | entidade interna (histórico de status) |
 | `app_user` | — | usuários internos (autenticação e mecânico responsável pela OS) |
 
 ## Tabelas
@@ -85,8 +92,8 @@ Restrições da tabela:
 | `brand` | `VARCHAR(50)` | `NOT NULL` | Marca do veículo (ex.: Fiat). |
 | `model` | `VARCHAR(80)` | `NOT NULL` | Modelo do veículo (ex.: Argo). |
 | `model_year` | `SMALLINT` | `NOT NULL`, `CHECK (model_year >= 1900)` | Ano do modelo. |
-| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora do cadastro. |
-| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da última alteração. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Versão para lock otimista e para identificar registro novo. |
 
 Índice em `customer_id`, usado na tela "veículos do cliente".
@@ -100,8 +107,8 @@ Restrições da tabela:
 | `description` | `TEXT` | opcional | Detalhes do que o serviço inclui. |
 | `price` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (price >= 0)` | Preço atual de tabela, em reais. É copiado para a OS quando o serviço é adicionado. |
 | `active` | `BOOLEAN` | `NOT NULL DEFAULT true` | Se `false`, o serviço está inativo e não pode ser adicionado a novas OS. As OS que já o têm não mudam. |
-| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora do cadastro. |
-| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da última alteração. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Versão para lock otimista e para identificar registro novo. |
 
 Um serviço que aparece em alguma OS não pode ser excluído (a FK de
@@ -120,8 +127,8 @@ nunca foi usado pode ser excluído.
 | `unit_price` | `NUMERIC(12,2)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Preço por unidade de medida (ex.: por litro), em reais. É copiado para a OS quando o item é adicionado. |
 | `on_hand_quantity` | `NUMERIC(10,3)` | `NOT NULL DEFAULT 0`, `CHECK (on_hand_quantity >= 0)` | Quantidade que existe fisicamente, na unidade de medida do item. Aumenta com a entrada de estoque e diminui quando o item é usado. |
 | `reserved_quantity` | `NUMERIC(10,3)` | `NOT NULL DEFAULT 0`, `CHECK (reserved_quantity >= 0)` | Quantidade comprometida com OS em andamento. Aumenta na reserva e diminui no uso ou na liberação. |
-| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora do cadastro. |
-| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da última alteração. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Lock otimista: evita que duas OS reservem o mesmo saldo ao mesmo tempo. |
 
 Restrição da tabela: `CHECK (reserved_quantity <= on_hand_quantity)`. A quantidade
@@ -144,7 +151,7 @@ disponível (em mãos − reservada) é calculada e não fica gravada.
 | `execution_finished_at` | `TIMESTAMPTZ` | nulo | Fim da execução. Junto com o início, alimenta o tempo médio de execução. |
 | `finished_at` | `TIMESTAMPTZ` | nulo | Passagem para `FINISHED`, tanto no caminho aprovado quanto no reprovado. |
 | `delivered_at` | `TIMESTAMPTZ` | nulo | Entrega do veículo ao cliente (`DELIVERED`). |
-| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da última alteração. |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Versão para lock otimista e para identificar registro novo. |
 
 Restrição da tabela:
@@ -221,7 +228,31 @@ fim do diagnóstico eles ficam congelados e são as próprias linhas do orçamen
 tabela `quote` guarda só os totais e a decisão. O token de decisão deixa de valer
 quando o `status` sai de `PENDING`.
 
-### 9. `app_user`: usuário interno
+### 9. `service_order_status_history`: histórico de status da OS
+
+| Coluna | Tipo | Restrições | Descrição |
+|---|---|---|---|
+| `id` | `UUID` | **PK** | Identificador da transição. |
+| `service_order_id` | `UUID` | `NOT NULL`, **FK** → `service_order(id)` `CASCADE` | OS cujo status mudou. |
+| `from_status` | `VARCHAR(20)` | nulo, `CHECK IN (...)` (mesmos valores de `service_order.status`) | Status anterior. Nulo só na abertura da OS. |
+| `to_status` | `VARCHAR(20)` | `NOT NULL`, `CHECK IN (...)` (mesmos valores de `service_order.status`) | Status novo. |
+| `changed_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da transição. |
+| `changed_by` | `UUID` | nulo, **FK** → `app_user(id)` `RESTRICT` | Usuário que executou o comando que levou à transição. Nulo quando a mudança vem do cliente (decisão do orçamento pelo link do e-mail, [ADR-0010](adr/0010-decisao-do-orcamento-por-email.md)). |
+
+Restrições da tabela:
+
+- `UNIQUE (service_order_id, to_status)`: o fluxo não tem ciclos, então cada
+  status é alcançado no máximo uma vez por OS. A restrição também serve de índice
+  para buscar o histórico de uma OS;
+- `CHECK ((from_status IS NULL) = (to_status = 'RECEIVED'))`: só a abertura não tem
+  status anterior.
+
+Uma linha é gravada na mesma transação de cada mudança de status, pelas políticas
+do agregado ([ADR-0006](adr/0006-status-da-os-por-politicas.md)). As colunas de
+data de `service_order` continuam existindo: o tempo médio de execução e as
+consultas usam essas colunas sem precisar juntar com o histórico.
+
+### 10. `app_user`: usuário interno
 
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|
@@ -231,17 +262,28 @@ quando o `status` sai de `PENDING`.
 | `name` | `VARCHAR(150)` | `NOT NULL` | Nome do funcionário. |
 | `role` | `VARCHAR(15)` | `NOT NULL`, `CHECK IN ('ATTENDANT','MECHANIC','ADMINISTRATOR')` | Papel do usuário. Vai no token e é usado para autorização. |
 | `active` | `BOOLEAN` | `NOT NULL DEFAULT true` | Se `false`, o usuário não consegue fazer login. |
-| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora do cadastro. |
-| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da última alteração. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 
 ## Ordem das migrations
 
-1. `V1__create_customer_and_vehicle.sql`
-2. `V2__create_repair_service.sql`
-3. `V3__create_inventory_item.sql`
-4. `V4__create_app_user.sql` (antes da OS, por causa de `mechanic_id`)
-5. `V5__create_service_order.sql` (inclui `service_order_service`,
-   `service_order_inventory_item` e `quote`)
+Uma migration por tabela, na ordem das chaves estrangeiras:
+
+1. `V1__create_customer.sql`
+2. `V2__create_vehicle.sql`
+3. `V3__create_app_user.sql` (antes da OS, por causa de `mechanic_id`)
+4. `V4__create_repair_service.sql`
+5. `V5__create_inventory_item.sql`
+6. `V6__create_service_order.sql`
+7. `V7__create_service_order_service.sql`
+8. `V8__create_service_order_inventory_item.sql`
+9. `V9__create_quote.sql`
+10. `V10__create_service_order_status_history.sql`
+
+As migrations rodam ao subir a aplicação (Flyway). O teste `FlywayMigrationsTest`
+as aplica num PostgreSQL 18 de verdade, via Testcontainers, e confere que todas
+rodaram e que as tabelas acima existem. Por isso `./mvnw test` precisa do Docker
+em execução.
 
 ## Decisões do modelo
 
@@ -255,9 +297,9 @@ Confirmadas em 2026-12-03:
    (ex.: 4,5 litros de óleo), com a unidade definida em
    `inventory_item.unit_of_measure`. A quantidade de um serviço na OS continua
    inteira.
-4. **Fora do escopo por enquanto:** histórico de status
-   (`service_order_status_history`) e fila de e-mails a enviar depois do commit
-   (*outbox*). As colunas de data da OS cobrem as métricas e o acompanhamento.
+4. **Fora do escopo por enquanto:** fila de e-mails a enviar depois do commit
+   (*outbox*). O histórico de status, que também estava fora, foi incluído
+   (`service_order_status_history`, issue #7).
 5. **Primeiro usuário administrador:** criado na inicialização da aplicação, e não
    numa migration, para a senha não ficar versionada. Os dados vêm das variáveis
    `ADMIN_USERNAME`, `ADMIN_PASSWORD` e `ADMIN_NAME` (ver `.env.example`). Ele só é

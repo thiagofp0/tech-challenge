@@ -52,7 +52,7 @@
 ## Fase 2: Esqueleto técnico
 
 - [x] Gerar o projeto base e a estrutura de pastas por domínio e camadas
-- [ ] Configurar o banco de dados e as migrations (Flyway)
+- [x] Configurar o banco de dados e as migrations (Flyway)
 - [x] Escrever a justificativa da escolha do banco
 - [x] Criar o `Dockerfile` da aplicação
 - [x] Criar o `docker-compose.yml` com aplicação e banco

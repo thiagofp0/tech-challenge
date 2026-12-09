@@ -1,4 +1,4 @@
--- Catálogo de serviços (ver docs/modelo-de-dados.md)
+-- Serviço do catálogo (ver docs/modelo-de-dados.md, tabela 3)
 
 CREATE TABLE repair_service (
     id          UUID          NOT NULL,

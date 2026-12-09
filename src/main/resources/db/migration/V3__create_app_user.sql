@@ -1,9 +1,11 @@
--- Usuários internos (ver docs/modelo-de-dados.md e ADR-0008)
+-- Usuário interno (ver docs/modelo-de-dados.md, tabela 10, e ADR-0008)
+-- Vem antes da OS por causa de service_order.mechanic_id.
 -- O primeiro administrador é criado na inicialização da aplicação, não aqui.
 
 CREATE TABLE app_user (
     id            UUID         NOT NULL,
     username      VARCHAR(50)  NOT NULL,
+    -- Hash BCrypt; a senha em texto nunca é gravada
     password_hash VARCHAR(100) NOT NULL,
     name          VARCHAR(150) NOT NULL,
     role          VARCHAR(15)  NOT NULL,

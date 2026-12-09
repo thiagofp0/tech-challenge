@@ -1,4 +1,4 @@
--- Peças e insumos em estoque (ver docs/modelo-de-dados.md e ADR-0009)
+-- Peça ou insumo em estoque (ver docs/modelo-de-dados.md, tabela 4, e ADR-0009)
 
 CREATE TABLE inventory_item (
     id                UUID          NOT NULL,
