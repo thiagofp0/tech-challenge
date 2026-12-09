@@ -54,7 +54,8 @@ pacote `com.techchallenge.autorepair.core`**.
 - **Negativas / trade-offs:** cada caso de uso novo precisa de teste unitário
   (com ports simulados), não só de teste de integração. Enquanto o `core` não
   tiver nenhum `if`, a regra de branches não tem o que medir e não falha.
-- **Ações decorrentes:** rodar `./mvnw verify` antes de abrir PR; anexar o
+- **Ações decorrentes:** rodar `./mvnw verify` antes de abrir PR (o CI também
+  o roda em todo PR, ver [ADR-0014](0014-pipeline-de-ci.md)); anexar o
   relatório como evidência de cobertura (issues #51 e #52).
 
 ## Referências

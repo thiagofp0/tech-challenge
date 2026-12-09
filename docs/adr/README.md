@@ -30,3 +30,4 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0011](0011-padrao-de-erros-da-api.md) | Padrão de erros da API com ProblemDetail (RFC 9457) | Aceita | 2026-12-08 |
 | [0012](0012-domain-driven-design.md) | Domain-Driven Design como abordagem obrigatória de modelagem | Aceita | 2026-12-08 |
 | [0013](0013-cobertura-de-testes-com-jacoco.md) | Cobertura de testes com JaCoCo e mínimo de 80% no core | Aceita | 2026-12-08 |
+| [0014](0014-pipeline-de-ci.md) | Pipeline de CI com GitHub Actions como check obrigatório da main | Aceita | 2026-12-08 |
