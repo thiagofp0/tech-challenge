@@ -44,6 +44,7 @@ Tests that need a database import `PostgresTestcontainersConfig` (test sources, 
   Service order status: `RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL → IN_PROGRESS → FINISHED → DELIVERED`, plus the rejection branch `AWAITING_APPROVAL → FINISHED` (see below).
 
 - **SQL lives in `.sql` files, never inline in Java.** Each statement gets its own file in a `sql/` folder under `src/main/resources`, mirroring the package of the class that uses it (e.g. a class in `infrastructure/plugin/config/initialadmin` reads `src/main/resources/com/techchallenge/autorepair/infrastructure/plugin/config/initialadmin/sql/insert_app_user.sql`). Load it relative to the class (`new ClassPathResource("sql/<file>.sql", TheClass.class)`). Flyway migrations stay in `src/main/resources/db/migration`.
+- **API errors are `ProblemDetail` (RFC 9457), with user-facing text in Portuguese** ([ADR-0011](docs/adr/0011-padrao-de-erros-da-api.md)). Business rule violations throw `DomainException` (or a subclass) → 422; missing resources throw `NotFoundException` → 404; both live in `core/domain/exceptions` and their message is shown to the user. Mapping lives in `GlobalExceptionHandler` (`infrastructure/controllers`); Spring MVC error texts in `src/main/resources/messages.properties`; 401/403 in `ProblemDetailSecurityHandler`. Controllers never build error responses themselves.
 - **Closed sets of values are domain enums.** Roles, statuses, types and any field with a small fixed set of values are enums in `core/domain/enums` (e.g. `UserRole`, `ServiceOrderStatus`, `DocumentType`). Everywhere else (infrastructure, SQL parameters, mappers) imports the enum from the domain; never repeat the values as string literals or constants.
 
 ## Domain flows (from the Event Storming)
@@ -214,6 +215,7 @@ Hexagonal, with a package split **by layer only** (`core` and `infrastructure`) 
 core/
   domain/models               # aggregates, entities, value objects
   domain/enums
+  domain/exceptions           # DomainException (→ 422), NotFoundException (→ 404); no Spring
   application                 # use cases and port interfaces (repositories, notification)
   services                    # domain services
 infrastructure/

@@ -9,6 +9,11 @@ spring:
       start:
         # Em ./mvnw spring-boot:run, sobe só o banco; a aplicação roda fora do contêiner
         arguments: postgres
+  web:
+    # Mensagens de erro da API (messages.properties e Bean Validation) sempre em português,
+    # independente do Accept-Language (ADR-0011)
+    locale: pt_BR
+    locale-resolver: fixed
 
 app:
   # Primeiro administrador, criado na inicialização se ainda não houver nenhum.

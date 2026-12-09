@@ -58,7 +58,7 @@
 - [x] Criar o `docker-compose.yml` com aplicação e banco
 - [x] Criar o `.env.example` e garantir que nenhum segredo vai para o repositório
 - [x] Configurar o Swagger/OpenAPI
-- [ ] Configurar o tratamento global de exceções e o padrão de erros da API
+- [x] Configurar o tratamento global de exceções e o padrão de erros da API
 - [ ] Configurar a ferramenta de cobertura (JaCoCo)
 - [ ] Montar o pipeline de CI (build + testes + cobertura)
 - [ ] Implementar os objetos de valor compartilhados: CPF/CNPJ, placa e dinheiro
