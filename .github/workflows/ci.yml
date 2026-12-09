@@ -1,0 +1,80 @@
+# Pipeline de CI (ADR-0014): build, testes (unitários e de integração com
+# Testcontainers) e verificação de cobertura do JaCoCo (ADR-0013) em todo PR
+# para a main. O job "build" é check obrigatório na proteção da main.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Um push novo na mesma branch cancela a execução anterior
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Configurar Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # Compila, roda os testes (o Docker do runner atende o Testcontainers),
+      # gera o relatório do JaCoCo e falha se o core tiver menos de 80% de cobertura
+      - name: Build, testes e cobertura
+        run: ./mvnw -B -ntp verify
+
+      - name: Resumo da cobertura do core
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+          if [ ! -f "$csv" ]; then
+            echo "Relatório do JaCoCo não gerado (o build falhou antes da fase verify)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          awk -F, '
+            $2 ~ /^com\.techchallenge\.autorepair\.core(\.|$)/ {
+              bm += $6; bc += $7; lm += $8; lc += $9
+            }
+            function pct(c, m) { return (c + m) == 0 ? "sem dados" : sprintf("%.1f%% (%d/%d)", 100 * c / (c + m), c, c + m) }
+            END {
+              print "### Cobertura do `core` (mínimo: 80%)"
+              print ""
+              print "| Métrica | Cobertura |"
+              print "|---|---|"
+              print "| Linhas | " pct(lc, lm) " |"
+              print "| Branches | " pct(bc, bm) " |"
+            }
+          ' "$csv" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publicar relatórios de testes
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 14

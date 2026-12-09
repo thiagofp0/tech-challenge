@@ -27,6 +27,8 @@ Tests that need a database import `PostgresTestcontainersConfig` (test sources, 
 
 Coverage is measured by JaCoCo ([ADR-0013](docs/adr/0013-cobertura-de-testes-com-jacoco.md)): `./mvnw verify` writes the report to `target/site/jacoco/index.html` and fails the build if `core` (the critical domains: `domain`, `application`, `services`) has less than 80% line or branch coverage. New code in `core` therefore needs unit tests, use cases included.
 
+CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.github/workflows/ci.yml` runs `./mvnw verify` on every PR to `main` (and on pushes to `main`), publishes the JaCoCo report as the `jacoco-report` artifact and writes the `core` coverage to the job summary. Its `build` job is a required check on `main`, which also requires the PR branch to be up to date; renaming the job breaks the branch protection. Keep `mvnw` committed as executable (`100755`).
+
 ## Conventions
 
 - **All code is in English**: packages, classes, methods, variables, DB tables/columns, migration names, enum values. Conversation and documentation (`linguagem-ubiqua.md`, etc.) stay in Portuguese.
