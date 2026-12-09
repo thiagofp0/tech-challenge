@@ -20,7 +20,9 @@ On Windows use `mvnw.cmd` (or `./mvnw` from Git Bash).
 ./mvnw spring-boot:run                           # run the app
 ```
 
-`spring-boot-docker-compose` starts the services in `docker-compose.yml` automatically on `spring-boot:run`. It defines a PostgreSQL 18 service (credentials from `POSTGRES_*` env vars or a non-versioned `.env`, with dev defaults) and the `app` service built from the multi-stage `Dockerfile`. `docker compose up --build` starts both (the app waits for the database healthcheck); on `spring-boot:run` only `postgres` is started (`spring.docker.compose.start.arguments` in `application.yaml`). Docker Desktop must be running. Flyway migrations go in `src/main/resources/db/migration`.
+`spring-boot-docker-compose` starts the services in `docker-compose.yml` automatically on `spring-boot:run`. It defines a PostgreSQL 18 service (credentials from `POSTGRES_*` env vars or a non-versioned `.env`, with dev defaults) and the `app` service built from the multi-stage `Dockerfile`. `docker compose up --build` starts both (the app waits for the database healthcheck); on `spring-boot:run` only `postgres` is started (`spring.docker.compose.start.arguments` in `application.yaml`). Docker Desktop must be running. Flyway migrations go in `src/main/resources/db/migration` (data model in [docs/modelo-de-dados.md](docs/modelo-de-dados.md)).
+
+Tests that need a database import `PostgresTestcontainersConfig` (test sources, `infrastructure/plugin/config/database`), which starts a `postgres:18-alpine` container via Testcontainers and applies the migrations; `FlywayMigrationsTest` checks they all run. So `./mvnw test` also needs Docker running.
 
 ## Conventions
 
