@@ -31,3 +31,4 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0012](0012-domain-driven-design.md) | Domain-Driven Design como abordagem obrigatória de modelagem | Aceita | 2026-12-08 |
 | [0013](0013-cobertura-de-testes-com-jacoco.md) | Cobertura de testes com JaCoCo e mínimo de 80% no core | Aceita | 2026-12-08 |
 | [0014](0014-pipeline-de-ci.md) | Pipeline de CI com GitHub Actions como check obrigatório da main | Aceita | 2026-12-08 |
+| [0015](0015-valores-monetarios.md) | Valores monetários com 3 casas decimais, HALF_EVEN e moeda no domínio | Aceita | 2026-12-09 |
