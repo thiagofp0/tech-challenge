@@ -29,3 +29,4 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0010](0010-decisao-do-orcamento-por-email.md) | Decisão do cliente sobre o orçamento por e-mail, com endpoint alternativo | Aceita | 2026-12-03 |
 | [0011](0011-padrao-de-erros-da-api.md) | Padrão de erros da API com ProblemDetail (RFC 9457) | Aceita | 2026-12-08 |
 | [0012](0012-domain-driven-design.md) | Domain-Driven Design como abordagem obrigatória de modelagem | Aceita | 2026-12-08 |
+| [0013](0013-cobertura-de-testes-com-jacoco.md) | Cobertura de testes com JaCoCo e mínimo de 80% no core | Aceita | 2026-12-08 |

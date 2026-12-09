@@ -17,12 +17,15 @@ On Windows use `mvnw.cmd` (or `./mvnw` from Git Bash).
 ./mvnw test                                      # all tests
 ./mvnw test -Dtest=AutorepairApplicationTests     # single test class
 ./mvnw test -Dtest=SomeTest#someMethod            # single test method
+./mvnw verify                                    # tests + JaCoCo report + coverage check
 ./mvnw spring-boot:run                           # run the app
 ```
 
 `spring-boot-docker-compose` starts the services in `docker-compose.yml` automatically on `spring-boot:run`. It defines a PostgreSQL 18 service (credentials from `POSTGRES_*` env vars or a non-versioned `.env`, with dev defaults) and the `app` service built from the multi-stage `Dockerfile`. `docker compose up --build` starts both (the app waits for the database healthcheck); on `spring-boot:run` only `postgres` is started (`spring.docker.compose.start.arguments` in `application.yaml`). Docker Desktop must be running. Every environment variable (database, port, initial admin, `JWT_SECRET`/`JWT_EXPIRATION`) is documented in the versioned `.env.example`: copy it to `.env`. A new variable goes into `.env.example` in the same change; secrets (`.env*`, keys, keystores) are git-ignored and never committed. Flyway migrations go in `src/main/resources/db/migration` (data model in [docs/modelo-de-dados.md](docs/modelo-de-dados.md)).
 
 Tests that need a database import `PostgresTestcontainersConfig` (test sources, `infrastructure/plugin/config/database`), which starts a `postgres:18-alpine` container via Testcontainers and applies the migrations; `FlywayMigrationsTest` checks they all run. So `./mvnw test` also needs Docker running.
+
+Coverage is measured by JaCoCo ([ADR-0013](docs/adr/0013-cobertura-de-testes-com-jacoco.md)): `./mvnw verify` writes the report to `target/site/jacoco/index.html` and fails the build if `core` (the critical domains: `domain`, `application`, `services`) has less than 80% line or branch coverage. New code in `core` therefore needs unit tests, use cases included.
 
 ## Conventions
 
