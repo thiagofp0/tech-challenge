@@ -33,7 +33,8 @@ Adotaremos a opção 2.
   `java.util.Currency currency`. O valor é guardado com 3 casas decimais e
   arredondamento `HALF_EVEN` (bancário), aplicado na construção e em toda
   operação. A moeda padrão é BRL.
-- O valor não pode ser negativo, como nos `CHECK (... >= 0)` do banco. Uma
+- O valor não pode ser negativo, como nos `CHECK (... >= 0)` do banco. O sinal é
+  conferido antes do arredondamento, então `-0,0004` é recusado (issue #14). Uma
   subtração que daria negativo lança `DomainException`.
 - Somar ou subtrair valores em moedas diferentes lança `DomainException`. Não há
   conversão de câmbio.

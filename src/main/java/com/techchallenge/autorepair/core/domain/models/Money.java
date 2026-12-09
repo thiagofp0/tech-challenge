@@ -26,10 +26,11 @@ public record Money(BigDecimal amount, Currency currency) {
 		if (currency == null) {
 			throw new DomainException("A moeda é obrigatória.");
 		}
-		amount = amount.setScale(SCALE, ROUNDING);
+		// O sinal é conferido antes de arredondar: -0,0004 é negativo, mesmo virando 0,000
 		if (amount.signum() < 0) {
 			throw new DomainException("O valor não pode ser negativo.");
 		}
+		amount = amount.setScale(SCALE, ROUNDING);
 	}
 
 	public static Money of(BigDecimal amount) {
