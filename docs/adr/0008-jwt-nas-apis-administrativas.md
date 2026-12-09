@@ -48,8 +48,10 @@ conhece JWT.
   - ~~trocar `spring-boot-starter-security-oauth2-client` (login num provedor
     externo) por `spring-boot-starter-security-oauth2-resource-server` (validação
     de JWT)~~: feito em 2026-12-03, incluindo o starter de testes;
-  - ler a chave de assinatura de variável de ambiente e documentá-la no
-    `.env.example`, sem versionar segredos;
+  - ~~ler a chave de assinatura de variável de ambiente e documentá-la no
+    `.env.example`, sem versionar segredos~~: feito em 2026-12-08 (issue #8), com
+    `JWT_SECRET` e `JWT_EXPIRATION` mapeadas em `app.security.jwt.*`; a emissão e a
+    validação do token, que as consomem, ficam para as issues #15 e #16;
   - definir, numa ADR futura se necessário, quais papéis podem executar cada
     operação.
 
