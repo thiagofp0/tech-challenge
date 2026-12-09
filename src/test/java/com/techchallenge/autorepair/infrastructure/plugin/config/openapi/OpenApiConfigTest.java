@@ -57,7 +57,8 @@ class OpenApiConfigTest {
 	@Test
 	void pathsOutsideTheDocsRequireAuthentication() throws Exception {
 		mockMvc.perform(get("/api/customers"))
-			.andExpect(status().isUnauthorized());
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.title").value("Não autenticado"));
 	}
 
 }

@@ -1,0 +1,141 @@
+package com.techchallenge.autorepair.infrastructure.controllers;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
+import com.techchallenge.autorepair.infrastructure.dto.apimodel.FieldErrorResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/**
+ * Converte as exceções lançadas pelos controllers em respostas {@link ProblemDetail}
+ * (RFC 9457), no formato descrito na ADR-0011.
+ * <p>
+ * As exceções do Spring MVC (JSON malformado, método não suportado, parâmetro
+ * ausente etc.) são tratadas pela classe base; os textos delas, em português, ficam
+ * em {@code messages.properties}. Os erros 401/403 da segurança não passam por aqui:
+ * ver {@code ProblemDetailSecurityHandler}.
+ */
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+	private static final String ERRORS_PROPERTY = "errors";
+
+	@ExceptionHandler(DomainException.class)
+	ResponseEntity<Object> handleDomainException(DomainException ex, WebRequest request) {
+		return problem(ex, HttpStatus.UNPROCESSABLE_CONTENT, "Regra de negócio violada", ex.getMessage(), request);
+	}
+
+	@ExceptionHandler(NotFoundException.class)
+	ResponseEntity<Object> handleNotFoundException(NotFoundException ex, WebRequest request) {
+		return problem(ex, HttpStatus.NOT_FOUND, "Recurso não encontrado", ex.getMessage(), request);
+	}
+
+	@ExceptionHandler(OptimisticLockingFailureException.class)
+	ResponseEntity<Object> handleOptimisticLockingFailure(OptimisticLockingFailureException ex,
+			WebRequest request) {
+		return problem(ex, HttpStatus.CONFLICT, "Conflito de atualização",
+				"O registro foi alterado por outra operação. Consulte-o novamente e repita a operação.", request);
+	}
+
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex, WebRequest request) {
+		// A mensagem original traz o SQL e o nome da constraint: fica só no log
+		log.warn("Violação de integridade dos dados: {}", ex.getMostSpecificCause().getMessage());
+		return problem(ex, HttpStatus.CONFLICT, "Conflito com os dados existentes",
+				"A operação conflita com dados já cadastrados, como um registro duplicado ou em uso.", request);
+	}
+
+	/**
+	 * Devolve as exceções de segurança lançadas dentro dos controllers (ex.:
+	 * {@code @PreAuthorize}) para o Spring Security, que responde 401/403 pelo
+	 * {@code ProblemDetailSecurityHandler}. Sem isto, cairiam no tratamento genérico (500).
+	 */
+	@ExceptionHandler({ AccessDeniedException.class, AuthenticationException.class })
+	void rethrowSecurityException(RuntimeException ex) {
+		throw ex;
+	}
+
+	@ExceptionHandler(Exception.class)
+	ResponseEntity<Object> handleUnexpectedException(Exception ex, WebRequest request) {
+		log.error("Erro inesperado ao processar a requisição", ex);
+		return problem(ex, HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno",
+				"Ocorreu um erro inesperado. Tente novamente mais tarde.", request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		List<FieldErrorResponse> errors = ex.getBindingResult()
+			.getAllErrors()
+			.stream()
+			.map(error -> toFieldError(error, error.getObjectName()))
+			.toList();
+		return handleExceptionInternal(ex, invalidRequest(status, errors), headers, status, request);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		List<FieldErrorResponse> errors = new ArrayList<>();
+		ex.getParameterValidationResults().forEach(result -> result.getResolvableErrors()
+			.forEach(error -> errors.add(toFieldError(error, result.getMethodParameter().getParameterName()))));
+		return handleExceptionInternal(ex, invalidRequest(status, errors), headers, status, request);
+	}
+
+	/**
+	 * Ponto por onde passam todas as respostas, inclusive as das exceções do Spring MVC:
+	 * preenche {@code instance} com o caminho da requisição.
+	 */
+	@Override
+	protected ResponseEntity<Object> createResponseEntity(Object body, HttpHeaders headers,
+			HttpStatusCode statusCode, WebRequest request) {
+		if (body instanceof ProblemDetail problemDetail && problemDetail.getInstance() == null
+				&& request instanceof ServletWebRequest servletWebRequest) {
+			problemDetail.setInstance(URI.create(servletWebRequest.getRequest().getRequestURI()));
+		}
+		return super.createResponseEntity(body, headers, statusCode, request);
+	}
+
+	private ResponseEntity<Object> problem(Exception ex, HttpStatus status, String title, String detail,
+			WebRequest request) {
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
+		body.setTitle(title);
+		return handleExceptionInternal(ex, body, new HttpHeaders(), status, request);
+	}
+
+	private static ProblemDetail invalidRequest(HttpStatusCode status, List<FieldErrorResponse> errors) {
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(status, "Um ou mais campos da requisição são inválidos.");
+		body.setTitle("Requisição inválida");
+		body.setProperty(ERRORS_PROPERTY, errors);
+		return body;
+	}
+
+	/** Campos do corpo usam o nome do campo; parâmetros e erros globais, o nome do parâmetro/objeto. */
+	private static FieldErrorResponse toFieldError(MessageSourceResolvable error, String fallbackName) {
+		String field = error instanceof FieldError fieldError ? fieldError.getField() : fallbackName;
+		return new FieldErrorResponse(field, error.getDefaultMessage());
+	}
+
+}
