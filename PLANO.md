@@ -66,7 +66,7 @@
 
 ## Fase 3: Segurança e cadastros
 
-- [ ] Implementar o login e a emissão do JWT
+- [x] Implementar o login e a emissão do JWT
 - [ ] Proteger as APIs administrativas com JWT
 - [ ] Criar o usuário administrador de demonstração e documentar o procedimento de autenticação
 - [ ] Implementar o CRUD de clientes com validação de CPF/CNPJ

@@ -24,15 +24,31 @@ Confirme que a issue existe com `gh issue view <número> --json number,title,sta
 2. `git status` e `git diff` (incluindo arquivos não rastreados). Se não houver nada para commitar e a branch não tiver commits à frente da `main`, avise e pare.
 3. **Não inclua** arquivos com segredos ou locais (`.env`, credenciais, `.claude/settings.local.json`, saídas de build). Se aparecer algum, avise e deixe-o de fora.
 4. Rode `./mvnw verify`. Se falhar, mostre o erro e pare: não commite nem abra PR com build quebrado.
-5. Passe o diff pelas regras de DDD do `CLAUDE.md` (seção "Domain-Driven Design", ADR-0012). Se algo violar essas regras (modelo anêmico, regra fora do agregado, status alterado fora de política, termo fora da linguagem ubíqua), aponte e pergunte se devo corrigir antes de seguir.
+5. Passe o diff pelas regras de DDD e de arquitetura do `CLAUDE.md` (seção "Domain-Driven Design"; ADR-0012, revista pelas ADR-0016 e ADR-0017). Se algo violar essas regras, aponte e pergunte se devo corrigir antes de seguir. Procure em especial:
+   - **objetos de domínio:** setters públicos, `@Data`/`@Setter`, construção sem validação; entidade fora de `core/domain/entities`, value object fora de `core/domain/valueobjects`, comando fora de `core/domain/commands`; anotações de persistência/JSON nessas pastas;
+   - **Applications** (ADR-0016): regra de negócio do comando fora da `*Application` (no controller, no `*ServiceImpl`, no repositório ou no mapper); Application que esbarra em tecnologia, chama repositório direto ou recebe valores soltos ou RequestModel em vez de um `*Command`;
+   - **Command Objects** (ADR-0017): conversão RequestModel → Command fora do controller (via mapper do assunto); comando sem as próprias regras de construção ou sem teste;
+   - **Services:** operação técnica chamada pela Application sem passar por um `*Service` de `core/services`;
+   - **nomes:** classes sem os sufixos `Application`, `Service`, `ServiceImpl`, `Command`, ou `Impl` nas implementações de `core/repositories`; nomes ou termos fora da linguagem ubíqua, ou termo novo não registrado em `linguagem-ubiqua.md`;
+   - **agregados:** acesso a entidade interna sem passar pela raiz, referência a outro agregado por objeto em vez de id, status alterado fora de uma política.
 
-## 3. Commit
+## 3. Marcar a tarefa no `PLANO.md`
 
-- Adicione os arquivos pelo nome (não use `git add -A`/`git add .`).
+A marcação vai no mesmo commit/PR, para o item só aparecer como feito na `main` quando o código da issue for aceito.
+
+1. Procure no `PLANO.md` o item da issue: a linha `- [ ] <título da issue>` (os títulos das issues são os textos dos itens do plano).
+2. Se houver exatamente uma linha correspondente, troque `- [ ]` por `- [x]` só nela.
+3. Se não houver correspondência exata, mostre os itens desmarcados mais parecidos e pergunte qual marcar (ou se nenhum deve ser marcado). Não adivinhe.
+4. Se o item já estiver marcado, não mude nada.
+5. Se o `PLANO.md` já tiver outras alterações não commitadas, mostre-as e pergunte se entram neste commit.
+
+## 4. Commit
+
+- Adicione os arquivos pelo nome (não use `git add -A`/`git add .`), incluindo o `PLANO.md` marcado no passo 3.
 - Mensagem no padrão do repositório (veja `git log`): Conventional Commits em inglês, `<tipo>: <resumo>` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`), e no corpo uma lista com `- ` das mudanças principais.
 - Se a branch já tiver commits e só faltar o push, não crie um commit vazio.
 
-## 4. Push e PR
+## 5. Push e PR
 
 1. `git push -u origin <branch>`.
 2. Veja se já existe PR para a branch (`gh pr list --head <branch>`). Se existir, mostre o link e não crie outro.
@@ -53,7 +69,7 @@ Confirme que a issue existe com `gh issue view <número> --json number,title,sta
      - `./mvnw verify` passando
 
      ## Observações
-     <decisões, ADRs novas, pendências; omita a seção se não houver>
+     <decisões, ADRs novas, pendências, item marcado no PLANO.md; omita a seção se não houver>
 
      Closes #<número>
      ```
