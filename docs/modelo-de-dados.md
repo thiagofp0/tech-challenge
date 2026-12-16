@@ -45,7 +45,7 @@ do [Event Storming](ddd/infos-ddd.md) e as decisões das ADRs, em especial
 ```text
 customer 1──N vehicle
 customer 1──N service_order N──1 vehicle
-service_order 1──N service_order_service N──1 repair_service
+service_order 1──N service_order_service N──1 repair_job
 service_order 1──N service_order_inventory_item N──1 inventory_item
 service_order 1──0..1 quote
 service_order 1──N service_order_status_history
@@ -56,7 +56,7 @@ app_user (mecânico) 1──N service_order
 |---|---|---|
 | `customer` | `Customer` | raiz |
 | `vehicle` | `Vehicle` | raiz |
-| `repair_service` | `RepairService` | raiz |
+| `repair_job` | `RepairJob` | raiz |
 | `inventory_item` | `InventoryItem` | raiz |
 | `service_order` | `ServiceOrder` | raiz |
 | `service_order_service` | `ServiceOrder` | entidade interna |
@@ -102,12 +102,12 @@ Restrições da tabela:
 
 Índice em `customer_id`, usado na tela "veículos do cliente".
 
-### 3. `repair_service`: serviço do catálogo
+### 3. `repair_job`: serviço do catálogo
 
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|
 | `id` | `UUID` | **PK** | Identificador interno do serviço. |
-| `name` | `VARCHAR(120)` | `NOT NULL`, `UNIQUE` | Nome do serviço (ex.: "Troca de óleo"). |
+| `name` | `VARCHAR(120)` | `NOT NULL`, único sem diferenciar maiúsculas | Nome do serviço (ex.: "Troca de óleo"), gravado sem espaços nas pontas. |
 | `description` | `TEXT` | opcional | Detalhes do que o serviço inclui. |
 | `price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (price >= 0)` | Preço atual de tabela, em reais. É copiado para a OS quando o serviço é adicionado. |
 | `active` | `BOOLEAN` | `NOT NULL DEFAULT true` | Se `false`, o serviço está inativo e não pode ser adicionado a novas OS. As OS que já o têm não mudam. |
@@ -115,9 +115,23 @@ Restrições da tabela:
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Versão para lock otimista e para identificar registro novo. |
 
+Criada como `repair_service` (`V4`) e renomeada para `repair_job` pela migration `V13`
+(issue #20), junto com a entidade `RepairJob`: o nome `RepairService` geraria classes
+como `RepairServiceService`, confundindo o conceito de negócio com os Services
+(ADR-0016).
+
+Restrições da tabela:
+
+- `CHECK (price >= 0)`.
+- Índice único `uq_repair_job_name` em `lower(name)` (migration `V13`): dois serviços
+  não podem ter o mesmo nome, mesmo com maiúsculas diferentes, estejam ativos ou não.
+  A `RepairJobApplication` confere a regra antes de gravar, e o índice a garante
+  quando duas requisições gravam o mesmo nome ao mesmo tempo.
+
 Um serviço que aparece em alguma OS não pode ser excluído (a FK de
-`service_order_service` usa `RESTRICT`); ele deve ser inativado. Um serviço que
-nunca foi usado pode ser excluído.
+`service_order_service` usa `RESTRICT`). Pedir a exclusão dele o inativa
+(`active = false`), e ele pode ser reativado depois. Um serviço que nunca foi usado é
+excluído de fato.
 
 ### 4. `inventory_item`: peça ou insumo em estoque
 
@@ -184,15 +198,15 @@ As OS com orçamento reprovado ficam de fora porque essas colunas estão nulas.
 |---|---|---|---|
 | `id` | `UUID` | **PK** | Identificador da linha de serviço dentro da OS. |
 | `service_order_id` | `UUID` | `NOT NULL`, **FK** → `service_order(id)` `CASCADE` | OS a que o serviço pertence. |
-| `repair_service_id` | `UUID` | `NOT NULL`, **FK** → `repair_service(id)` `RESTRICT` | Serviço do catálogo que foi incluído. |
+| `repair_job_id` | `UUID` | `NOT NULL`, **FK** → `repair_job(id)` `RESTRICT` | Serviço do catálogo que foi incluído. |
 | `service_name` | `VARCHAR(120)` | `NOT NULL` | Cópia do nome do serviço no momento da inclusão. |
 | `unit_price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço no momento da inclusão. É o valor usado no orçamento. |
 | `quantity` | `INTEGER` | `NOT NULL DEFAULT 1`, `CHECK (quantity > 0)` | Quantas vezes o serviço é feito (ex.: alinhamento em 2 eixos). |
 | `requested_by_customer` | `BOOLEAN` | `NOT NULL` | `true` se o cliente pediu o serviço; `false` se o mecânico o encontrou como necessário. |
 | `added_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora em que o mecânico incluiu o serviço, durante o diagnóstico. |
 
-Restrição da tabela: `UNIQUE (service_order_id, repair_service_id)`. Índice em
-`repair_service_id`, usado pelo PostgreSQL ao verificar o `RESTRICT` na exclusão de
+Restrição da tabela: `UNIQUE (service_order_id, repair_job_id)`. Índice em
+`repair_job_id`, usado pelo PostgreSQL ao verificar o `RESTRICT` na exclusão de
 um serviço do catálogo.
 
 ### 7. `service_order_inventory_item`: peça ou insumo da OS
@@ -288,7 +302,7 @@ posteriores:
 1. `V1__create_customer.sql`
 2. `V2__create_vehicle.sql`
 3. `V3__create_app_user.sql` (antes da OS, por causa de `mechanic_id`)
-4. `V4__create_repair_service.sql`
+4. `V4__create_repair_service.sql` (tabela renomeada para `repair_job` na `V13`)
 5. `V5__create_inventory_item.sql`
 6. `V6__create_service_order.sql`
 7. `V7__create_service_order_service.sql`
@@ -299,18 +313,25 @@ posteriores:
     `NUMERIC(10,3)`, ADR-0015)
 12. `V12__add_inventory_item_name_unique_index.sql` (nome da peça/insumo único sem
     diferenciar maiúsculas, issue #21)
+13. `V13__rename_repair_service_to_repair_job.sql` (`repair_service` vira `repair_job`
+    e `service_order_service.repair_service_id` vira `repair_job_id`; nome do serviço
+    único sem diferenciar maiúsculas, issue #20)
 
 As migrations rodam ao subir a aplicação (Flyway). O teste `FlywayMigrationsTest`
 as aplica num PostgreSQL 18 de verdade, via Testcontainers, e confere que todas
 rodaram, que as tabelas acima existem, que as colunas de dinheiro têm a escala
-do `Money` e que o nome da peça/insumo é único sem diferenciar maiúsculas. Por isso `./mvnw test` precisa do Docker em execução.
+do `Money`, que os nomes da peça/insumo e do serviço são únicos sem diferenciar
+maiúsculas e que a OS aponta para `repair_job`. Por isso `./mvnw test` precisa do
+Docker em execução.
 
 ## Decisões do modelo
 
 Confirmadas em 2026-12-03:
 
 1. **Serviço do catálogo usado em alguma OS:** não pode ser excluído; é inativado
-   pela coluna `active` de `repair_service`.
+   pela coluna `active` de `repair_job`. Na API (issue #20), o `DELETE` faz isso
+   sozinho: exclui o serviço nunca usado e inativa o já usado, respondendo 204 nos
+   dois casos; `POST /repair-jobs/{id}/activation` o reativa.
 2. **Mecânico responsável:** registrado em `service_order.mechanic_id`, com FK para
    `app_user`.
 3. **Quantidades de estoque em `NUMERIC(10,3)`:** permitem insumos fracionados

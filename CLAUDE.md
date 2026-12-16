@@ -44,7 +44,7 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
   | Unidade de medida | `UnitOfMeasure` (`UNIT` / `LITER` / `KILOGRAM` / `METER`; `UNIT` only whole quantities) |
   | Quantidade (em mãos, reservada, disponível) | value object `Quantity` (3 decimal places, never negative): `onHandQuantity`, `reservedQuantity`, `availableQuantity` |
   | Entrada de estoque | `addStock` (`AddStockCommand`) |
-  | Serviço do catálogo | `RepairService` |
+  | Serviço do catálogo | `RepairJob` (table `repair_job`; not `RepairService`, to avoid `RepairServiceService`, [ADR-0021](docs/adr/0021-servico-do-catalogo-como-repair-job.md)) |
   | CPF/CNPJ (documento do cliente) | value object `CustomerDocument` = `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) + `documentNumber` |
   | Placa | `LicensePlate` |
   | Dinheiro | `Money` (3 decimal places, `HALF_EVEN`, `Currency`, BRL by default; [ADR-0015](docs/adr/0015-valores-monetarios.md)) |
@@ -61,7 +61,7 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
 Everything developed in this repository must follow Domain-Driven Design ([ADR-0012](docs/adr/0012-domain-driven-design.md)). Before writing code, identify which aggregate, commands, events and policies of the "Domain flows" below the change touches. If a change cannot be placed in the model, stop and ask; do not work around the model.
 
 - **Ubiquitous language.** Class, method, event and endpoint names come from [docs/ddd/linguagem-ubiqua.md](docs/ddd/linguagem-ubiqua.md) and the board, translated with the glossary above. Application methods and Commands are named after the business command, not CRUD verbs (`ServiceOrderApplication.startDiagnosis(StartDiagnosisCommand)`, `InventoryItemApplication.addStock(AddStockCommand)`, not `setStatus(...)`/`update(...)`). A new business term goes into `linguagem-ubiqua.md` (and the glossary, if it needs a translation) in the same change.
-- **Aggregates** are `Customer`, `Vehicle`, `ServiceOrder` and `InventoryItem`. Only the root is accessed from outside: internal entities (the order's services, parts and `Quote`) are never loaded, saved or referenced on their own; they exist only inside the root, whose constructor validates the whole aggregate. Other aggregates are referenced **by id only**. Entities (objects with identity, equal by id: aggregate roots and internal entities) live in `core/domain/entities`. One repository port per aggregate root, which loads and saves the whole aggregate ([ADR-0003](docs/adr/0003-spring-data-jdbc.md)). Repository ports live in `core/repositories`; every class implementing one of them ends in `Impl` (e.g. `JdbcEmployeeRepositoryImpl` in `infrastructure/plugin/repositories`).
+- **Aggregates** are `Customer`, `Vehicle`, `ServiceOrder`, `InventoryItem` and `RepairJob` (the service catalog, outside the three board flows). Only the root is accessed from outside: internal entities (the order's services, parts and `Quote`) are never loaded, saved or referenced on their own; they exist only inside the root, whose constructor validates the whole aggregate. Other aggregates are referenced **by id only**. Entities (objects with identity, equal by id: aggregate roots and internal entities) live in `core/domain/entities`. One repository port per aggregate root, which loads and saves the whole aggregate ([ADR-0003](docs/adr/0003-spring-data-jdbc.md)). Repository ports live in `core/repositories`; every class implementing one of them ends in `Impl` (e.g. `JdbcEmployeeRepositoryImpl` in `infrastructure/plugin/repositories`).
 - **Domain objects are always valid and have no operations** ([ADR-0019](docs/adr/0019-entidades-sem-operacoes.md)). Each entity, aggregate and value object validates its own state in its constructor or static factory and throws `DomainException` if the rules are not met (required data, sizes, invariants of the state itself, e.g. reserved ≤ on hand). Entities are immutable: all fields `final`, no setters, no business operations (`addStock`, `startDiagnosis`, …), unmodifiable views of internal collections. They may have the factory of the initial state (`InventoryItem.register(...)`) and small read-only helpers about their own state (`getAvailableQuantity()`, `hasReservations()`). Every operation goes Command → Application → Service: the **Command** validates only what is in the request; the **Application** gets the current data through the Service, checks the transition rules (e.g. the unit of measure only changes without stock) and the context rules (existence, uniqueness, the state of another object), then builds a **new instance** with the resulting state, which the constructor validates again; the **Service** persists it. On domain models do not use Lombok `@Data`/`@Setter` (or `@Builder` that bypasses validation); `@Getter` is fine.
 - **Value objects** (`core/domain/valueobjects`) for concepts defined by their value: `Money`, `LicensePlate`, the customer document (`documentType` + `documentNumber`), quantities, e-mail, etc. They are immutable (prefer `record`), validate themselves on creation (CPF/CNPJ and plate rules live there) and compare by value. Avoid primitive obsession: do not pass these around as `String`/`BigDecimal`/`int` inside `core`.
 - **Business concepts vs. support mechanisms.** `entities`, `valueobjects` and `enums` hold only concepts of the ubiquitous language (things with a counterpart in the real world). Mechanisms that only organize or support those objects live in `core/domain/base`, in a subfolder named after the mechanism: `base/query/pagination` (`Pagination`, `Page`, [ADR-0018](docs/adr/0018-paginacao-das-listagens.md)), later `base/events` for the domain event base types. `base` has no business rules and no Spring. There is no `utils` folder: a business rule belongs in the Application (transitions and context) or in the constructor of the entity or value object (validity of the state).
@@ -70,8 +70,8 @@ Everything developed in this repository must follow Domain-Driven Design ([ADR-0
   - **Applications are for validating business rules.** An Application (`core/application`, suffix `Application`, e.g. `AuthApplication`, `EmployeeApplication`) is the use case of a command and keeps only the abstract part of the rule: it deals with real-world rules and never touches technology. If a rule depends on an external resource, a Service performs that operation. Applications do not receive API or persistence models (they receive a Command Object, see below) and do not call repositories directly. Shape of an Application method:
 
     ```java
-    class RepairServiceApplication {
-        RepairService registerRepairService(RegisterRepairServiceCommand command) {
+    class RepairJobApplication {
+        RepairJob registerRepairJob(RegisterRepairJobCommand command) {
             // 1. the command is already valid; build the other domain objects it needs; each one
             //    (entity, value object) validates its own creation in its constructor and throws DomainException otherwise
             // 2. check the business rules of the command
@@ -94,7 +94,7 @@ Everything developed in this repository must follow Domain-Driven Design ([ADR-0
 
 Source of truth: the final "Comandos, atores e políticas" / "Modelos de leitura e sistemas externos" timelines of the three flows on the FigJam board ([service order](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech?node-id=53-2307), [service order tracking](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech?node-id=29-2399), [parts and supplies](https://www.figma.com/board/aNnqaoEU9iidkZAuFfqXqk/Event-Storming---P%C3%B3s-Tech?node-id=53-2309)). The earlier timelines on the board (events in sequence, pivotal events, attention points) are drafts. Sticky texts are quoted in Portuguese below (as on the board) so they can be searched; the code uses the English names from the glossary.
 
-- **Aggregates:** `Customer`, `Vehicle` (belongs to a customer), `ServiceOrder` (owns its requested services, unrequested services, parts/supplies and the `Quote`), `InventoryItem`.
+- **Aggregates:** `Customer`, `Vehicle` (belongs to a customer), `ServiceOrder` (owns its requested services, unrequested services, parts/supplies and the `Quote`; references `RepairJob` and `InventoryItem` by id), `InventoryItem`. Plus `RepairJob`, the service catalog, which is a challenge requirement not drawn on the board.
 - **Actors:** customer (*Cliente*), attendant (*Atendente*), mechanic (*Mecânico*), administrator (*Administrador*).
 - **External system:** e-mail provider (*Provedor de serviço de email*), used both **outbound** (quote and "service finished" notifications) and **inbound** (the customer's reply approving or rejecting the quote).
 - **Notation:** `CMD` command, `EV` domain event, `POL` policy, `ML` read model, `SE` external system. `A → B` means "A leads to B".
@@ -140,7 +140,7 @@ RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL ─┬─ approved → IN_PROGRE
 1. Mechanic picks the order from `ML` "Tela de listagem de OS Recebidas" (work queue): `CMD` "Inicia o diagnóstico no sistema" → `EV` "Diagnóstico iniciado no sistema".
 2. `POL` "Quando iniciar o diagnóstico, mudar o status para Em diagnóstico" → `CMD` "Altera o status da OS para Em diagnóstico" → `EV` "Status da OS alterado para Em diagnóstico".
 3. While `IN_DIAGNOSIS`, the mechanic may issue, in any order and any number of times:
-   - `CMD` "Adiciona serviço solicitado pelo cliente à OS" → `EV` "Serviço solicitado foi adicionado à OS" (a `RepairService` the customer asked for).
+   - `CMD` "Adiciona serviço solicitado pelo cliente à OS" → `EV` "Serviço solicitado foi adicionado à OS" (a `RepairJob` the customer asked for).
    - `CMD` "Adiciona serviço não solicitado pelo cliente à OS" → `EV` "Serviço não solicitado adicionado à OS" (an extra service the mechanic found necessary; keep requested and unrequested distinguishable).
    - `CMD` "Adiciona peça à OS" → `EV` "Peça adicionada à OS" (this **reserves** stock, see flow 3).
 
@@ -242,7 +242,7 @@ Open questions still marked on the board (diamonds): how the customer and the ve
 
 From [docs/ddd/Fase 1 - Tech Challenge.pdf](docs/ddd/Fase%201%20-%20Tech%20Challenge.pdf), to be covered even though the board does not draw them:
 
-- CRUD of customers, vehicles, services (`RepairService` catalog) and parts/supplies with stock control.
+- CRUD of customers, vehicles, services (`RepairJob` catalog) and parts/supplies with stock control.
 - Listing and detail of service orders.
 - Average service execution time (monitoring or calculation).
 - JWT authentication for the administrative APIs; validation of CPF/CNPJ and license plate.

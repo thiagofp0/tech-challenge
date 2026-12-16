@@ -3,7 +3,7 @@
 - **Status:** Aceita
 - **Data:** 2026-12-03
 - **Decisores:** Thiago Ferreira (RM379140)
-- **Relacionadas:** —
+- **Relacionadas:** [ADR-0021](0021-servico-do-catalogo-como-repair-job.md) (troca o termo de "Serviço do catálogo" para `RepairJob`)
 
 ## Contexto
 
