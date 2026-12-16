@@ -72,7 +72,7 @@
 - [ ] Implementar o CRUD de clientes com validação de CPF/CNPJ
 - [ ] Implementar o CRUD de veículos com validação de placa e vínculo ao cliente
 - [ ] Implementar o CRUD de serviços (catálogo)
-- [ ] Implementar o CRUD de peças e insumos
+- [x] Implementar o CRUD de peças e insumos
 - [ ] Documentar todos os endpoints no Swagger
 - [ ] Escrever os testes unitários e de integração dos cadastros
 
