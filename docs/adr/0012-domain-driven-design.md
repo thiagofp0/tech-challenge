@@ -41,14 +41,20 @@ Design" do [CLAUDE.md](../../CLAUDE.md); em resumo:
   da raiz; outros agregados são referenciados só por id; um repositório por raiz.
 - **Invariantes no domínio:** toda regra de negócio é verificada no agregado ou no
   value object e viola com `DomainException`; sem setters públicos, criação por
-  construtor ou fábrica que valida.
+  construtor ou fábrica que valida. *Revisto pela
+  [ADR-0016](0016-applications-e-services-no-core.md): o objeto de domínio garante a
+  própria validade na criação; as regras de um comando que dependem de contexto
+  ficam na Application.*
 - **Value objects** imutáveis e autovalidados para `Money`, `LicensePlate`,
   documento do cliente, quantidades etc., em vez de tipos primitivos.
 - **Eventos e políticas:** eventos no passado; status só muda por política
   ([ADR-0006](0006-status-da-os-por-politicas.md)).
 - **Responsabilidades:** casos de uso só orquestram; regra que envolve mais de um
   agregado vai para serviço de domínio; controllers, mappers e repositórios não têm
-  regra de negócio.
+  regra de negócio. *Revisto pela
+  [ADR-0016](0016-applications-e-services-no-core.md): os casos de uso são
+  Applications e conferem as regras de negócio; os Services fazem a ponte com a
+  infraestrutura.*
 - **Transações:** preferencialmente um agregado por transação; quando o desafio
   exige atomicidade entre agregados (uso de peça + baixa de estoque), o caso de uso
   coordena os dois numa única transação, com a justificativa registrada.
@@ -68,7 +74,8 @@ Design" do [CLAUDE.md](../../CLAUDE.md); em resumo:
     inclui essa verificação no plano e na revisão final);
   - manter `docs/ddd/linguagem-ubiqua.md` atualizado junto com o código;
   - incluir no teste de ArchUnit previsto na [ADR-0002](0002-arquitetura-hexagonal.md)
-    regras que reforcem o modelo, por exemplo: `core/domain/models` sem anotações de
+    regras que reforcem o modelo, por exemplo: `core/domain/entities` e
+    `core/domain/valueobjects` sem anotações de
     persistência ou JSON.
 
 ## Referências

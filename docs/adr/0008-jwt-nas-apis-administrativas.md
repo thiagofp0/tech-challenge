@@ -52,6 +52,11 @@ conhece JWT.
     `.env.example`, sem versionar segredos~~: feito em 2026-12-08 (issue #8), com
     `JWT_SECRET` e `JWT_EXPIRATION` mapeadas em `app.security.jwt.*`; a emissão e a
     validação do token, que as consomem, ficam para as issues #15 e #16;
+  - ~~emitir o token no login~~: feito em 2026-12-15 (issue #15). `POST /auth/token`
+    autentica o funcionário (`Employee`, tabela `app_user`) e devolve um JWT HS256
+    com `sub` = id do funcionário e as claims `role`, `username` e `name`. A
+    aplicação não sobe sem `JWT_SECRET` com pelo menos 32 bytes. Falha de login
+    responde 401 com a mesma mensagem em todos os casos (ADR-0011);
   - definir, numa ADR futura se necessário, quais papéis podem executar cada
     operação.
 

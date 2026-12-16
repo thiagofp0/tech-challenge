@@ -32,3 +32,5 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0013](0013-cobertura-de-testes-com-jacoco.md) | Cobertura de testes com JaCoCo e mínimo de 80% no core | Aceita | 2026-12-08 |
 | [0014](0014-pipeline-de-ci.md) | Pipeline de CI com GitHub Actions como check obrigatório da main | Aceita | 2026-12-08 |
 | [0015](0015-valores-monetarios.md) | Valores monetários com 3 casas decimais, HALF_EVEN e moeda no domínio | Aceita | 2026-12-09 |
+| [0016](0016-applications-e-services-no-core.md) | Applications com as regras de negócio e Services como ponte para a infraestrutura | Aceita | 2026-12-15 |
+| [0017](0017-command-objects.md) | Command Objects como entrada das Applications | Aceita | 2026-12-15 |

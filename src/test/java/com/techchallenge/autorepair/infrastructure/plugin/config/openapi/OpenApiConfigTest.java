@@ -6,7 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.ApiSecurityConfig;
+import com.techchallenge.autorepair.infrastructure.plugin.config.security.TokenEndpointSecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.configuration.SpringDocConfiguration;
 import org.springdoc.core.properties.SpringDocConfigProperties;
@@ -19,10 +21,12 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest
-@Import({ OpenApiConfig.class, OpenApiSecurityConfig.class, ApiSecurityConfig.class })
+@Import({ OpenApiConfig.class, OpenApiSecurityConfig.class, ApiSecurityConfig.class,
+		TokenEndpointSecurityConfig.class })
 @ImportAutoConfiguration({ SpringDocConfiguration.class, SpringDocConfigProperties.class,
 		SpringDocWebMvcConfiguration.class, SwaggerConfig.class, SwaggerUiConfigProperties.class,
 		SwaggerUiOAuthProperties.class })
@@ -31,6 +35,10 @@ class OpenApiConfigTest {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	/** O {@code @WebMvcTest} carrega o {@code AuthController}, que depende da AuthApplication. */
+	@MockitoBean
+	private AuthApplication authApplication;
 
 	@Test
 	void apiDocsArePublicAndDescribeTheBearerJwtScheme() throws Exception {
@@ -42,6 +50,15 @@ class OpenApiConfigTest {
 			.andExpect(jsonPath("$.components.securitySchemes['bearer-jwt'].scheme").value("bearer"))
 			.andExpect(jsonPath("$.components.securitySchemes['bearer-jwt'].bearerFormat").value("JWT"))
 			.andExpect(jsonPath("$.security[0]['bearer-jwt']").isArray());
+	}
+
+	@Test
+	void loginOperationIsDocumentedWithoutBearerRequirement() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.paths['/auth/token'].post.tags[0]").value("Autenticação"))
+			.andExpect(jsonPath("$.paths['/auth/token'].post.security").isEmpty())
+			.andExpect(jsonPath("$.paths['/auth/token'].post.responses['401']").exists());
 	}
 
 	@Test

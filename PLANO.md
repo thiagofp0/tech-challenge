@@ -59,14 +59,14 @@
 - [x] Criar o `.env.example` e garantir que nenhum segredo vai para o repositório
 - [x] Configurar o Swagger/OpenAPI
 - [x] Configurar o tratamento global de exceções e o padrão de erros da API
-- [ ] Configurar a ferramenta de cobertura (JaCoCo)
-- [ ] Montar o pipeline de CI (build + testes + cobertura)
-- [ ] Implementar os objetos de valor compartilhados: CPF/CNPJ, placa e dinheiro
-- [ ] Escrever os testes unitários dos objetos de valor
+- [x] Configurar a ferramenta de cobertura (JaCoCo)
+- [x] Montar o pipeline de CI (build + testes + cobertura)
+- [x] Implementar os objetos de valor compartilhados: CPF/CNPJ, placa e dinheiro
+- [x] Escrever os testes unitários dos objetos de valor
 
 ## Fase 3: Segurança e cadastros
 
-- [ ] Implementar o login e a emissão do JWT
+- [x] Implementar o login e a emissão do JWT
 - [ ] Proteger as APIs administrativas com JWT
 - [ ] Criar o usuário administrador de demonstração e documentar o procedimento de autenticação
 - [ ] Implementar o CRUD de clientes com validação de CPF/CNPJ

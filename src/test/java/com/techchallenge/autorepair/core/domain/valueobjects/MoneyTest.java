@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.core.domain.models;
+package com.techchallenge.autorepair.core.domain.valueobjects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

@@ -11,7 +11,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Cadeia de filtros padrão da API: tudo o que não for atendido por uma cadeia mais
- * específica (como a da documentação OpenAPI) exige autenticação (ADR-0008).
+ * específica (a da documentação OpenAPI e a do login, {@code TokenEndpointSecurityConfig})
+ * exige autenticação (ADR-0008).
  * <p>
  * Qualquer {@code SecurityFilterChain} declarado desliga a cadeia padrão do Spring Boot;
  * sem esta, os caminhos fora das cadeias específicas ficariam sem segurança nenhuma.

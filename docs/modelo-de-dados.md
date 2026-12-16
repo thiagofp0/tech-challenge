@@ -63,7 +63,7 @@ app_user (mecânico) 1──N service_order
 | `service_order_inventory_item` | `ServiceOrder` | entidade interna |
 | `quote` | `ServiceOrder` | entidade interna (`Quote`) |
 | `service_order_status_history` | `ServiceOrder` | entidade interna (histórico de status) |
-| `app_user` | — | usuários internos (autenticação e mecânico responsável pela OS) |
+| `app_user` | `Employee` (funcionário, fora dos agregados do Event Storming) | funcionários: autenticação e mecânico responsável pela OS |
 
 ## Tabelas
 
@@ -256,7 +256,11 @@ do agregado ([ADR-0006](adr/0006-status-da-os-por-politicas.md)). As colunas de
 data de `service_order` continuam existindo: o tempo médio de execução e as
 consultas usam essas colunas sem precisar juntar com o histórico.
 
-### 10. `app_user`: usuário interno
+### 10. `app_user`: funcionário
+
+Guarda o `Employee` do domínio (atendente, mecânico ou administrador). A tabela não
+se chama `employee` por decisão anterior à adoção do termo; o mapper converte a
+linha no modelo de domínio.
 
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|

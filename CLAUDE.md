@@ -45,26 +45,46 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
   | CPF/CNPJ (documento do cliente) | value object `CustomerDocument` = `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) + `documentNumber` |
   | Placa | `LicensePlate` |
   | Dinheiro | `Money` (3 decimal places, `HALF_EVEN`, `Currency`, BRL by default; [ADR-0015](docs/adr/0015-valores-monetarios.md)) |
+  | Funcionário (atendente, mecânico, administrador) | `Employee`, with `EmployeeRole` (`ATTENDANT` / `MECHANIC` / `ADMINISTRATOR`); stored in table `app_user`. The customer is not an employee and has no login |
 
   Service order status: `RECEIVED → IN_DIAGNOSIS → AWAITING_APPROVAL → IN_PROGRESS → FINISHED → DELIVERED`, plus the rejection branch `AWAITING_APPROVAL → FINISHED` (see below).
 
-- **SQL lives in `.sql` files, never inline in Java.** Each statement gets its own file in a `sql/` folder under `src/main/resources`, mirroring the package of the class that uses it (e.g. a class in `infrastructure/plugin/config/initialadmin` reads `src/main/resources/com/techchallenge/autorepair/infrastructure/plugin/config/initialadmin/sql/insert_app_user.sql`). Load it relative to the class (`new ClassPathResource("sql/<file>.sql", TheClass.class)`). Flyway migrations stay in `src/main/resources/db/migration`.
-- **API errors are `ProblemDetail` (RFC 9457), with user-facing text in Portuguese** ([ADR-0011](docs/adr/0011-padrao-de-erros-da-api.md)). Business rule violations throw `DomainException` (or a subclass) → 422; missing resources throw `NotFoundException` → 404; both live in `core/domain/exceptions` and their message is shown to the user. Mapping lives in `GlobalExceptionHandler` (`infrastructure/controllers`); Spring MVC error texts in `src/main/resources/messages.properties`; 401/403 in `ProblemDetailSecurityHandler`. Controllers never build error responses themselves.
-- **Closed sets of values are domain enums.** Roles, statuses, types and any field with a small fixed set of values are enums in `core/domain/enums` (e.g. `UserRole`, `ServiceOrderStatus`, `DocumentType`). Everywhere else (infrastructure, SQL parameters, mappers) imports the enum from the domain; never repeat the values as string literals or constants.
+- **SQL lives in `.sql` files, never inline in Java.** Each statement gets its own file in a `sql/` folder under `src/main/resources`, mirroring the package of the class that uses it (e.g. a class in `infrastructure/plugin/config/initialadmin` reads `src/main/resources/com/techchallenge/autorepair/infrastructure/plugin/config/initialadmin/sql/insert_app_user.sql`). Load it relative to the class with `SqlFiles.load(TheClass.class, "sql/<file>.sql")` (`infrastructure/plugin/repositories`). Flyway migrations stay in `src/main/resources/db/migration`.
+- **API errors are `ProblemDetail` (RFC 9457), with user-facing text in Portuguese** ([ADR-0011](docs/adr/0011-padrao-de-erros-da-api.md)). Business rule violations throw `DomainException` (or a subclass) → 422; missing resources throw `NotFoundException` → 404; a failed employee login throws `InvalidCredentialsException` → 401, with the same message for unknown user, wrong password or inactive employee; all live in `core/domain/exceptions` and their message is shown to the user. Mapping lives in `GlobalExceptionHandler` (`infrastructure/controllers`); Spring MVC error texts in `src/main/resources/messages.properties`; 401/403 in `ProblemDetailSecurityHandler`. Controllers never build error responses themselves.
+- **Closed sets of values are domain enums.** Roles, statuses, types and any field with a small fixed set of values are enums in `core/domain/enums` (e.g. `EmployeeRole`, `ServiceOrderStatus`, `DocumentType`). Everywhere else (infrastructure, SQL parameters, mappers) imports the enum from the domain; never repeat the values as string literals or constants.
 
 ## Domain-Driven Design (mandatory)
 
 Everything developed in this repository must follow Domain-Driven Design ([ADR-0012](docs/adr/0012-domain-driven-design.md)). Before writing code, identify which aggregate, commands, events and policies of the "Domain flows" below the change touches. If a change cannot be placed in the model, stop and ask; do not work around the model.
 
 - **Ubiquitous language.** Class, method, event and endpoint names come from [docs/ddd/linguagem-ubiqua.md](docs/ddd/linguagem-ubiqua.md) and the board, translated with the glossary above. Methods are named after the business command, not CRUD verbs (`serviceOrder.startDiagnosis()`, `inventoryItem.reserve(qty)`, not `setStatus(...)`/`update(...)`). A new business term goes into `linguagem-ubiqua.md` (and the glossary, if it needs a translation) in the same change.
-- **Aggregates** are `Customer`, `Vehicle`, `ServiceOrder` and `InventoryItem`. Only the root is accessed from outside: internal entities (the order's services, parts and `Quote`) are created and changed through methods of the root, never directly. Other aggregates are referenced **by id only**. One repository port per aggregate root, which loads and saves the whole aggregate ([ADR-0003](docs/adr/0003-spring-data-jdbc.md)).
-- **Invariants live in the aggregate.** Every business rule (status transitions, stock availability, quote calculation, required fields) is checked inside the domain model and violations throw `DomainException`. An aggregate is never in an invalid state: build it through a constructor or static factory that validates, expose no public setters, and return unmodifiable views of internal collections. On domain models do not use Lombok `@Data`/`@Setter` (or `@Builder` that bypasses validation); `@Getter` is fine.
-- **Value objects** for concepts defined by their value: `Money`, `LicensePlate`, the customer document (`documentType` + `documentNumber`), quantities, e-mail, etc. They are immutable (prefer `record`), validate themselves on creation (CPF/CNPJ and plate rules live there) and compare by value. Avoid primitive obsession: do not pass these around as `String`/`BigDecimal`/`int` inside `core`.
+- **Aggregates** are `Customer`, `Vehicle`, `ServiceOrder` and `InventoryItem`. Only the root is accessed from outside: internal entities (the order's services, parts and `Quote`) are created and changed through methods of the root, never directly. Other aggregates are referenced **by id only**. Entities (objects with identity, equal by id: aggregate roots and internal entities) live in `core/domain/entities`. One repository port per aggregate root, which loads and saves the whole aggregate ([ADR-0003](docs/adr/0003-spring-data-jdbc.md)). Repository ports live in `core/repositories`; every class implementing one of them ends in `Impl` (e.g. `JdbcEmployeeRepositoryImpl` in `infrastructure/plugin/repositories`).
+- **Domain objects are always valid.** Each entity, aggregate and value object validates its own creation in its constructor or static factory and throws `DomainException` if the rules are not met. An aggregate is never in an invalid state: expose no public setters and return unmodifiable views of internal collections. Rules of a command that depend on context (existence, uniqueness, the state of another object, the result of a technical operation) are checked in the Application (see "Applications and Services"). On domain models do not use Lombok `@Data`/`@Setter` (or `@Builder` that bypasses validation); `@Getter` is fine.
+- **Value objects** (`core/domain/valueobjects`) for concepts defined by their value: `Money`, `LicensePlate`, the customer document (`documentType` + `documentNumber`), quantities, e-mail, etc. They are immutable (prefer `record`), validate themselves on creation (CPF/CNPJ and plate rules live there) and compare by value. Avoid primitive obsession: do not pass these around as `String`/`BigDecimal`/`int` inside `core`.
 - **Domain events and policies.** Board events are named in the past tense (`DiagnosisFinished`, `QuoteGenerated`, `PartReserved`). Status changes happen only as policies reacting to events ([ADR-0006](docs/adr/0006-status-da-os-por-politicas.md)); no API or use case sets a status directly.
-- **Layer responsibilities.** Use cases (`core/application`) only orchestrate: load aggregates through ports, call domain methods, save, and trigger ports such as notifications. They hold no business rule. A rule that spans more than one aggregate and belongs to none of them goes in a domain service (`core/services`). Controllers, mappers and repositories contain no business logic.
-- **Transactions.** Prefer changing one aggregate per transaction. Where the challenge requires atomicity across aggregates (e.g. using a part on the order + deducting stock), the use case coordinates both in a single transaction and the reason is stated in the code or an ADR.
-- **The domain model is not the persistence or API model.** `core/domain/models` has no persistence or JSON annotations; `dto/dbmodel` and `dto/apimodel` are separate and converted by `mappers`. Read models (listings, status query) may use projection queries without loading the aggregate.
-- **Tests follow the model.** Each aggregate and value object has unit tests for its invariants and transitions, including the invalid ones, written in the business language (`shouldNotStartDiagnosisWhenOrderIsNotReceived`).
+- **Applications and Services** ([ADR-0016](docs/adr/0016-applications-e-services-no-core.md)). This rule is essential.
+  - **Applications are for validating business rules.** An Application (`core/application`, suffix `Application`, e.g. `AuthApplication`, `EmployeeApplication`) is the use case of a command and keeps only the abstract part of the rule: it deals with real-world rules and never touches technology. If a rule depends on an external resource, a Service performs that operation. Applications do not receive API or persistence models (they receive a Command Object, see below) and do not call repositories directly. Shape of an Application method:
+
+    ```java
+    class RepairServiceApplication {
+        RepairService registerRepairService(RegisterRepairServiceCommand command) {
+            // 1. the command is already valid; build the other domain objects it needs; each one
+            //    (entity, value object) validates its own creation in its constructor and throws DomainException otherwise
+            // 2. check the business rules of the command
+            // 3. call the Service of the subject for anything that needs an external resource
+            //    (e.g. is there already a service with this name?), which calls a boundary in infra
+            // 4. call the Service to carry the operation out (persist it in the adopted storage: DB, JSON, ...)
+        }
+    }
+    ```
+
+  - **A Service is the bridge between `core` and `infrastructure`.** It is an interface in `core/services` (suffix `Service`, e.g. `AuthService`) with the technical operations a subject needs, implemented in infrastructure by `<Name>ServiceImpl` (e.g. `AuthServiceImpl` in `infrastructure/plugin/security`). The implementation orchestrates the order of the technical operations of a command (repositories, hashing, tokens, e-mail); the Application calls the Service without knowing those implementation details.
+  - **Command Objects are the input of Applications** ([ADR-0017](docs/adr/0017-command-objects.md)). A Command Object (`core/domain/commands`, named after the business command with suffix `Command`, e.g. `AuthenticateEmployeeCommand`) is an immutable `record` that works like an entity for the request: it has its own construction rules (required fields, sizes, formats, value objects already validated) and throws `DomainException` when they are not met. The controller receives the RequestModel and, **still in the controller, before calling the Application**, maps it to the Command Object through the subject's mapper (`AuthMapper.toCommand(request)`), because an inner layer (`core`) must never call a class from an outer one. The Application then works with the command freely and safely, worrying only about the more complex business rules, never about validating the request input. RequestModels keep their Bean Validation (`@NotBlank`, …: 400 with the `errors` list); the Command enforces its rules again inside `core` so it stays valid when another inbound adapter builds it.
+  - Applications have no Spring annotations; they are registered as beans in `infrastructure/plugin/config/core/CoreConfig`.
+  - Controllers, mappers and repositories contain no business logic.
+- **Transactions.** Prefer changing one aggregate per transaction. Where the challenge requires atomicity across aggregates (e.g. using a part on the order + deducting stock), the Application coordinates both in a single transaction and the reason is stated in the code or an ADR.
+- **The domain model is not the persistence or API model.** `core/domain/entities` and `core/domain/valueobjects` have no persistence or JSON annotations; `dto/database` and `dto/api` (`requestmodel` / `responsemodel`) are separate and converted by `mappers`. Read models (listings, status query) may use projection queries without loading the aggregate.
+- **Tests follow the model.** Each aggregate, value object and Command Object has unit tests for its creation rules and transitions, and each Application has unit tests for its business rules (with the Services mocked), including the invalid cases, written in the business language (`shouldNotStartDiagnosisWhenOrderIsNotReceived`). Each `*ServiceImpl` has its own tests in infrastructure.
 
 ## Domain flows (from the Event Storming)
 
@@ -232,19 +252,24 @@ Hexagonal, with a package split **by layer only** (`core` and `infrastructure`) 
 
 ```text
 core/
-  domain/models               # aggregates, entities, value objects
+  domain/commands             # Command Objects (suffix Command): self-validating input of the Applications (ADR-0017)
+  domain/entities             # entities with identity (equality by id): aggregate roots and internal entities (Employee, Customer, ServiceOrder, Quote...)
+  domain/valueobjects         # immutable value objects, equal by value (Money, LicensePlate, CustomerDocument, AccessToken)
   domain/enums
-  domain/exceptions           # DomainException (→ 422), NotFoundException (→ 404); no Spring
-  application                 # use cases and port interfaces (repositories, notification)
-  services                    # domain services
+  domain/exceptions           # DomainException (→ 422), NotFoundException (→ 404), InvalidCredentialsException (→ 401); no Spring
+  application                 # Applications (suffix Application): use cases holding the business rules (ADR-0016)
+  repositories                # persistence port interfaces (one per aggregate root); implementations end in Impl
+  services                    # Services (suffix Service): interfaces bridging core and infrastructure, implemented by *ServiceImpl
 infrastructure/
   controllers                 # inbound REST adapters
-  dto/apimodel                # API request/response models
-  dto/dbmodel                 # persistence models
-  mappers                     # domain <-> apimodel <-> dbmodel
+  dto/api/requestmodel        # API request bodies (what the client sends)
+  dto/api/responsemodel       # API response bodies (what the API returns)
+  dto/database                # persistence models
+  mappers                     # requestmodel -> Command, domain -> responsemodel, domain <-> database models
   plugin/clients              # external system clients (e-mail provider)
   plugin/repositories         # persistence port implementations
-  plugin/config               # all Spring configuration lives here only, in subpackages by concern (openapi/, security/, initialadmin/, ...)
+  plugin/security             # security Service implementations (AuthServiceImpl: BCrypt + JWT)
+  plugin/config               # all Spring configuration lives here only, in subpackages by concern (openapi/, security/, initialadmin/, core/, ...)
 ```
 
 - `core` must not depend on `infrastructure`, Spring or persistence frameworks (enforce with an ArchUnit test). Ports are interfaces in `core`; their implementations live in `infrastructure`.

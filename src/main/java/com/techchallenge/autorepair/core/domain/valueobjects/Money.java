@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.core.domain.models;
+package com.techchallenge.autorepair.core.domain.valueobjects;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

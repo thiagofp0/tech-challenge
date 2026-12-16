@@ -1,17 +1,14 @@
 package com.techchallenge.autorepair.infrastructure.plugin.config.initialadmin;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.domain.enums.UserRole;
+import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
+import com.techchallenge.autorepair.infrastructure.plugin.repositories.SqlFiles;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,15 +25,17 @@ import org.springframework.util.StringUtils;
 @EnableConfigurationProperties(InitialAdministratorProperties.class)
 public class InitialAdministratorConfig {
 
-	private static final String EXISTS_APP_USER_BY_ROLE_SQL = loadSql("sql/exists_app_user_by_role.sql");
-	private static final String INSERT_APP_USER_SQL = loadSql("sql/insert_app_user.sql");
+	private static final String EXISTS_APP_USER_BY_ROLE_SQL = SqlFiles.load(InitialAdministratorConfig.class,
+			"sql/exists_app_user_by_role.sql");
+	private static final String INSERT_APP_USER_SQL = SqlFiles.load(InitialAdministratorConfig.class,
+			"sql/insert_app_user.sql");
 
 	@Bean
 	ApplicationRunner initialAdministratorRunner(InitialAdministratorProperties properties,
 			JdbcClient jdbcClient, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate) {
 		return args -> transactionTemplate.executeWithoutResult(status -> {
 			boolean administratorExists = jdbcClient.sql(EXISTS_APP_USER_BY_ROLE_SQL)
-				.param("role", UserRole.ADMINISTRATOR.name())
+				.param("role", EmployeeRole.ADMINISTRATOR.name())
 				.query(Boolean.class)
 				.single();
 			if (administratorExists) {
@@ -52,19 +51,10 @@ public class InitialAdministratorConfig {
 				.param("username", properties.username())
 				.param("passwordHash", passwordEncoder.encode(properties.password()))
 				.param("name", properties.name())
-				.param("role", UserRole.ADMINISTRATOR.name())
+				.param("role", EmployeeRole.ADMINISTRATOR.name())
 				.update();
 			log.info("Administrador inicial '{}' criado.", properties.username());
 		});
-	}
-
-	private static String loadSql(String path) {
-		try {
-			return new ClassPathResource(path, InitialAdministratorConfig.class).getContentAsString(StandardCharsets.UTF_8);
-		}
-		catch (IOException e) {
-			throw new UncheckedIOException("Não foi possível ler o SQL " + path, e);
-		}
 	}
 
 }

@@ -11,7 +11,7 @@ import java.util.List;
 
 import javax.sql.DataSource;
 
-import com.techchallenge.autorepair.core.domain.models.Money;
+import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationState;

@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.infrastructure.dto.apimodel;
+package com.techchallenge.autorepair.infrastructure.dto.api.responsemodel;
 
 /**
  * Um campo inválido da requisição, listado na propriedade {@code errors} do
