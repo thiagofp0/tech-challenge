@@ -1,6 +1,6 @@
 package com.techchallenge.autorepair.infrastructure.mappers;
 
-import com.techchallenge.autorepair.core.domain.commands.AuthenticateEmployeeCommand;
+import com.techchallenge.autorepair.core.domain.commands.employee.AuthenticateEmployeeCommand;
 import com.techchallenge.autorepair.core.domain.valueobjects.AccessToken;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TokenRequest;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.TokenResponse;

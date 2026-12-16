@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.core.domain.commands;
+package com.techchallenge.autorepair.core.domain.commands.employee;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 

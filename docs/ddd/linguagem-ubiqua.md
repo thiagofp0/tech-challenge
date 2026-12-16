@@ -71,8 +71,13 @@
 ## Estoque
 
 - **Estoque:** Quantidade disponível de cada peça/insumo.
-- **Cadastro de Peça/Insumo:** Registro de um novo item no catálogo, que pode ser editado, visualizado ou excluído.
-- **Entrada de Estoque:** Acréscimo de unidades de um item já cadastrado.
+- **Tipo de Item:** Peça (componente, ex.: filtro de óleo) ou insumo (material consumido, ex.: óleo, fluido de freio).
+- **Unidade de Medida:** Unidade em que o item é controlado: unidade, litro, quilograma ou metro. Vale para todas as quantidades do item e para o preço unitário (ex.: preço por litro).
+- **Quantidade em Mãos:** O que existe fisicamente do item. Aumenta com a entrada de estoque e diminui com a utilização.
+- **Quantidade Reservada:** O que está comprometido com OS em andamento. Aumenta com a reserva e diminui com a utilização ou a abdicação da reserva.
+- **Quantidade Disponível:** Quantidade em mãos menos a reservada: o que ainda pode ser reservado. É calculada, não registrada.
+- **Cadastro de Peça/Insumo:** Registro de um novo item no catálogo, com nome, tipo, unidade de medida e preço unitário. O item nasce sem estoque e pode ser editado, visualizado ou excluído.
+- **Entrada de Estoque:** Acréscimo de unidades de um item já cadastrado, aumentando a quantidade em mãos.
 - **Baixa de Estoque:** Redução automática da quantidade quando o item é usado em uma OS.
 - **Reserva de Peça:** Separação de um item para uma OS, que acontece quando a peça é adicionada à OS. O saldo em estoque ainda não é reduzido.
 - **Abdicação de Reserva:** Liberação de uma peça antes reservada e não utilizada na OS, que devolve o item à disponibilidade.
@@ -92,6 +97,10 @@
 - **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo.
 - **Uso de Peça → Baixa de Estoque:** Consumir um item em uma OS diminui o saldo.
 - **Peça Não Utilizada → Abdicação da Reserva:** Uma peça reservada e não usada volta à disponibilidade.
+- **Nome de Peça/Insumo Único:** Dois itens não podem ter o mesmo nome, mesmo com maiúsculas diferentes.
+- **Itens por Unidade Só em Quantidades Inteiras:** Um item controlado por unidade não aceita quantidades fracionadas (não existe 1,5 filtro de óleo). Litro, quilograma e metro aceitam até 3 casas decimais.
+- **Unidade de Medida Travada com Saldo:** A unidade de medida de um item só muda quando ele não tem quantidade em mãos nem reservada; senão o saldo perderia o sentido (10 litros virariam 10 quilos).
+- **Exclusão de Peça/Insumo Somente sem Reserva e sem OS:** Um item com quantidade reservada, ou que aparece em alguma OS, não pode ser excluído.
 - **OS Aberta Somente com Cliente e Veículo Identificados:** A OS só é iniciada depois que o cliente é identificado (ou cadastrado) pelo CPF/CNPJ e o veículo é identificado (ou cadastrado) na lista de veículos desse cliente.
 - **Itens da OS Somente no Diagnóstico:** Serviços solicitados, serviços não solicitados e peças são adicionados à OS pelo mecânico enquanto ela está "Em Diagnóstico".
 - **Validação de Documento e Identificador:** CPF/CNPJ e placa são validados antes de concluir os cadastros.
@@ -103,7 +112,7 @@
 - **Listagem de Clientes:** Visão geral dos clientes cadastrados.
 - **Veículos do Cliente:** Visão dos bens vinculados a um cliente.
 - **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico.
-- **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque.
+- **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque, ordenada pelo nome, com filtros opcionais por tipo e por trecho do nome.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
 - **Status das OS do Veículo:** Visão do cliente, obtida com CPF/CNPJ e placa, com as OS daquele veículo e o status atual de cada uma.
 

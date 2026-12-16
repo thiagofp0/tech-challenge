@@ -124,7 +124,7 @@ nunca foi usado pode ser excluído.
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|
 | `id` | `UUID` | **PK** | Identificador interno do item. |
-| `name` | `VARCHAR(120)` | `NOT NULL` | Nome do item (ex.: "Filtro de óleo"). |
+| `name` | `VARCHAR(120)` | `NOT NULL`, único sem diferenciar maiúsculas | Nome do item (ex.: "Filtro de óleo"), gravado sem espaços nas pontas. |
 | `description` | `TEXT` | opcional | Detalhes como especificação, compatibilidade ou fabricante. |
 | `type` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('PART','SUPPLY')` | `PART` é uma peça e `SUPPLY` é um insumo (ex.: óleo, fluido). |
 | `unit_of_measure` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('UNIT','LITER','KILOGRAM','METER')` | Unidade em que o item é controlado: unidade, litro, quilograma ou metro. Vale para todas as quantidades e para o preço unitário do item. |
@@ -135,8 +135,15 @@ nunca foi usado pode ser excluído.
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Lock otimista: evita que duas OS reservem o mesmo saldo ao mesmo tempo. |
 
-Restrição da tabela: `CHECK (reserved_quantity <= on_hand_quantity)`. A quantidade
-disponível (em mãos − reservada) é calculada e não fica gravada.
+Restrições da tabela:
+
+- `CHECK (reserved_quantity <= on_hand_quantity)`. A quantidade disponível (em mãos −
+  reservada) é calculada e não fica gravada.
+- Índice único `uq_inventory_item_name` em `lower(name)` (migration `V12`, issue #21):
+  dois itens não podem ter o mesmo nome, mesmo com maiúsculas diferentes ("Filtro de
+  óleo" e "FILTRO DE ÓLEO"). A `InventoryItemApplication` confere a regra antes de
+  gravar, e o índice a garante quando duas requisições gravam o mesmo nome ao mesmo
+  tempo.
 
 ### 5. `service_order`: ordem de serviço
 
@@ -290,11 +297,13 @@ posteriores:
 10. `V10__create_service_order_status_history.sql`
 11. `V11__change_money_columns_scale.sql` (colunas de dinheiro passam para
     `NUMERIC(10,3)`, ADR-0015)
+12. `V12__add_inventory_item_name_unique_index.sql` (nome da peça/insumo único sem
+    diferenciar maiúsculas, issue #21)
 
 As migrations rodam ao subir a aplicação (Flyway). O teste `FlywayMigrationsTest`
 as aplica num PostgreSQL 18 de verdade, via Testcontainers, e confere que todas
-rodaram, que as tabelas acima existem e que as colunas de dinheiro têm a escala
-do `Money`. Por isso `./mvnw test` precisa do Docker em execução.
+rodaram, que as tabelas acima existem, que as colunas de dinheiro têm a escala
+do `Money` e que o nome da peça/insumo é único sem diferenciar maiúsculas. Por isso `./mvnw test` precisa do Docker em execução.
 
 ## Decisões do modelo
 

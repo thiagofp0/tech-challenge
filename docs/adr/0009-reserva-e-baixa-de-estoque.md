@@ -55,6 +55,17 @@ Regras complementares (não explícitas no board, confirmadas em 2026-12-03):
 - **Exclusão de item:** um `InventoryItem` com reservas ou que aparece em alguma OS
   não pode ser excluído.
 
+Regras do cadastro, acrescentadas na issue #21 (2026-12-16), sem mudar a decisão acima:
+
+- o item nasce com as duas quantidades em zero; as unidades entram pela entrada de
+  estoque;
+- itens com unidade de medida `UNIT` só têm quantidades inteiras;
+- a unidade de medida só muda quando o item não tem quantidade em mãos nem reservada;
+- o nome é único, sem diferenciar maiúsculas (índice `uq_inventory_item_name`).
+
+As regras ficam na `InventoryItemApplication` e no construtor do `InventoryItem`
+([ADR-0019](0019-entidades-sem-operacoes.md)).
+
 ## Consequências
 
 - **Positivas:** o estoque físico só muda quando a peça é de fato usada; o

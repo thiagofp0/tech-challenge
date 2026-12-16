@@ -25,7 +25,7 @@ Confirme que a issue existe com `gh issue view <número> --json number,title,sta
 3. **Não inclua** arquivos com segredos ou locais (`.env`, credenciais, `.claude/settings.local.json`, saídas de build). Se aparecer algum, avise e deixe-o de fora.
 4. Rode `./mvnw verify`. Se falhar, mostre o erro e pare: não commite nem abra PR com build quebrado.
 5. Passe o diff pelas regras de DDD e de arquitetura do `CLAUDE.md` (seção "Domain-Driven Design"; ADR-0012, revista pelas ADR-0016 e ADR-0017). Se algo violar essas regras, aponte e pergunte se devo corrigir antes de seguir. Procure em especial:
-   - **objetos de domínio:** setters públicos, `@Data`/`@Setter`, construção sem validação; entidade fora de `core/domain/entities`, value object fora de `core/domain/valueobjects`, comando fora de `core/domain/commands`; anotações de persistência/JSON nessas pastas;
+   - **objetos de domínio:** setters públicos, `@Data`/`@Setter`, construção sem validação; entidade fora de `core/domain/entities`, value object fora de `core/domain/valueobjects`, comando fora da subpasta do seu assunto em `core/domain/commands/<assunto>` (ADR-0020); anotações de persistência/JSON nessas pastas;
    - **Applications** (ADR-0016): regra de negócio do comando fora da `*Application` (no controller, no `*ServiceImpl`, no repositório ou no mapper); Application que esbarra em tecnologia, chama repositório direto ou recebe valores soltos ou RequestModel em vez de um `*Command`;
    - **Command Objects** (ADR-0017): conversão RequestModel → Command fora do controller (via mapper do assunto); comando sem as próprias regras de construção ou sem teste;
    - **Services:** operação técnica chamada pela Application sem passar por um `*Service` de `core/services`;

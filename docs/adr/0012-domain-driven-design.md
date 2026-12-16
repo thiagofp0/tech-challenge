@@ -1,6 +1,6 @@
 # ADR-0012: Domain-Driven Design como abordagem obrigatória de modelagem
 
-- **Status:** Aceita
+- **Status:** Aceita (revista em parte pelas [ADR-0016](0016-applications-e-services-no-core.md) e [ADR-0019](0019-entidades-sem-operacoes.md))
 - **Data:** 2026-12-08
 - **Decisores:** Thiago Ferreira (RM379140)
 - **Relacionadas:** [ADR-0002](0002-arquitetura-hexagonal.md), [ADR-0003](0003-spring-data-jdbc.md), [ADR-0005](0005-idioma-do-codigo.md), [ADR-0006](0006-status-da-os-por-politicas.md), [ADR-0011](0011-padrao-de-erros-da-api.md)
@@ -44,7 +44,10 @@ Design" do [CLAUDE.md](../../CLAUDE.md); em resumo:
   construtor ou fábrica que valida. *Revisto pela
   [ADR-0016](0016-applications-e-services-no-core.md): o objeto de domínio garante a
   própria validade na criação; as regras de um comando que dependem de contexto
-  ficam na Application.*
+  ficam na Application.* *Revisto pela
+  [ADR-0019](0019-entidades-sem-operacoes.md): as entidades são imutáveis e sem
+  operações; as regras de transição também ficam na Application, que cria a nova
+  instância com o estado resultante.*
 - **Value objects** imutáveis e autovalidados para `Money`, `LicensePlate`,
   documento do cliente, quantidades etc., em vez de tipos primitivos.
 - **Eventos e políticas:** eventos no passado; status só muda por política

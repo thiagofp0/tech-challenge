@@ -1,6 +1,6 @@
 # ADR-0017: Command Objects como entrada das Applications
 
-- **Status:** Aceita
+- **Status:** Aceita (local dos comandos revisto pela [ADR-0020](0020-comandos-agrupados-por-assunto.md))
 - **Data:** 2026-12-15
 - **Decisores:** Thiago Ferreira (RM379140)
 - **Relacionadas:** [ADR-0002](0002-arquitetura-hexagonal.md), [ADR-0011](0011-padrao-de-erros-da-api.md), [ADR-0016](0016-applications-e-services-no-core.md), issue #15 (login e emissão do JWT)
@@ -30,6 +30,8 @@ Adotaremos **Command Objects** como entrada das Applications.
 
 - O Command Object fica em `core/domain/commands`, com o nome do comando de negócio e
   o sufixo `Command` (ex.: `AuthenticateEmployeeCommand`). É um `record` imutável.
+  *Revisto pela [ADR-0020](0020-comandos-agrupados-por-assunto.md): os comandos ficam
+  em subpastas por assunto, como `core/domain/commands/employee`.*
 - Ele funciona como uma entidade, só que para a requisição: **tem as próprias regras
   de construção** (campos obrigatórios, tamanhos, formatos) e lança `DomainException`
   quando não são atendidas. Value objects entram nele já validados (ex.: um

@@ -11,7 +11,7 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.domain.commands.AuthenticateEmployeeCommand;
+import com.techchallenge.autorepair.core.domain.commands.employee.AuthenticateEmployeeCommand;
 import com.techchallenge.autorepair.core.domain.entities.Employee;
 import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
