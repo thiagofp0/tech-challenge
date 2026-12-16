@@ -1,0 +1,8 @@
+# Configuração adicional dos testes. Fica em config/ para complementar o
+# application.yaml principal (que continua sendo lido), sem substituí-lo.
+app:
+  security:
+    jwt:
+      # Chave fixa só para os testes (não é segredo de nenhum ambiente real)
+      secret: chave-de-teste-do-jwt-com-mais-de-32-bytes
+      expiration: 1h

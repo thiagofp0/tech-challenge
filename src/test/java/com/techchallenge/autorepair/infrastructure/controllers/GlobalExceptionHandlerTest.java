@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -64,6 +65,17 @@ class GlobalExceptionHandlerTest {
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(jsonPath("$.title").value("Recurso não encontrado"))
 			.andExpect(jsonPath("$.detail").value("Cliente não encontrado."));
+	}
+
+	@Test
+	void invalidCredentialsBecomes401WithGenericMessage() throws Exception {
+		mockMvc.perform(get("/test/invalid-credentials"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.status").value(401))
+			.andExpect(jsonPath("$.title").value("Credenciais inválidas"))
+			.andExpect(jsonPath("$.detail").value("Usuário ou senha inválidos."))
+			.andExpect(jsonPath("$.instance").value("/test/invalid-credentials"));
 	}
 
 	@Test
@@ -167,6 +179,11 @@ class GlobalExceptionHandlerTest {
 		@GetMapping("/not-found")
 		void notFound() {
 			throw new NotFoundException("Cliente não encontrado.");
+		}
+
+		@GetMapping("/invalid-credentials")
+		void invalidCredentials() {
+			throw new InvalidCredentialsException();
 		}
 
 		@GetMapping("/optimistic-lock")

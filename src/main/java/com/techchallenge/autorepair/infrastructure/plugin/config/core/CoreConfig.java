@@ -1,0 +1,21 @@
+package com.techchallenge.autorepair.infrastructure.plugin.config.core;
+
+import com.techchallenge.autorepair.core.application.AuthApplication;
+import com.techchallenge.autorepair.core.services.AuthService;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Registra como beans as Applications do core. O core não depende do Spring
+ * (ADR-0002), por isso elas não têm anotações e são criadas aqui, com as
+ * implementações dos Services (as classes {@code *ServiceImpl} da infraestrutura).
+ */
+@Configuration
+public class CoreConfig {
+
+	@Bean
+	AuthApplication authApplication(AuthService authService) {
+		return new AuthApplication(authService);
+	}
+
+}

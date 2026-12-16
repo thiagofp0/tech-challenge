@@ -40,15 +40,19 @@ Adotaremos arquitetura hexagonal (portas e adaptadores), com pacotes divididos
 
 ```text
 core/                         # núcleo: regras de negócio, sem dependência de tecnologia
-  domain/models               # agregados, entidades e value objects
+  domain/commands             # Command Objects (sufixo Command): entrada autovalidada das Applications (ADR-0017)
+  domain/entities             # entidades, com identidade: raízes de agregado e entidades internas
+  domain/valueobjects         # value objects imutáveis, iguais por valor
   domain/enums                # enumerações do domínio (status da OS, tipo de item etc.)
-  application                 # casos de uso e interfaces das portas (repositórios, notificação)
-  services                    # serviços de domínio
+  application                 # Applications (sufixo Application): casos de uso com as regras de negócio (ADR-0016)
+  repositories                # interfaces das portas de persistência (um repositório por raiz de agregado)
+  services                    # Services (sufixo Service): ponte com a infraestrutura, implementados por *ServiceImpl (ADR-0016)
 infrastructure/               # adaptadores: tudo que depende de tecnologia
   controllers                 # adaptadores REST de entrada
-  dto/apimodel                # modelos de request/response da API
-  dto/dbmodel                 # modelos de persistência
-  mappers                     # conversão domínio ↔ apimodel ↔ dbmodel
+  dto/api/requestmodel        # corpos de requisição da API (o que o cliente envia)
+  dto/api/responsemodel       # corpos de resposta da API (o que a API devolve)
+  dto/database                # modelos de persistência
+  mappers                     # conversão domínio ↔ request/response models ↔ modelos de banco
   plugin/clients              # clientes de sistemas externos (provedor de e-mail)
   plugin/repositories         # implementações das portas de persistência
   plugin/config               # toda a configuração Spring
@@ -58,6 +62,12 @@ Regras:
 
 - `core` não depende de `infrastructure`, Spring nem frameworks de persistência.
 - As portas são interfaces em `core`; as implementações ficam em `infrastructure`.
+- As portas de persistência ficam em `core/repositories` (decidido em 2026-12-15,
+  issue #15). Toda classe que implementa uma interface desse pacote tem o sufixo
+  `Impl` (ex.: `JdbcEmployeeRepositoryImpl`).
+- Entidades (com identidade, iguais pelo id) ficam em `core/domain/entities`, e value
+  objects (imutáveis, iguais pelo valor) em `core/domain/valueobjects`. Não há pasta
+  genérica `models` (decidido em 2026-12-15, issue #15).
 - As políticas de negócio (transições de status, geração do orçamento, reserva,
   liberação e baixa de estoque, notificações ao cliente) ficam em `core`.
 - O provedor de e-mail é um adaptador de saída (notificações) e de entrada
@@ -70,8 +80,8 @@ Regras:
 - **Positivas:** domínio e casos de uso testáveis sem Spring nem banco;
   adaptadores (e-mail, persistência, REST) trocáveis sem mexer nas regras; uma
   única convenção de pacotes, simples de seguir.
-- **Negativas / trade-offs:** mais classes e mapeamentos (domínio ↔ apimodel ↔
-  dbmodel); classes de contextos diferentes ficam lado a lado em cada pacote, e a
+- **Negativas / trade-offs:** mais classes e mapeamentos (domínio ↔ modelos da API ↔
+  modelos de banco); classes de contextos diferentes ficam lado a lado em cada pacote, e a
   separação entre contextos depende de disciplina, não da estrutura.
 - **Ações decorrentes:** criar um teste de arquitetura com ArchUnit que garanta
   que nenhuma classe de `core` importe `org.springframework`, frameworks de

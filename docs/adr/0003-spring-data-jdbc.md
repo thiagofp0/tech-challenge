@@ -16,7 +16,7 @@ O modelo de domínio é organizado em agregados, conforme o Event Storming:
 Pela arquitetura hexagonal ([ADR-0002](0002-arquitetura-hexagonal.md)), o `core`
 não pode depender de framework: o domínio não leva anotações de persistência, e a
 persistência fica atrás de portas, com modelos próprios em
-`infrastructure/dto/dbmodel`, conversão em `infrastructure/mappers` e implementação
+`infrastructure/dto/database`, conversão em `infrastructure/mappers` e implementação
 em `infrastructure/plugin/repositories`. O esquema do banco é versionado com Flyway.
 
 O desafio exige tratamento adequado de transações nos fluxos principais, como

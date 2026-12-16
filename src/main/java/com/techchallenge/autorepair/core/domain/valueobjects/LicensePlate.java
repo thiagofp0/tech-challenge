@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.core.domain.models;
+package com.techchallenge.autorepair.core.domain.valueobjects;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 

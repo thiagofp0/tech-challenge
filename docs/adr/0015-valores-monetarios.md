@@ -29,7 +29,7 @@ reais. Na issue #13 a equipe definiu que:
 
 Adotaremos a opção 2.
 
-- `Money` (`core/domain/models`) é um `record` com `BigDecimal amount` e
+- `Money` (`core/domain/valueobjects`) é um `record` com `BigDecimal amount` e
   `java.util.Currency currency`. O valor é guardado com 3 casas decimais e
   arredondamento `HALF_EVEN` (bancário), aplicado na construção e em toda
   operação. A moeda padrão é BRL.

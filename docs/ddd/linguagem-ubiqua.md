@@ -6,6 +6,7 @@
 - **Veículo:** Bem pertencente ao cliente sobre o qual o serviço é realizado. É identificado por um código único (placa) e vinculado a um cliente. Em outro setor, seria o "ativo" ou "equipamento".
 - **Ordem de Serviço (OS):** Registro central que acompanha todo o ciclo de um atendimento, do recebimento à entrega. Reúne serviços, peças, orçamento e status.
 - **Peça/Insumo:** Item material cadastrado e controlado em estoque, que pode ser consumido na execução de uma OS.
+- **Funcionário:** Pessoa da oficina com acesso ao sistema (Atendente, Mecânico ou Administrador), identificada por um login e uma senha, com um papel que define o que pode fazer. Um funcionário inativo não consegue entrar no sistema. O cliente não é funcionário e não faz login.
 
 ## Atores
 
@@ -29,6 +30,7 @@
 - **Identificação de Cliente:** Busca de um cliente já existente no sistema. O resultado é "cliente identificado" ou "não identificado", e este último leva ao cadastro.
 - **Identificação de Veículo:** Busca do bem na lista de veículos do cliente. O resultado é "veículo identificado" ou "não identificado", e este último leva ao cadastro.
 - **Autenticação do Cliente:** Confirmação da identidade do cliente para consultar suas OS. O cliente informa o CPF/CNPJ e a placa do veículo, e esse par serve como credencial. Não usa JWT, que é exigido apenas nas APIs administrativas.
+- **Autenticação do Funcionário:** Login do funcionário com usuário e senha, que emite o token de acesso (JWT) exigido nas APIs administrativas. O token leva o papel do funcionário. Usuário inexistente, senha errada e funcionário inativo recebem a mesma resposta, para não revelar quais logins existem.
 
 ## Atendimento e Ordem de Serviço
 

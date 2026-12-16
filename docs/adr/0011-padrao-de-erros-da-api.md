@@ -40,6 +40,7 @@ Mapeamento:
 |---|---|---|---|
 | Regra de negócio violada | `DomainException` (core) e subclasses | 422 | Regra de negócio violada |
 | Recurso não encontrado | `NotFoundException` (core) | 404 | Recurso não encontrado |
+| Login com usuário ou senha inválidos (ou funcionário inativo) | `InvalidCredentialsException` (core) | 401 | Credenciais inválidas |
 | Campos inválidos (Bean Validation) | `MethodArgumentNotValidException`, `HandlerMethodValidationException` | 400 | Requisição inválida |
 | JSON malformado, parâmetro ausente ou de tipo errado | exceções do Spring MVC | 400 | conforme `messages.properties` |
 | Método HTTP não suportado, rota inexistente | exceções do Spring MVC | 405, 404 | conforme `messages.properties` |
@@ -69,6 +70,10 @@ Detalhes para quem implementa:
 - 401 e 403 saem dos filtros do Spring Security, antes dos controllers; o
   `ProblemDetailSecurityHandler` (`infrastructure/plugin/config/security`) os
   escreve no mesmo formato. O 401 leva `WWW-Authenticate: Bearer`.
+- O login do funcionário (issue #15) responde 401 com `InvalidCredentialsException`,
+  tratada pelo `GlobalExceptionHandler`. O `detail` é o mesmo ("Usuário ou senha
+  inválidos.") para usuário inexistente, senha errada ou funcionário inativo, para
+  não revelar quais logins existem. Ela não estende `DomainException`, que vira 422.
 - A consulta de status pelo cliente ([ADR-0007](0007-consulta-de-status-pelo-cliente.md))
   usa a mesma `NotFoundException`, com a mesma mensagem para qualquer divergência.
 

@@ -5,8 +5,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
-import com.techchallenge.autorepair.infrastructure.dto.apimodel.FieldErrorResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FieldErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -50,6 +51,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(NotFoundException.class)
 	ResponseEntity<Object> handleNotFoundException(NotFoundException ex, WebRequest request) {
 		return problem(ex, HttpStatus.NOT_FOUND, "Recurso não encontrado", ex.getMessage(), request);
+	}
+
+	/**
+	 * Login com usuário inexistente, senha errada ou funcionário inativo: sempre a mesma
+	 * resposta, para não revelar quais logins existem.
+	 */
+	@ExceptionHandler(InvalidCredentialsException.class)
+	ResponseEntity<Object> handleInvalidCredentials(InvalidCredentialsException ex, WebRequest request) {
+		return problem(ex, HttpStatus.UNAUTHORIZED, "Credenciais inválidas", ex.getMessage(), request);
 	}
 
 	@ExceptionHandler(OptimisticLockingFailureException.class)
