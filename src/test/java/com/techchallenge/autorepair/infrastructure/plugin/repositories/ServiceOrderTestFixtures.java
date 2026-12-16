@@ -8,8 +8,9 @@ import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Monta no banco uma OS com uma peça/insumo, para os testes que dependem de "o item
- * aparece em alguma OS" (ADR-0009). Enquanto o agregado {@code ServiceOrder} não existe
+ * Monta no banco uma OS com uma peça/insumo ou com um serviço do catálogo, para os testes
+ * que dependem de "o item aparece em alguma OS" (ADR-0009) ou "o serviço aparece em
+ * alguma OS" (issue #20). Enquanto o agregado {@code ServiceOrder} não existe
  * (issue #24), as linhas são inseridas direto, com documento e placa aleatórios para não
  * colidir com outros testes no banco compartilhado.
  */
@@ -24,12 +25,41 @@ public final class ServiceOrderTestFixtures {
 	private static final String INSERT_SERVICE_ORDER_SQL = load("insert_service_order.sql");
 	private static final String INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL = load(
 			"insert_service_order_inventory_item.sql");
+	private static final String INSERT_SERVICE_ORDER_SERVICE_SQL = load("insert_service_order_service.sql");
 
 	private ServiceOrderTestFixtures() {
 	}
 
 	/** Cria cliente, veículo e OS, e reserva uma unidade do item nessa OS. */
 	public static UUID insertServiceOrderWithInventoryItem(JdbcClient jdbcClient, UUID inventoryItemId) {
+		UUID serviceOrderId = insertServiceOrder(jdbcClient);
+		jdbcClient.sql(INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL)
+			.param("id", UUID.randomUUID())
+			.param("serviceOrderId", serviceOrderId)
+			.param("inventoryItemId", inventoryItemId)
+			.param("itemName", "Item da OS")
+			.param("unitPrice", BigDecimal.TEN)
+			.param("reservedQuantity", BigDecimal.ONE)
+			.param("usageStatus", RESERVED)
+			.update();
+		return serviceOrderId;
+	}
+
+	/** Cria cliente, veículo e OS, e adiciona o serviço do catálogo à OS como solicitado pelo cliente. */
+	public static UUID insertServiceOrderWithRepairJob(JdbcClient jdbcClient, UUID repairJobId) {
+		UUID serviceOrderId = insertServiceOrder(jdbcClient);
+		jdbcClient.sql(INSERT_SERVICE_ORDER_SERVICE_SQL)
+			.param("id", UUID.randomUUID())
+			.param("serviceOrderId", serviceOrderId)
+			.param("repairJobId", repairJobId)
+			.param("serviceName", "Serviço da OS")
+			.param("unitPrice", BigDecimal.TEN)
+			.param("requestedByCustomer", true)
+			.update();
+		return serviceOrderId;
+	}
+
+	private static UUID insertServiceOrder(JdbcClient jdbcClient) {
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		UUID customerId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_CUSTOMER_SQL)
@@ -49,15 +79,6 @@ public final class ServiceOrderTestFixtures {
 			.param("customerId", customerId)
 			.param("vehicleId", vehicleId)
 			.param("status", RECEIVED)
-			.update();
-		jdbcClient.sql(INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL)
-			.param("id", UUID.randomUUID())
-			.param("serviceOrderId", serviceOrderId)
-			.param("inventoryItemId", inventoryItemId)
-			.param("itemName", "Item da OS")
-			.param("unitPrice", BigDecimal.TEN)
-			.param("reservedQuantity", BigDecimal.ONE)
-			.param("usageStatus", RESERVED)
 			.update();
 		return serviceOrderId;
 	}

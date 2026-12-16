@@ -6,6 +6,7 @@
 - **Veículo:** Bem pertencente ao cliente sobre o qual o serviço é realizado. É identificado por um código único (placa) e vinculado a um cliente. Em outro setor, seria o "ativo" ou "equipamento".
 - **Ordem de Serviço (OS):** Registro central que acompanha todo o ciclo de um atendimento, do recebimento à entrega. Reúne serviços, peças, orçamento e status.
 - **Peça/Insumo:** Item material cadastrado e controlado em estoque, que pode ser consumido na execução de uma OS.
+- **Serviço do Catálogo:** Trabalho que a oficina oferece (ex.: troca de óleo, alinhamento), com nome, descrição e preço de tabela. É adicionado à OS como serviço solicitado ou não solicitado; a OS guarda o nome e o preço daquele momento. Pode estar ativo ou inativo.
 - **Funcionário:** Pessoa da oficina com acesso ao sistema (Atendente, Mecânico ou Administrador), identificada por um login e uma senha, com um papel que define o que pode fazer. Um funcionário inativo não consegue entrar no sistema. O cliente não é funcionário e não faz login.
 
 ## Atores
@@ -83,6 +84,14 @@
 - **Abdicação de Reserva:** Liberação de uma peça antes reservada e não utilizada na OS, que devolve o item à disponibilidade.
 - **Utilização de Peça:** Consumo efetivo de um item reservado em uma OS. É o que dispara a baixa de estoque.
 
+## Catálogo de Serviços
+
+- **Catálogo de Serviços:** Conjunto dos serviços que a oficina oferece, mantido pelos funcionários. Não aparece no Event Storming: é um requisito do enunciado.
+- **Cadastro de Serviço:** Registro de um novo serviço no catálogo, com nome, descrição e preço de tabela. O serviço nasce ativo e pode ser editado, visualizado, excluído ou inativado.
+- **Preço de Tabela:** Preço atual do serviço no catálogo. Alterá-lo vale só para as próximas OS: as que já têm o serviço guardam o preço do momento em que ele foi adicionado.
+- **Inativação de Serviço:** Retirada de um serviço do catálogo ativo sem apagá-lo. O serviço inativo continua nas OS que já o têm, mas não pode ser adicionado a novas OS. Acontece quando se pede a exclusão de um serviço que já aparece em alguma OS.
+- **Reativação de Serviço:** Volta de um serviço inativo ao catálogo ativo, quando ele pode de novo ser adicionado a novas OS.
+
 ## Políticas (Regras de Negócio)
 
 - **Início da OS → Status "Recebida":** Ao abrir a OS, o status passa automaticamente para "Recebida".
@@ -101,6 +110,9 @@
 - **Itens por Unidade Só em Quantidades Inteiras:** Um item controlado por unidade não aceita quantidades fracionadas (não existe 1,5 filtro de óleo). Litro, quilograma e metro aceitam até 3 casas decimais.
 - **Unidade de Medida Travada com Saldo:** A unidade de medida de um item só muda quando ele não tem quantidade em mãos nem reservada; senão o saldo perderia o sentido (10 litros virariam 10 quilos).
 - **Exclusão de Peça/Insumo Somente sem Reserva e sem OS:** Um item com quantidade reservada, ou que aparece em alguma OS, não pode ser excluído.
+- **Nome de Serviço Único:** Dois serviços do catálogo não podem ter o mesmo nome, mesmo com maiúsculas diferentes, estejam ativos ou inativos.
+- **Exclusão de Serviço Usado em OS → Inativação:** Um serviço que nunca foi usado em OS é excluído. Um que já aparece em alguma OS não é apagado, porque as OS continuam apontando para ele: pedir a exclusão o inativa.
+- **Serviço Inativo Não Entra em Novas OS:** Só serviços ativos podem ser adicionados a uma OS. As OS que já têm um serviço inativado não mudam.
 - **OS Aberta Somente com Cliente e Veículo Identificados:** A OS só é iniciada depois que o cliente é identificado (ou cadastrado) pelo CPF/CNPJ e o veículo é identificado (ou cadastrado) na lista de veículos desse cliente.
 - **Itens da OS Somente no Diagnóstico:** Serviços solicitados, serviços não solicitados e peças são adicionados à OS pelo mecânico enquanto ela está "Em Diagnóstico".
 - **Validação de Documento e Identificador:** CPF/CNPJ e placa são validados antes de concluir os cadastros.
@@ -114,5 +126,6 @@
 - **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico.
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque, ordenada pelo nome, com filtros opcionais por tipo e por trecho do nome.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
+- **Listagem do Catálogo de Serviços:** Visão dos serviços do catálogo, ordenada pelo nome, com filtros opcionais por trecho do nome e por situação (ativos ou inativos).
 - **Status das OS do Veículo:** Visão do cliente, obtida com CPF/CNPJ e placa, com as OS daquele veículo e o status atual de cada uma.
 

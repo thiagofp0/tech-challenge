@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
+import com.techchallenge.autorepair.core.application.RepairJobApplication;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.ApiSecurityConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.TokenEndpointSecurityConfig;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,9 @@ class OpenApiConfigTest {
 	@MockitoBean
 	private InventoryItemApplication inventoryItemApplication;
 
+	@MockitoBean
+	private RepairJobApplication repairJobApplication;
+
 	@Test
 	void apiDocsArePublicAndDescribeTheBearerJwtScheme() throws Exception {
 		mockMvc.perform(get("/v3/api-docs"))
@@ -76,6 +80,20 @@ class OpenApiConfigTest {
 			.andExpect(jsonPath("$.paths['/inventory-items/{id}'].delete.responses['204']").exists())
 			.andExpect(jsonPath("$.paths['/inventory-items/{id}/stock-entries'].post.responses['422']").exists())
 			.andExpect(jsonPath("$.paths['/inventory-items'].post.security").doesNotExist());
+	}
+
+	@Test
+	void repairJobOperationsAreDocumentedWithTheBearerRequirement() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.paths['/repair-jobs'].post.tags[0]").value("Catálogo de serviços"))
+			.andExpect(jsonPath("$.paths['/repair-jobs'].post.responses['201']").exists())
+			.andExpect(jsonPath("$.paths['/repair-jobs'].get.responses['200']").exists())
+			.andExpect(jsonPath("$.paths['/repair-jobs/{id}'].get.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/repair-jobs/{id}'].put.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/repair-jobs/{id}'].delete.responses['204']").exists())
+			.andExpect(jsonPath("$.paths['/repair-jobs/{id}/activation'].post.responses['200']").exists())
+			.andExpect(jsonPath("$.paths['/repair-jobs'].post.security").doesNotExist());
 	}
 
 	@Test

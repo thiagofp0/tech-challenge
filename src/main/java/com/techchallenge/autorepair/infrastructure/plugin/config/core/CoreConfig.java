@@ -2,8 +2,10 @@ package com.techchallenge.autorepair.infrastructure.plugin.config.core;
 
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
+import com.techchallenge.autorepair.core.application.RepairJobApplication;
 import com.techchallenge.autorepair.core.services.AuthService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
+import com.techchallenge.autorepair.core.services.RepairJobService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -23,6 +25,11 @@ public class CoreConfig {
 	@Bean
 	InventoryItemApplication inventoryItemApplication(InventoryItemService inventoryItemService) {
 		return new InventoryItemApplication(inventoryItemService);
+	}
+
+	@Bean
+	RepairJobApplication repairJobApplication(RepairJobService repairJobService) {
+		return new RepairJobApplication(repairJobService);
 	}
 
 }

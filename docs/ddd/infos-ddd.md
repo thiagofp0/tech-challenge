@@ -174,9 +174,9 @@ Além do board, o desafio exige o CRUD de clientes, veículos, serviços do cat�
 |---|---|---|---|
 | Cliente | `Customer` | dados do cliente, documento (`documentType` + `documentNumber`), e-mail | — |
 | Veículo | `Vehicle` | placa, marca, modelo, ano | `Customer` |
-| Ordem de Serviço | `ServiceOrder` | status, histórico de status, mecânico responsável, serviços (solicitados e não solicitados), peças/insumos, orçamento | `Customer`, `Vehicle`, `RepairService`, `InventoryItem`, mecânico (usuário interno) |
+| Ordem de Serviço | `ServiceOrder` | status, histórico de status, mecânico responsável, serviços (solicitados e não solicitados), peças/insumos, orçamento | `Customer`, `Vehicle`, `RepairJob`, `InventoryItem`, mecânico (usuário interno) |
 | Peça/Insumo | `InventoryItem` | tipo (`PART`/`SUPPLY`), unidade de medida, preço, quantidade em estoque, quantidade reservada | — |
-| Serviço do catálogo | `RepairService` | nome, descrição, preço, ativo/inativo | — |
+| Serviço do catálogo | `RepairJob` | nome (único sem diferenciar maiúsculas), descrição, preço de tabela, ativo/inativo | — |
 
 A **Ordem de Serviço** é o agregado central: ela concentra as regras de transição de status e de geração do orçamento. A reserva e a baixa de estoque são do **InventoryItem**, que reage aos eventos da OS. Assim, cada transação altera um agregado só, e a consistência entre os dois é garantida pelas políticas.
 
@@ -187,11 +187,11 @@ A **Ordem de Serviço** é o agregado central: ela concentra as regras de transi
 | Cliente | `Customer` | Cliente (raiz) | id; único por `documentType` + `documentNumber` |
 | Veículo | `Vehicle` | Veículo (raiz) | id; único por `LicensePlate` |
 | Ordem de Serviço | `ServiceOrder` | OS (raiz) | id |
-| Serviço da OS | `ServiceOrderService` | OS | id; aponta para o `RepairService` e indica se foi solicitado ou não pelo cliente |
+| Serviço da OS | `ServiceOrderService` | OS | id; aponta para o `RepairJob` e indica se foi solicitado ou não pelo cliente |
 | Peça/Insumo da OS | `ServiceOrderPart` | OS | id; aponta para o `InventoryItem`, com quantidade e situação (reservada, utilizada, liberada) |
 | Orçamento | `Quote` | OS | id; itens, total e decisão (pendente, aprovado, reprovado) |
 | Peça/Insumo | `InventoryItem` | Peça/Insumo (raiz) | id |
-| Serviço do catálogo | `RepairService` | Serviço (raiz) | id |
+| Serviço do catálogo | `RepairJob` | Serviço (raiz) | id |
 
 ## Objetos de valor
 
@@ -217,7 +217,7 @@ A aplicação é um monólito. Os contextos abaixo são fronteiras lógicas do d
 | Contexto | Tipo | Responsabilidade | Agregados |
 |---|---|---|---|
 | **Atendimento (Cadastro)** | Suporte | identificação e cadastro de clientes e veículos, validação de CPF/CNPJ e placa | `Customer`, `Vehicle` |
-| **Ordem de Serviço** | Núcleo (core) | ciclo de vida da OS, diagnóstico, orçamento, aprovação, execução, entrega e consulta de status pelo cliente | `ServiceOrder`, `RepairService` |
+| **Ordem de Serviço** | Núcleo (core) | ciclo de vida da OS, diagnóstico, orçamento, aprovação, execução, entrega e consulta de status pelo cliente | `ServiceOrder`, `RepairJob` |
 | **Estoque** | Suporte | cadastro de peças/insumos, entrada, reserva, baixa e liberação de estoque | `InventoryItem` |
 | **Notificação** | Genérico | envio de e-mails ao cliente e recebimento da resposta ao orçamento, pelo provedor de e-mail | — (adaptador externo) |
 

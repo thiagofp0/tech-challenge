@@ -92,7 +92,7 @@ public class JdbcInventoryItemRepositoryImpl implements InventoryItemRepository 
 	@Override
 	public Page<InventoryItem> search(InventoryItemType type, String nameContains, Pagination pagination) {
 		String typeName = type == null ? null : type.name();
-		String namePattern = nameContains == null ? null : "%" + escapeLike(nameContains) + "%";
+		String namePattern = LikePatterns.contains(nameContains);
 		List<InventoryItem> items = jdbcClient.sql(SEARCH_SQL)
 			.param("type", typeName)
 			.param("namePattern", namePattern)
@@ -131,11 +131,6 @@ public class JdbcInventoryItemRepositoryImpl implements InventoryItemRepository 
 	private static OptimisticLockingFailureException conflict(InventoryItem item) {
 		return new OptimisticLockingFailureException(
 				"InventoryItem " + item.getId() + " não está mais na versão " + item.getVersion());
-	}
-
-	/** O trecho pesquisado é literal: %, _ e \ não funcionam como curingas do LIKE. */
-	private static String escapeLike(String text) {
-		return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 
 	private static String load(String file) {

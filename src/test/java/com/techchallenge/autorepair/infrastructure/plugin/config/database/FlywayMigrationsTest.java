@@ -36,7 +36,7 @@ class FlywayMigrationsTest {
 	private static final List<String> EXPECTED_TABLES = List.of(
 			"customer",
 			"vehicle",
-			"repair_service",
+			"repair_job",
 			"inventory_item",
 			"app_user",
 			"service_order",
@@ -48,8 +48,11 @@ class FlywayMigrationsTest {
 	private static final String INSERT_INVENTORY_ITEM_SQL = SqlFiles.load(FlywayMigrationsTest.class,
 			"sql/insert_inventory_item.sql");
 
+	private static final String INSERT_REPAIR_JOB_SQL = SqlFiles.load(FlywayMigrationsTest.class,
+			"sql/insert_repair_job.sql");
+
 	private static final List<String[]> MONEY_COLUMNS = List.of(
-			new String[] { "repair_service", "price" },
+			new String[] { "repair_job", "price" },
 			new String[] { "inventory_item", "unit_price" },
 			new String[] { "service_order_service", "unit_price" },
 			new String[] { "service_order_inventory_item", "unit_price" },
@@ -74,7 +77,7 @@ class FlywayMigrationsTest {
 		assertThat(applied).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 		assertThat(flyway.info().pending()).isEmpty();
 		assertThat(Arrays.stream(applied).map(migration -> migration.getVersion().getVersion()))
-			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
 	}
 
 	@Test
@@ -83,6 +86,26 @@ class FlywayMigrationsTest {
 
 		assertThatThrownBy(() -> insertInventoryItem("FILTRO DE ÓLEO")).isInstanceOf(DuplicateKeyException.class)
 			.hasMessageContaining("uq_inventory_item_name");
+	}
+
+	@Test
+	void repairJobNameIsUniqueIgnoringCase() {
+		insertRepairJob("Troca de Óleo");
+
+		assertThatThrownBy(() -> insertRepairJob("TROCA DE ÓLEO")).isInstanceOf(DuplicateKeyException.class)
+			.hasMessageContaining("uq_repair_job_name");
+	}
+
+	@Test
+	void serviceOrderReferencesTheRepairJobById() throws SQLException {
+		try (Connection connection = dataSource.getConnection();
+				ResultSet resultSet = connection.getMetaData().getImportedKeys(null, "public", "service_order_service")) {
+			List<String> references = new ArrayList<>();
+			while (resultSet.next()) {
+				references.add(resultSet.getString("FKCOLUMN_NAME") + " -> " + resultSet.getString("PKTABLE_NAME"));
+			}
+			assertThat(references).contains("repair_job_id -> repair_job");
+		}
 	}
 
 	@Test
@@ -101,6 +124,10 @@ class FlywayMigrationsTest {
 					.isEqualTo(Money.SCALE);
 			}
 		}
+	}
+
+	private void insertRepairJob(String name) {
+		jdbcClient.sql(INSERT_REPAIR_JOB_SQL).param("id", UUID.randomUUID()).param("name", name).update();
 	}
 
 	private void insertInventoryItem(String name) {
