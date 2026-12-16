@@ -1,6 +1,6 @@
 package com.techchallenge.autorepair.core.application;
 
-import com.techchallenge.autorepair.core.domain.commands.AuthenticateEmployeeCommand;
+import com.techchallenge.autorepair.core.domain.commands.employee.AuthenticateEmployeeCommand;
 import com.techchallenge.autorepair.core.domain.entities.Employee;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
 import com.techchallenge.autorepair.core.domain.valueobjects.AccessToken;

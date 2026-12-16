@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.core.domain.commands;
+package com.techchallenge.autorepair.core.domain.commands.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

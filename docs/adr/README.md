@@ -34,3 +34,6 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0015](0015-valores-monetarios.md) | Valores monetários com 3 casas decimais, HALF_EVEN e moeda no domínio | Aceita | 2026-12-09 |
 | [0016](0016-applications-e-services-no-core.md) | Applications com as regras de negócio e Services como ponte para a infraestrutura | Aceita | 2026-12-15 |
 | [0017](0017-command-objects.md) | Command Objects como entrada das Applications | Aceita | 2026-12-15 |
+| [0018](0018-paginacao-das-listagens.md) | Paginação das listagens com tipos próprios do core | Aceita | 2026-12-16 |
+| [0019](0019-entidades-sem-operacoes.md) | Entidades imutáveis e sem operações; regras de transição na Application | Aceita | 2026-12-16 |
+| [0020](0020-comandos-agrupados-por-assunto.md) | Command Objects agrupados em subpastas por assunto | Aceita | 2026-12-16 |

@@ -1,6 +1,6 @@
 # ADR-0002: Arquitetura hexagonal com pacotes divididos por camada
 
-- **Status:** Aceita
+- **Status:** Aceita (com a exceção da [ADR-0020](0020-comandos-agrupados-por-assunto.md) para `domain/commands`)
 - **Data:** 2026-12-03
 - **Decisores:** Thiago Ferreira (RM379140)
 - **Relacionadas:** [ADR-0001](0001-registrar-decisoes-com-adr.md)
@@ -40,7 +40,7 @@ Adotaremos arquitetura hexagonal (portas e adaptadores), com pacotes divididos
 
 ```text
 core/                         # núcleo: regras de negócio, sem dependência de tecnologia
-  domain/commands             # Command Objects (sufixo Command): entrada autovalidada das Applications (ADR-0017)
+  domain/commands/<assunto>   # Command Objects (sufixo Command): entrada autovalidada das Applications (ADR-0017), em subpastas por assunto (ADR-0020)
   domain/entities             # entidades, com identidade: raízes de agregado e entidades internas
   domain/valueobjects         # value objects imutáveis, iguais por valor
   domain/enums                # enumerações do domínio (status da OS, tipo de item etc.)

@@ -1,6 +1,7 @@
 package com.techchallenge.autorepair.infrastructure.plugin.config.database;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -8,10 +9,12 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 import javax.sql.DataSource;
 
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import com.techchallenge.autorepair.infrastructure.plugin.repositories.SqlFiles;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationState;
@@ -19,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Aplica as migrations num PostgreSQL real e confere que todas rodaram e que as
@@ -40,6 +45,9 @@ class FlywayMigrationsTest {
 			"quote",
 			"service_order_status_history");
 
+	private static final String INSERT_INVENTORY_ITEM_SQL = SqlFiles.load(FlywayMigrationsTest.class,
+			"sql/insert_inventory_item.sql");
+
 	private static final List<String[]> MONEY_COLUMNS = List.of(
 			new String[] { "repair_service", "price" },
 			new String[] { "inventory_item", "unit_price" },
@@ -55,6 +63,9 @@ class FlywayMigrationsTest {
 	@Autowired
 	private DataSource dataSource;
 
+	@Autowired
+	private JdbcClient jdbcClient;
+
 	@Test
 	void allMigrationsAreAppliedSuccessfully() {
 		MigrationInfo[] applied = flyway.info().applied();
@@ -63,7 +74,15 @@ class FlywayMigrationsTest {
 		assertThat(applied).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 		assertThat(flyway.info().pending()).isEmpty();
 		assertThat(Arrays.stream(applied).map(migration -> migration.getVersion().getVersion()))
-			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+	}
+
+	@Test
+	void inventoryItemNameIsUniqueIgnoringCase() {
+		insertInventoryItem("Filtro de Óleo");
+
+		assertThatThrownBy(() -> insertInventoryItem("FILTRO DE ÓLEO")).isInstanceOf(DuplicateKeyException.class)
+			.hasMessageContaining("uq_inventory_item_name");
 	}
 
 	@Test
@@ -82,6 +101,10 @@ class FlywayMigrationsTest {
 					.isEqualTo(Money.SCALE);
 			}
 		}
+	}
+
+	private void insertInventoryItem(String name) {
+		jdbcClient.sql(INSERT_INVENTORY_ITEM_SQL).param("id", UUID.randomUUID()).param("name", name).update();
 	}
 
 	private List<String> publicTables() throws SQLException {

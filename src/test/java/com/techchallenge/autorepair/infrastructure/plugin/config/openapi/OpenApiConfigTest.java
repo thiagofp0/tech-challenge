@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.techchallenge.autorepair.core.application.AuthApplication;
+import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.ApiSecurityConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.TokenEndpointSecurityConfig;
 import org.junit.jupiter.api.Test;
@@ -36,9 +37,12 @@ class OpenApiConfigTest {
 	@Autowired
 	private MockMvc mockMvc;
 
-	/** O {@code @WebMvcTest} carrega o {@code AuthController}, que depende da AuthApplication. */
+	/** O {@code @WebMvcTest} carrega todos os controllers; as Applications de que dependem são mocks. */
 	@MockitoBean
 	private AuthApplication authApplication;
+
+	@MockitoBean
+	private InventoryItemApplication inventoryItemApplication;
 
 	@Test
 	void apiDocsArePublicAndDescribeTheBearerJwtScheme() throws Exception {
@@ -59,6 +63,19 @@ class OpenApiConfigTest {
 			.andExpect(jsonPath("$.paths['/auth/token'].post.tags[0]").value("Autenticação"))
 			.andExpect(jsonPath("$.paths['/auth/token'].post.security").isEmpty())
 			.andExpect(jsonPath("$.paths['/auth/token'].post.responses['401']").exists());
+	}
+
+	@Test
+	void inventoryItemOperationsAreDocumentedWithTheBearerRequirement() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.paths['/inventory-items'].post.tags[0]").value("Peças e insumos"))
+			.andExpect(jsonPath("$.paths['/inventory-items'].post.responses['201']").exists())
+			.andExpect(jsonPath("$.paths['/inventory-items'].get.responses['200']").exists())
+			.andExpect(jsonPath("$.paths['/inventory-items/{id}'].put.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/inventory-items/{id}'].delete.responses['204']").exists())
+			.andExpect(jsonPath("$.paths['/inventory-items/{id}/stock-entries'].post.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/inventory-items'].post.security").doesNotExist());
 	}
 
 	@Test
