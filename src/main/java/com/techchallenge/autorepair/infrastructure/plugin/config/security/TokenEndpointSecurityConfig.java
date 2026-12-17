@@ -15,7 +15,7 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
  * Libera o login ({@code POST /auth/token}) sem autenticação (ADR-0008).
  * <p>
  * É uma cadeia de filtros própria, como a do OpenAPI, para que a validação do JWT
- * das APIs administrativas (issue #16) não se aplique ao login: um cabeçalho
+ * das APIs administrativas ({@code ApiSecurityConfig}) não se aplique ao login: um cabeçalho
  * {@code Authorization} vencido não impede o funcionário de pedir um token novo.
  */
 @Configuration

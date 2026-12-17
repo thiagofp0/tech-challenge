@@ -10,6 +10,7 @@ import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.ApiSecurityConfig;
+import com.techchallenge.autorepair.infrastructure.plugin.config.security.JwtConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.TokenEndpointSecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springdoc.core.configuration.SpringDocConfiguration;
@@ -27,7 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest
-@Import({ OpenApiConfig.class, OpenApiSecurityConfig.class, ApiSecurityConfig.class,
+@Import({ OpenApiConfig.class, OpenApiSecurityConfig.class, ApiSecurityConfig.class, JwtConfig.class,
 		TokenEndpointSecurityConfig.class })
 @ImportAutoConfiguration({ SpringDocConfiguration.class, SpringDocConfigProperties.class,
 		SpringDocWebMvcConfiguration.class, SwaggerConfig.class, SwaggerUiConfigProperties.class,

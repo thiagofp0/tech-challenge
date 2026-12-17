@@ -36,8 +36,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
  * CRUD de peças e insumos de ponta a ponta (issue #21): API, Application e banco real
- * (Testcontainers). O token é simulado com {@code jwt()} do spring-security-test, porque a
- * validação do JWT emitido no login entra na issue #16. Os nomes levam um prefixo único,
+ * (Testcontainers). O token é simulado com {@code jwt()} do spring-security-test; a validação
+ * do JWT emitido no login é testada em {@code ApiSecurityIntegrationTest}. Os nomes levam um prefixo único,
  * porque o banco é compartilhado entre os testes e as gravações não são desfeitas.
  */
 @SpringBootTest
@@ -272,7 +272,7 @@ class InventoryItemControllerIntegrationTest {
 		return UUID.fromString(location.substring(location.lastIndexOf('/') + 1));
 	}
 
-	/** Token de um administrador, simulado (a validação do JWT real entra na issue #16). */
+	/** Token de um administrador, simulado. */
 	private static RequestPostProcessor token() {
 		return jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
 			.claim("role", EmployeeRole.ADMINISTRATOR.name()));

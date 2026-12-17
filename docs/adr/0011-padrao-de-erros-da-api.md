@@ -99,8 +99,9 @@ Exemplo:
 - **Negativas / trade-offs:** o `type` fica `about:blank`, então o cliente
   distingue os erros pelo `status` e pelo `title`; as mensagens de domínio em
   português ficam no código, fora do glossário em inglês.
-- **Ações decorrentes:** ao configurar o JWT (issue #16), usar o
-  `ProblemDetailSecurityHandler` também em `oauth2ResourceServer(...)`; documentar
+- **Ações decorrentes:** ~~ao configurar o JWT (issue #16), usar o
+  `ProblemDetailSecurityHandler` também em `oauth2ResourceServer(...)`~~: feito em
+  2026-12-17; documentar
   as respostas de erro de cada endpoint no OpenAPI.
 
 ## Referências
