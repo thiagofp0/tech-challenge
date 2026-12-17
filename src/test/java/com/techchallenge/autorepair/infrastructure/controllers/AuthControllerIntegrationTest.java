@@ -26,9 +26,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -57,6 +56,9 @@ class AuthControllerIntegrationTest {
 	@Autowired
 	private JwtProperties jwtProperties;
 
+	@Autowired
+	private JwtDecoder jwtDecoder;
+
 	@ParameterizedTest
 	@EnumSource(EmployeeRole.class)
 	void shouldIssueTokenWithEmployeeIdAndRole(EmployeeRole role) throws Exception {
@@ -72,7 +74,7 @@ class AuthControllerIntegrationTest {
 			.getResponse()
 			.getContentAsString();
 
-		Jwt jwt = decoder().decode(JsonPath.read(body, "$.access_token"));
+		Jwt jwt = jwtDecoder.decode(JsonPath.read(body, "$.access_token"));
 		assertThat(jwt.getSubject()).isEqualTo(id.toString());
 		assertThat(jwt.getClaimAsString("role")).isEqualTo(role.name());
 		assertThat(jwt.getClaimAsString("username")).isEqualTo(username);
@@ -156,10 +158,6 @@ class AuthControllerIntegrationTest {
 	/** Login único por teste: o banco do Testcontainers é compartilhado entre os testes. */
 	private static String uniqueUsername() {
 		return "func-" + UUID.randomUUID().toString().substring(0, 8);
-	}
-
-	private NimbusJwtDecoder decoder() {
-		return NimbusJwtDecoder.withSecretKey(jwtProperties.secretKey()).macAlgorithm(MacAlgorithm.HS256).build();
 	}
 
 }

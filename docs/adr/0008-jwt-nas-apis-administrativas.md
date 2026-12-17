@@ -57,8 +57,20 @@ conhece JWT.
     com `sub` = id do funcionário e as claims `role`, `username` e `name`. A
     aplicação não sobe sem `JWT_SECRET` com pelo menos 32 bytes. Falha de login
     responde 401 com a mesma mensagem em todos os casos (ADR-0011);
-  - definir, numa ADR futura se necessário, quais papéis podem executar cada
-    operação.
+  - ~~validar o token nas APIs administrativas~~: feito em 2026-12-17 (issue #16).
+    A cadeia padrão (`ApiSecurityConfig`) é um resource server que aceita só JWT
+    HS256 assinado com `JWT_SECRET`, com `iss` = `autorepair` e dentro da validade;
+    token ausente, malformado, de outra chave, de outro emissor ou vencido responde
+    401 `ProblemDetail`. O `sub` vira o principal e a claim `role` vira a authority
+    `ROLE_<papel>`. O login tem cadeia própria e continua público mesmo com um
+    `Authorization` vencido;
+  - os endpoints públicos que ainda não existem (consulta de status pelo cliente,
+    issue #37, e decisão do orçamento, issue #31) liberam o próprio caminho numa
+    cadeia de filtros dedicada, como a do login, quando forem implementados;
+  - na fase 1 as APIs administrativas exigem só autenticação: qualquer funcionário
+    ativo no momento do login acessa todas elas. Quais papéis podem executar cada
+    operação fica para uma ADR futura, se necessário; a authority `ROLE_<papel>` já
+    está no token validado.
 
 ## Referências
 

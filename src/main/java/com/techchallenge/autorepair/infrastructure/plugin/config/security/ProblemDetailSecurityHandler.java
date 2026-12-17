@@ -22,8 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
  * (ADR-0011). Esses erros saem dos filtros do Spring Security, antes dos controllers,
  * e por isso não passam pelo {@code GlobalExceptionHandler}.
  * <p>
- * Ao configurar a validação do JWT (issue #16), use esta classe também em
- * {@code oauth2ResourceServer(...).authenticationEntryPoint(...)}.
+ * Também é o entry point de {@code oauth2ResourceServer(...)} em {@code ApiSecurityConfig},
+ * para que um JWT inválido ou vencido responda no mesmo formato que a falta de token.
  */
 public class ProblemDetailSecurityHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
