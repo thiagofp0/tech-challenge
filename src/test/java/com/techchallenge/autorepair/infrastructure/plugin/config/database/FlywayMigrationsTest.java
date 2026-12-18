@@ -77,7 +77,7 @@ class FlywayMigrationsTest {
 		assertThat(applied).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 		assertThat(flyway.info().pending()).isEmpty();
 		assertThat(Arrays.stream(applied).map(migration -> migration.getVersion().getVersion()))
-			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+			.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
 	}
 
 	@Test
@@ -105,6 +105,15 @@ class FlywayMigrationsTest {
 				references.add(resultSet.getString("FKCOLUMN_NAME") + " -> " + resultSet.getString("PKTABLE_NAME"));
 			}
 			assertThat(references).contains("repair_job_id -> repair_job");
+		}
+	}
+
+	@Test
+	void customerPhoneIsRequired() throws SQLException {
+		try (Connection connection = dataSource.getConnection();
+				ResultSet resultSet = connection.getMetaData().getColumns(null, "public", "customer", "phone")) {
+			assertThat(resultSet.next()).isTrue();
+			assertThat(resultSet.getString("IS_NULLABLE")).isEqualTo("NO");
 		}
 	}
 

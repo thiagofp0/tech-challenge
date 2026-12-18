@@ -20,7 +20,8 @@ public final class ServiceOrderTestFixtures {
 	private static final String RECEIVED = "RECEIVED";
 	private static final String RESERVED = "RESERVED";
 
-	private static final String INSERT_CUSTOMER_SQL = load("insert_customer.sql");
+	/** Não se chama insert_customer.sql para não encobrir, no classpath dos testes, o SQL de produção. */
+	private static final String INSERT_CUSTOMER_SQL = load("insert_fixture_customer.sql");
 	private static final String INSERT_VEHICLE_SQL = load("insert_vehicle.sql");
 	private static final String INSERT_SERVICE_ORDER_SQL = load("insert_service_order.sql");
 	private static final String INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL = load(
@@ -59,20 +60,61 @@ public final class ServiceOrderTestFixtures {
 		return serviceOrderId;
 	}
 
+	/** Cria cliente, veículo e uma OS recebida. */
 	private static UUID insertServiceOrder(JdbcClient jdbcClient) {
-		ThreadLocalRandom random = ThreadLocalRandom.current();
 		UUID customerId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_CUSTOMER_SQL)
 			.param("id", customerId)
 			.param("documentType", DocumentType.CPF.name())
-			.param("documentNumber", String.format("%011d", random.nextLong(100_000_000_000L)))
+			.param("documentNumber", randomCpf())
 			.update();
+		return insertServiceOrder(jdbcClient, customerId);
+	}
+
+	/**
+	 * CPF aleatório com dígitos verificadores válidos, para o cliente do fixture poder ser
+	 * lido pelo domínio (o {@code CustomerDocument} recusa CPF inválido).
+	 */
+	public static String randomCpf() {
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		int[] digits = new int[11];
+		for (int i = 0; i < 9; i++) {
+			digits[i] = random.nextInt(10);
+		}
+		digits[0] = 1 + random.nextInt(9);
+		digits[9] = cpfCheckDigit(digits, 9);
+		digits[10] = cpfCheckDigit(digits, 10);
+		StringBuilder cpf = new StringBuilder();
+		for (int digit : digits) {
+			cpf.append(digit);
+		}
+		return cpf.toString();
+	}
+
+	private static int cpfCheckDigit(int[] digits, int length) {
+		int sum = 0;
+		for (int i = 0; i < length; i++) {
+			sum += digits[i] * (length + 1 - i);
+		}
+		int remainder = sum % 11;
+		return remainder < 2 ? 0 : 11 - remainder;
+	}
+
+	/** Cria um veículo do cliente, que já deve existir. */
+	public static UUID insertVehicle(JdbcClient jdbcClient, UUID customerId) {
+		ThreadLocalRandom random = ThreadLocalRandom.current();
 		UUID vehicleId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_VEHICLE_SQL)
 			.param("id", vehicleId)
 			.param("customerId", customerId)
 			.param("licensePlate", randomLetters(random, 3) + String.format("%04d", random.nextInt(10_000)))
 			.update();
+		return vehicleId;
+	}
+
+	/** Cria um veículo do cliente, que já deve existir, e uma OS recebida para esse veículo. */
+	public static UUID insertServiceOrder(JdbcClient jdbcClient, UUID customerId) {
+		UUID vehicleId = insertVehicle(jdbcClient, customerId);
 		UUID serviceOrderId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_SERVICE_ORDER_SQL)
 			.param("id", serviceOrderId)

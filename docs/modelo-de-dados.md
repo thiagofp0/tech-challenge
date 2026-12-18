@@ -75,8 +75,8 @@ app_user (mecânico) 1──N service_order
 | `name` | `VARCHAR(150)` | `NOT NULL` | Nome completo (pessoa física) ou razão social (pessoa jurídica). |
 | `document_type` | `VARCHAR(4)` | `NOT NULL`, `CHECK IN ('CPF','CNPJ')` | Tipo do documento: CPF para pessoa física, CNPJ para pessoa jurídica. |
 | `document_number` | `VARCHAR(14)` | `NOT NULL` | Número do documento sem pontos, barra ou traço. Tem 11 caracteres se for CPF e 14 se for CNPJ. É texto porque o CNPJ pode ser alfanumérico. |
-| `email` | `VARCHAR(254)` | `NOT NULL` | E-mail que recebe o orçamento e o aviso de serviço finalizado. |
-| `phone` | `VARCHAR(20)` | opcional | Telefone de contato. Não é usado nas notificações. |
+| `email` | `VARCHAR(254)` | `NOT NULL` | E-mail que recebe o orçamento e o aviso de serviço finalizado, com o domínio em minúsculas. |
+| `phone` | `VARCHAR(20)` | `NOT NULL` | Telefone de contato, só com os dígitos (DDD e número, com ou sem o código do país 55). Não é usado nas notificações. Era opcional até a migration `V14` (issue #18). |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Versão para lock otimista e para identificar registro novo. |
@@ -85,6 +85,12 @@ Restrições da tabela:
 
 - `UNIQUE (document_type, document_number)`;
 - `CHECK ((document_type = 'CPF' AND length(document_number) = 11) OR (document_type = 'CNPJ' AND length(document_number) = 14))`.
+
+A `CustomerApplication` confere a unicidade do documento antes de gravar (no cadastro
+e na alteração, issue #18), e a restrição `UNIQUE` a garante quando duas requisições
+gravam o mesmo documento ao mesmo tempo. Um cliente que aparece em alguma OS ou tem
+veículos não pode ser excluído: a aplicação recusa a exclusão com uma mensagem, e as
+FKs `RESTRICT` de `vehicle` e `service_order` cobrem a concorrência.
 
 ### 2. `vehicle`: veículo
 
@@ -316,6 +322,8 @@ posteriores:
 13. `V13__rename_repair_service_to_repair_job.sql` (`repair_service` vira `repair_job`
     e `service_order_service.repair_service_id` vira `repair_job_id`; nome do serviço
     único sem diferenciar maiúsculas, issue #20)
+14. `V14__make_customer_phone_required.sql` (`customer.phone` passa a `NOT NULL`, issue
+    #18)
 
 As migrations rodam ao subir a aplicação (Flyway). O teste `FlywayMigrationsTest`
 as aplica num PostgreSQL 18 de verdade, via Testcontainers, e confere que todas
