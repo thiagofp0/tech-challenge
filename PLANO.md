@@ -68,13 +68,13 @@
 
 - [x] Implementar o login e a emissão do JWT
 - [x] Proteger as APIs administrativas com JWT
-- [ ] Criar o usuário administrador de demonstração e documentar o procedimento de autenticação
+- [x] Criar o usuário administrador de demonstração e documentar o procedimento de autenticação
 - [x] Implementar o CRUD de clientes com validação de CPF/CNPJ
 - [x] Implementar o CRUD de veículos com validação de placa e vínculo ao cliente
 - [x] Implementar o CRUD de serviços (catálogo)
 - [x] Implementar o CRUD de peças e insumos
-- [ ] Documentar todos os endpoints no Swagger
-- [ ] Escrever os testes unitários e de integração dos cadastros
+- [x] Documentar todos os endpoints no Swagger
+- [x] Escrever os testes unitários e de integração dos cadastros
 
 ## Fase 4: Núcleo da Ordem de Serviço
 
