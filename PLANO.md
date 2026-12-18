@@ -69,7 +69,7 @@
 - [x] Implementar o login e a emissão do JWT
 - [x] Proteger as APIs administrativas com JWT
 - [ ] Criar o usuário administrador de demonstração e documentar o procedimento de autenticação
-- [ ] Implementar o CRUD de clientes com validação de CPF/CNPJ
+- [x] Implementar o CRUD de clientes com validação de CPF/CNPJ
 - [ ] Implementar o CRUD de veículos com validação de placa e vínculo ao cliente
 - [x] Implementar o CRUD de serviços (catálogo)
 - [x] Implementar o CRUD de peças e insumos

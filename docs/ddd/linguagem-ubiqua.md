@@ -2,7 +2,7 @@
 
 ## Entidades e Agregados
 
-- **Cliente:** Pessoa física ou jurídica que solicita um serviço e é identificada por um documento (CPF/CNPJ). É quem recebe notificações e aprova ou recusa orçamentos.
+- **Cliente:** Pessoa física ou jurídica que solicita um serviço e é identificada por um documento (CPF/CNPJ). É quem recebe notificações e aprova ou recusa orçamentos. O cadastro tem nome (ou razão social), documento, e-mail e telefone, todos obrigatórios.
 - **Veículo:** Bem pertencente ao cliente sobre o qual o serviço é realizado. É identificado por um código único (placa) e vinculado a um cliente. Em outro setor, seria o "ativo" ou "equipamento".
 - **Ordem de Serviço (OS):** Registro central que acompanha todo o ciclo de um atendimento, do recebimento à entrega. Reúne serviços, peças, orçamento e status.
 - **Peça/Insumo:** Item material cadastrado e controlado em estoque, que pode ser consumido na execução de uma OS.
@@ -25,10 +25,12 @@
 - **Cadastro de Cliente:** Processo de registrar um novo cliente. Começa com o início do cadastro e a validação do documento, e termina com o cliente cadastrado.
 - **Cadastro de Veículo:** Processo de registrar um bem vinculado a um cliente, com validação do identificador único.
 - **Documento do Cliente:** CPF (pessoa física) ou CNPJ (pessoa jurídica) que identifica o cliente. É guardado sem pontos, barra ou traço; o CNPJ pode ser alfanumérico (formato vigente a partir de 2026).
+- **E-mail do Cliente:** Endereço que recebe o orçamento e o aviso de serviço finalizado. Obrigatório, com o formato `nome@dominio.tld` e até 254 caracteres; o domínio é guardado em minúsculas.
+- **Telefone do Cliente:** Contato do cliente, obrigatório e guardado só com os dígitos: DDD e número, fixo ou celular, com ou sem o código do país 55. Não é usado nas notificações.
 - **Placa:** Identificador único do veículo, no padrão antigo (ABC1234) ou Mercosul (ABC1D23), guardado em maiúsculas e sem hífen.
 - **Validação de CPF/CNPJ:** Verificação de que o documento informado é válido (tamanho e dígitos verificadores) antes de concluir o cadastro do cliente.
 - **Validação de Placa:** Verificação de que o identificador do veículo segue o padrão antigo ou o Mercosul antes de concluir o cadastro.
-- **Identificação de Cliente:** Busca de um cliente já existente no sistema. O resultado é "cliente identificado" ou "não identificado", e este último leva ao cadastro.
+- **Identificação de Cliente:** Busca de um cliente já existente no sistema pelo documento (CPF/CNPJ), validado com as mesmas regras do cadastro. O resultado é "cliente identificado" ou "não identificado", e este último leva ao cadastro.
 - **Identificação de Veículo:** Busca do bem na lista de veículos do cliente. O resultado é "veículo identificado" ou "não identificado", e este último leva ao cadastro.
 - **Autenticação do Cliente:** Confirmação da identidade do cliente para consultar suas OS. O cliente informa o CPF/CNPJ e a placa do veículo, e esse par serve como credencial. Não usa JWT, que é exigido apenas nas APIs administrativas.
 - **Autenticação do Funcionário:** Login do funcionário com usuário e senha, que emite o token de acesso (JWT) exigido nas APIs administrativas. O token leva o papel do funcionário. Usuário inexistente, senha errada e funcionário inativo recebem a mesma resposta, para não revelar quais logins existem.
@@ -110,6 +112,8 @@
 - **Itens por Unidade Só em Quantidades Inteiras:** Um item controlado por unidade não aceita quantidades fracionadas (não existe 1,5 filtro de óleo). Litro, quilograma e metro aceitam até 3 casas decimais.
 - **Unidade de Medida Travada com Saldo:** A unidade de medida de um item só muda quando ele não tem quantidade em mãos nem reservada; senão o saldo perderia o sentido (10 litros virariam 10 quilos).
 - **Exclusão de Peça/Insumo Somente sem Reserva e sem OS:** Um item com quantidade reservada, ou que aparece em alguma OS, não pode ser excluído.
+- **Documento de Cliente Único:** Dois clientes não podem ter o mesmo documento (tipo e número). Vale no cadastro e na alteração dos dados: o documento pode ser corrigido, desde que não seja de outro cliente.
+- **Exclusão de Cliente Somente sem OS e sem Veículos:** Um cliente que aparece em alguma OS não pode ser excluído, porque a OS guarda quem foi atendido. Um cliente com veículos cadastrados também não: os veículos precisam ser excluídos antes.
 - **Nome de Serviço Único:** Dois serviços do catálogo não podem ter o mesmo nome, mesmo com maiúsculas diferentes, estejam ativos ou inativos.
 - **Exclusão de Serviço Usado em OS → Inativação:** Um serviço que nunca foi usado em OS é excluído. Um que já aparece em alguma OS não é apagado, porque as OS continuam apontando para ele: pedir a exclusão o inativa.
 - **Serviço Inativo Não Entra em Novas OS:** Só serviços ativos podem ser adicionados a uma OS. As OS que já têm um serviço inativado não mudam.
@@ -121,7 +125,7 @@
 
 ## Modelos de Leitura (Visões de Consulta)
 
-- **Listagem de Clientes:** Visão geral dos clientes cadastrados.
+- **Listagem de Clientes:** Visão geral dos clientes cadastrados, ordenada pelo nome, com filtros opcionais por trecho do nome e pelo documento exato (CPF/CNPJ). É onde o atendente identifica o cliente.
 - **Veículos do Cliente:** Visão dos bens vinculados a um cliente.
 - **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico.
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque, ordenada pelo nome, com filtros opcionais por tipo e por trecho do nome.

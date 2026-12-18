@@ -46,6 +46,8 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
   | Entrada de estoque | `addStock` (`AddStockCommand`) |
   | Serviço do catálogo | `RepairJob` (table `repair_job`; not `RepairService`, to avoid `RepairServiceService`, [ADR-0021](docs/adr/0021-servico-do-catalogo-como-repair-job.md)) |
   | CPF/CNPJ (documento do cliente) | value object `CustomerDocument` = `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) + `documentNumber` |
+  | E-mail do cliente | value object `Email` (domain stored in lowercase) |
+  | Telefone do cliente | value object `PhoneNumber` (digits only: DDD + number, optional country code 55) |
   | Placa | `LicensePlate` |
   | Dinheiro | `Money` (3 decimal places, `HALF_EVEN`, `Currency`, BRL by default; [ADR-0015](docs/adr/0015-valores-monetarios.md)) |
   | Funcionário (atendente, mecânico, administrador) | `Employee`, with `EmployeeRole` (`ATTENDANT` / `MECHANIC` / `ADMINISTRATOR`); stored in table `app_user`. The customer is not an employee and has no login |
@@ -258,7 +260,7 @@ Hexagonal, with a package split **by layer only** (`core` and `infrastructure`) 
 core/
   domain/commands/<subject>   # Command Objects (suffix Command): self-validating input of the Applications (ADR-0017), one subfolder per subject (ADR-0020): employee/, inventoryitem/, ...
   domain/entities             # entities with identity (equality by id): aggregate roots and internal entities (Employee, Customer, ServiceOrder, Quote...)
-  domain/valueobjects         # immutable value objects, equal by value (Money, LicensePlate, CustomerDocument, AccessToken)
+  domain/valueobjects         # immutable value objects, equal by value (Money, LicensePlate, CustomerDocument, Email, PhoneNumber, AccessToken)
   domain/base/query/pagination  # support mechanisms, not business concepts: Pagination, Page (ADR-0018)
   domain/enums
   domain/exceptions           # DomainException (→ 422), NotFoundException (→ 404), InvalidCredentialsException (→ 401); no Spring
