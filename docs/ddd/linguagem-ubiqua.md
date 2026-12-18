@@ -3,7 +3,7 @@
 ## Entidades e Agregados
 
 - **Cliente:** Pessoa física ou jurídica que solicita um serviço e é identificada por um documento (CPF/CNPJ). É quem recebe notificações e aprova ou recusa orçamentos. O cadastro tem nome (ou razão social), documento, e-mail e telefone, todos obrigatórios.
-- **Veículo:** Bem pertencente ao cliente sobre o qual o serviço é realizado. É identificado por um código único (placa) e vinculado a um cliente. Em outro setor, seria o "ativo" ou "equipamento".
+- **Veículo:** Bem pertencente ao cliente sobre o qual o serviço é realizado. É identificado por um código único (placa) e vinculado a um cliente, o dono. O cadastro tem placa, marca, modelo e ano do modelo, todos obrigatórios. Em outro setor, seria o "ativo" ou "equipamento".
 - **Ordem de Serviço (OS):** Registro central que acompanha todo o ciclo de um atendimento, do recebimento à entrega. Reúne serviços, peças, orçamento e status.
 - **Peça/Insumo:** Item material cadastrado e controlado em estoque, que pode ser consumido na execução de uma OS.
 - **Serviço do Catálogo:** Trabalho que a oficina oferece (ex.: troca de óleo, alinhamento), com nome, descrição e preço de tabela. É adicionado à OS como serviço solicitado ou não solicitado; a OS guarda o nome e o preço daquele momento. Pode estar ativo ou inativo.
@@ -24,10 +24,12 @@
 
 - **Cadastro de Cliente:** Processo de registrar um novo cliente. Começa com o início do cadastro e a validação do documento, e termina com o cliente cadastrado.
 - **Cadastro de Veículo:** Processo de registrar um bem vinculado a um cliente, com validação do identificador único.
+- **Ano do Modelo:** Ano do modelo do veículo, entre 1900 e o ano seguinte ao atual (as montadoras lançam o modelo do ano seguinte antes da virada).
+- **Transferência de Veículo:** Mudança do dono do veículo para outro cliente já cadastrado, quando o bem é vendido. As OS já abertas continuam com o cliente que foi atendido nelas; a consulta de status passa a valer só para o novo dono.
 - **Documento do Cliente:** CPF (pessoa física) ou CNPJ (pessoa jurídica) que identifica o cliente. É guardado sem pontos, barra ou traço; o CNPJ pode ser alfanumérico (formato vigente a partir de 2026).
 - **E-mail do Cliente:** Endereço que recebe o orçamento e o aviso de serviço finalizado. Obrigatório, com o formato `nome@dominio.tld` e até 254 caracteres; o domínio é guardado em minúsculas.
 - **Telefone do Cliente:** Contato do cliente, obrigatório e guardado só com os dígitos: DDD e número, fixo ou celular, com ou sem o código do país 55. Não é usado nas notificações.
-- **Placa:** Identificador único do veículo, no padrão antigo (ABC1234) ou Mercosul (ABC1D23), guardado em maiúsculas e sem hífen.
+- **Placa:** Identificador único do veículo no sistema todo (não só entre os veículos do cliente), no padrão antigo (ABC1234) ou Mercosul (ABC1D23), guardado em maiúsculas e sem hífen. Pode ser alterada, por exemplo na conversão para o padrão Mercosul.
 - **Validação de CPF/CNPJ:** Verificação de que o documento informado é válido (tamanho e dígitos verificadores) antes de concluir o cadastro do cliente.
 - **Validação de Placa:** Verificação de que o identificador do veículo segue o padrão antigo ou o Mercosul antes de concluir o cadastro.
 - **Identificação de Cliente:** Busca de um cliente já existente no sistema pelo documento (CPF/CNPJ), validado com as mesmas regras do cadastro. O resultado é "cliente identificado" ou "não identificado", e este último leva ao cadastro.
@@ -114,6 +116,9 @@
 - **Exclusão de Peça/Insumo Somente sem Reserva e sem OS:** Um item com quantidade reservada, ou que aparece em alguma OS, não pode ser excluído.
 - **Documento de Cliente Único:** Dois clientes não podem ter o mesmo documento (tipo e número). Vale no cadastro e na alteração dos dados: o documento pode ser corrigido, desde que não seja de outro cliente.
 - **Exclusão de Cliente Somente sem OS e sem Veículos:** Um cliente que aparece em alguma OS não pode ser excluído, porque a OS guarda quem foi atendido. Um cliente com veículos cadastrados também não: os veículos precisam ser excluídos antes.
+- **Placa Única:** Dois veículos não podem ter a mesma placa, mesmo de clientes diferentes. Vale no cadastro e na alteração dos dados: a placa pode ser corrigida, desde que não seja de outro veículo. Um veículo que muda de dono é transferido, não cadastrado de novo.
+- **Transferência Somente para Outro Cliente Cadastrado:** O novo dono precisa existir e ser diferente do dono atual.
+- **Exclusão de Veículo Somente sem OS:** Um veículo que aparece em alguma OS não pode ser excluído, porque a OS guarda em qual veículo o serviço foi feito.
 - **Nome de Serviço Único:** Dois serviços do catálogo não podem ter o mesmo nome, mesmo com maiúsculas diferentes, estejam ativos ou inativos.
 - **Exclusão de Serviço Usado em OS → Inativação:** Um serviço que nunca foi usado em OS é excluído. Um que já aparece em alguma OS não é apagado, porque as OS continuam apontando para ele: pedir a exclusão o inativa.
 - **Serviço Inativo Não Entra em Novas OS:** Só serviços ativos podem ser adicionados a uma OS. As OS que já têm um serviço inativado não mudam.
@@ -126,7 +131,7 @@
 ## Modelos de Leitura (Visões de Consulta)
 
 - **Listagem de Clientes:** Visão geral dos clientes cadastrados, ordenada pelo nome, com filtros opcionais por trecho do nome e pelo documento exato (CPF/CNPJ). É onde o atendente identifica o cliente.
-- **Veículos do Cliente:** Visão dos bens vinculados a um cliente.
+- **Veículos do Cliente:** Visão dos bens vinculados a um cliente, ordenada pela placa, com filtro opcional pela placa exata. É onde o atendente identifica o veículo: se a placa não está entre os veículos do cliente, o veículo não é identificado e é cadastrado (ou, se for de outro cliente, transferido).
 - **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico.
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque, ordenada pelo nome, com filtros opcionais por tipo e por trecho do nome.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
