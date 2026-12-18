@@ -20,10 +20,12 @@ public final class ServiceOrderTestFixtures {
 	private static final String RECEIVED = "RECEIVED";
 	private static final String RESERVED = "RESERVED";
 
-	/** Não se chama insert_customer.sql para não encobrir, no classpath dos testes, o SQL de produção. */
+	/** Os nomes têm "fixture" para não encobrir, no classpath dos testes, o SQL de produção. */
 	private static final String INSERT_CUSTOMER_SQL = load("insert_fixture_customer.sql");
-	private static final String INSERT_VEHICLE_SQL = load("insert_vehicle.sql");
+	private static final String INSERT_VEHICLE_SQL = load("insert_fixture_vehicle.sql");
 	private static final String INSERT_SERVICE_ORDER_SQL = load("insert_service_order.sql");
+	private static final String FIND_SERVICE_ORDER_CUSTOMER_ID_SQL = load(
+			"find_fixture_service_order_customer_id.sql");
 	private static final String INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL = load(
 			"insert_service_order_inventory_item.sql");
 	private static final String INSERT_SERVICE_ORDER_SERVICE_SQL = load("insert_service_order_service.sql");
@@ -62,13 +64,18 @@ public final class ServiceOrderTestFixtures {
 
 	/** Cria cliente, veículo e uma OS recebida. */
 	private static UUID insertServiceOrder(JdbcClient jdbcClient) {
+		return insertServiceOrder(jdbcClient, insertCustomer(jdbcClient));
+	}
+
+	/** Cria um cliente com CPF aleatório e devolve o id. */
+	public static UUID insertCustomer(JdbcClient jdbcClient) {
 		UUID customerId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_CUSTOMER_SQL)
 			.param("id", customerId)
 			.param("documentType", DocumentType.CPF.name())
 			.param("documentNumber", randomCpf())
 			.update();
-		return insertServiceOrder(jdbcClient, customerId);
+		return customerId;
 	}
 
 	/**
@@ -100,21 +107,30 @@ public final class ServiceOrderTestFixtures {
 		return remainder < 2 ? 0 : 11 - remainder;
 	}
 
+	/** Placa aleatória no padrão antigo (ABC1234), para não colidir com outros testes no banco compartilhado. */
+	public static String randomLicensePlate() {
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		return randomLetters(random, 3) + String.format("%04d", random.nextInt(10_000));
+	}
+
 	/** Cria um veículo do cliente, que já deve existir. */
 	public static UUID insertVehicle(JdbcClient jdbcClient, UUID customerId) {
-		ThreadLocalRandom random = ThreadLocalRandom.current();
 		UUID vehicleId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_VEHICLE_SQL)
 			.param("id", vehicleId)
 			.param("customerId", customerId)
-			.param("licensePlate", randomLetters(random, 3) + String.format("%04d", random.nextInt(10_000)))
+			.param("licensePlate", randomLicensePlate())
 			.update();
 		return vehicleId;
 	}
 
 	/** Cria um veículo do cliente, que já deve existir, e uma OS recebida para esse veículo. */
 	public static UUID insertServiceOrder(JdbcClient jdbcClient, UUID customerId) {
-		UUID vehicleId = insertVehicle(jdbcClient, customerId);
+		return insertServiceOrder(jdbcClient, customerId, insertVehicle(jdbcClient, customerId));
+	}
+
+	/** Cria uma OS recebida para o veículo do cliente; os dois já devem existir. */
+	public static UUID insertServiceOrder(JdbcClient jdbcClient, UUID customerId, UUID vehicleId) {
 		UUID serviceOrderId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_SERVICE_ORDER_SQL)
 			.param("id", serviceOrderId)
@@ -123,6 +139,11 @@ public final class ServiceOrderTestFixtures {
 			.param("status", RECEIVED)
 			.update();
 		return serviceOrderId;
+	}
+
+	/** Cliente atendido na OS, como ficou gravado nela. */
+	public static UUID serviceOrderCustomerId(JdbcClient jdbcClient, UUID serviceOrderId) {
+		return jdbcClient.sql(FIND_SERVICE_ORDER_CUSTOMER_ID_SQL).param("id", serviceOrderId).query(UUID.class).single();
 	}
 
 	private static String randomLetters(ThreadLocalRandom random, int count) {

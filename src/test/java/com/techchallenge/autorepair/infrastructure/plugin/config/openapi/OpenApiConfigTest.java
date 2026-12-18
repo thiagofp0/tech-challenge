@@ -10,6 +10,7 @@ import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
+import com.techchallenge.autorepair.core.application.VehicleApplication;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.ApiSecurityConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.JwtConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.TokenEndpointSecurityConfig;
@@ -52,6 +53,9 @@ class OpenApiConfigTest {
 
 	@MockitoBean
 	private RepairJobApplication repairJobApplication;
+
+	@MockitoBean
+	private VehicleApplication vehicleApplication;
 
 	@Test
 	void apiDocsArePublicAndDescribeTheBearerJwtScheme() throws Exception {
@@ -113,6 +117,22 @@ class OpenApiConfigTest {
 			.andExpect(jsonPath("$.paths['/customers/{id}'].put.responses['422']").exists())
 			.andExpect(jsonPath("$.paths['/customers/{id}'].delete.responses['422']").exists())
 			.andExpect(jsonPath("$.paths['/customers'].post.security").doesNotExist());
+	}
+
+	@Test
+	void vehicleOperationsAreDocumentedWithTheBearerRequirement() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.paths['/vehicles'].post.tags[0]").value("Veículos"))
+			.andExpect(jsonPath("$.paths['/vehicles'].post.responses['201']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles'].post.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles'].post.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles'].get.responses['200']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles/{id}'].get.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles/{id}'].put.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles/{id}/transfer'].post.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles/{id}'].delete.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/vehicles'].post.security").doesNotExist());
 	}
 
 	@Test

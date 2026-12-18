@@ -97,16 +97,25 @@ FKs `RESTRICT` de `vehicle` e `service_order` cobrem a concorrência.
 | Coluna | Tipo | Restrições | Descrição |
 |---|---|---|---|
 | `id` | `UUID` | **PK** | Identificador interno do veículo. |
-| `customer_id` | `UUID` | `NOT NULL`, **FK** → `customer(id)` `RESTRICT` | Cliente dono do veículo. |
+| `customer_id` | `UUID` | `NOT NULL`, **FK** → `customer(id)` `RESTRICT` | Cliente dono atual do veículo. Muda na transferência para outro cliente. |
 | `license_plate` | `VARCHAR(7)` | `NOT NULL`, **`UNIQUE`**, `CHECK (license_plate ~ '^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$')` | Placa em maiúsculas e sem hífen, no padrão antigo (`ABC1234`) ou Mercosul (`ABC1D23`). |
 | `brand` | `VARCHAR(50)` | `NOT NULL` | Marca do veículo (ex.: Fiat). |
 | `model` | `VARCHAR(80)` | `NOT NULL` | Modelo do veículo (ex.: Argo). |
-| `model_year` | `SMALLINT` | `NOT NULL`, `CHECK (model_year >= 1900)` | Ano do modelo. |
+| `model_year` | `SMALLINT` | `NOT NULL`, `CHECK (model_year >= 1900)` | Ano do modelo. O domínio (`ModelYear`) aceita até o ano seguinte ao atual. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora do cadastro. |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Data e hora da última alteração. |
 | `version` | `BIGINT` | `NOT NULL` | Versão para lock otimista e para identificar registro novo. |
 
 Índice em `customer_id`, usado na tela "veículos do cliente".
+
+A placa é única no sistema todo, não só entre os veículos do cliente (issue #19): uma
+placa identifica um único bem. A `VehicleApplication` confere a unicidade antes de gravar
+(no cadastro e na alteração, em que a placa pode mudar, por exemplo na conversão para o
+padrão Mercosul), e a restrição `UNIQUE` a garante quando duas requisições gravam a mesma
+placa ao mesmo tempo. Um veículo vendido a outro cliente é transferido: só `customer_id`
+muda, e as OS já abertas continuam com o `customer_id` do atendimento. Um veículo que
+aparece em alguma OS não pode ser excluído: a aplicação recusa a exclusão com uma
+mensagem, e a FK `RESTRICT` de `service_order` cobre a concorrência.
 
 ### 3. `repair_job`: serviço do catálogo
 

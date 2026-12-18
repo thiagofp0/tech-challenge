@@ -48,7 +48,9 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
   | CPF/CNPJ (documento do cliente) | value object `CustomerDocument` = `documentType` (enum `DocumentType`: `CPF` / `CNPJ`) + `documentNumber` |
   | E-mail do cliente | value object `Email` (domain stored in lowercase) |
   | Telefone do cliente | value object `PhoneNumber` (digits only: DDD + number, optional country code 55) |
-  | Placa | `LicensePlate` |
+  | Placa | `LicensePlate` (unique across the whole system, not only among the customer's vehicles) |
+  | Ano do modelo | value object `ModelYear` (1900 up to next year) |
+  | Transferência de veículo | `transferVehicle` (`TransferVehicleCommand`): the vehicle changes owner; existing orders keep the customer served in them |
   | Dinheiro | `Money` (3 decimal places, `HALF_EVEN`, `Currency`, BRL by default; [ADR-0015](docs/adr/0015-valores-monetarios.md)) |
   | Funcionário (atendente, mecânico, administrador) | `Employee`, with `EmployeeRole` (`ATTENDANT` / `MECHANIC` / `ADMINISTRATOR`); stored in table `app_user`. The customer is not an employee and has no login |
 

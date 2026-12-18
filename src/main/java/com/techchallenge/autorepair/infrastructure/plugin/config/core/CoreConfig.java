@@ -4,10 +4,12 @@ import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
+import com.techchallenge.autorepair.core.application.VehicleApplication;
 import com.techchallenge.autorepair.core.services.AuthService;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
+import com.techchallenge.autorepair.core.services.VehicleService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -37,6 +39,11 @@ public class CoreConfig {
 	@Bean
 	RepairJobApplication repairJobApplication(RepairJobService repairJobService) {
 		return new RepairJobApplication(repairJobService);
+	}
+
+	@Bean
+	VehicleApplication vehicleApplication(VehicleService vehicleService, CustomerService customerService) {
+		return new VehicleApplication(vehicleService, customerService);
 	}
 
 }
