@@ -78,7 +78,7 @@
 
 ## Fase 4: Núcleo da Ordem de Serviço
 
-- [ ] Implementar o agregado OS com status inicial "Recebida"
+- [x] Implementar o agregado OS com status inicial "Recebida"
 - [ ] Implementar a criação da OS identificando o cliente por CPF/CNPJ
 - [ ] Associar o veículo à OS (cadastrando-o se necessário)
 - [ ] Implementar a inclusão de serviços na OS

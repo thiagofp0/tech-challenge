@@ -1,0 +1,110 @@
+package com.techchallenge.autorepair.infrastructure.mappers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+
+import com.techchallenge.autorepair.core.domain.entities.Quote;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
+import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
+import org.junit.jupiter.api.Test;
+
+class ServiceOrderMapperTest {
+
+	private static final UUID ID = UUID.randomUUID();
+	private static final UUID CUSTOMER_ID = UUID.randomUUID();
+	private static final UUID VEHICLE_ID = UUID.randomUUID();
+	private static final UUID MECHANIC_ID = UUID.randomUUID();
+	/** O banco devolve a data no fuso da sessão; o domínio guarda o instante. */
+	private static final OffsetDateTime OPENED_AT = OffsetDateTime.parse("2026-12-19T07:00:00-03:00");
+
+	@Test
+	void shouldMapAReceivedRowToTheAggregate() {
+		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null);
+
+		assertThat(order.getId()).isEqualTo(ID);
+		assertThat(order.getCustomerId()).isEqualTo(CUSTOMER_ID);
+		assertThat(order.getVehicleId()).isEqualTo(VEHICLE_ID);
+		assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.RECEIVED);
+		assertThat(order.getOpenedAt()).isEqualTo(Instant.parse("2026-12-19T10:00:00Z"));
+		assertThat(order.getDiagnosisStartedAt()).isNull();
+		assertThat(order.getQuote()).isEmpty();
+		assertThat(order.getVersion()).isEqualTo(2L);
+	}
+
+	@Test
+	void shouldMapTheInternalEntities() {
+		ServiceOrderDbModel row = new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, MECHANIC_ID,
+				ServiceOrderStatus.AWAITING_APPROVAL, null, OPENED_AT, OPENED_AT.plusHours(1), OPENED_AT.plusHours(2),
+				null, null, null, null, 0);
+		ServiceOrderRepairJobDbModel job = new ServiceOrderRepairJobDbModel(UUID.randomUUID(), UUID.randomUUID(),
+				"Alinhamento", new BigDecimal("80.000"), 2, false, OPENED_AT.plusHours(1));
+		ServiceOrderInventoryItemDbModel item = new ServiceOrderInventoryItemDbModel(UUID.randomUUID(),
+				UUID.randomUUID(), "Óleo 5W30", new BigDecimal("45.500"), new BigDecimal("4.500"), null,
+				InventoryItemUsageStatus.RESERVED, OPENED_AT.plusHours(1), null);
+		QuoteDbModel quote = new QuoteDbModel(ID, new BigDecimal("160.000"), new BigDecimal("204.750"),
+				QuoteStatus.PENDING, OPENED_AT.plusHours(2), null);
+
+		ServiceOrder order = ServiceOrderMapper.toDomain(row, List.of(job), List.of(item), quote);
+
+		ServiceOrderRepairJob mappedJob = order.getRepairJobs().getFirst();
+		assertThat(mappedJob.getName()).isEqualTo("Alinhamento");
+		assertThat(mappedJob.getUnitPrice()).isEqualTo(Money.of(new BigDecimal("80")));
+		assertThat(mappedJob.isRequestedByCustomer()).isFalse();
+		ServiceOrderInventoryItem mappedItem = order.getInventoryItems().getFirst();
+		assertThat(mappedItem.getReservedQuantity()).isEqualTo(Quantity.of(new BigDecimal("4.5")));
+		assertThat(mappedItem.getUsedQuantity()).isNull();
+		Quote mappedQuote = order.getQuote().orElseThrow();
+		assertThat(mappedQuote.getTotalAmount()).isEqualTo(Money.of(new BigDecimal("364.75")));
+		assertThat(mappedQuote.getGeneratedAt()).isEqualTo(Instant.parse("2026-12-19T12:00:00Z"));
+	}
+
+	@Test
+	void shouldMapTheUsedQuantityOfAUsedItem() {
+		ServiceOrderInventoryItem item = ServiceOrderMapper.toDomain(new ServiceOrderInventoryItemDbModel(
+				UUID.randomUUID(), UUID.randomUUID(), "Filtro", BigDecimal.TEN, new BigDecimal("2"), BigDecimal.ONE,
+				InventoryItemUsageStatus.USED, OPENED_AT, OPENED_AT.plusHours(3)));
+
+		assertThat(item.getUsedQuantity()).isEqualTo(Quantity.of(1));
+		assertThat(item.getResolvedAt()).isEqualTo(OPENED_AT.plusHours(3).toInstant());
+	}
+
+	@Test
+	void shouldRefuseAnInconsistentRow() {
+		ServiceOrderDbModel inDiagnosisWithoutMechanic = new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, null,
+				ServiceOrderStatus.IN_DIAGNOSIS, null, OPENED_AT, OPENED_AT, null, null, null, null, null, 0);
+
+		assertThatThrownBy(() -> ServiceOrderMapper.toDomain(inDiagnosisWithoutMechanic, List.of(), List.of(), null))
+			.isInstanceOf(DomainException.class);
+	}
+
+	@Test
+	void shouldWriteInstantsInUtc() {
+		assertThat(ServiceOrderMapper.toTimestamp(Instant.parse("2026-12-19T10:00:00Z")))
+			.isEqualTo(OffsetDateTime.of(2026, 12, 19, 10, 0, 0, 0, ZoneOffset.UTC));
+		assertThat(ServiceOrderMapper.toTimestamp(null)).isNull();
+	}
+
+	private static ServiceOrderDbModel receivedRow() {
+		return new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, null, ServiceOrderStatus.RECEIVED, "Barulho",
+				OPENED_AT, null, null, null, null, null, null, 2);
+	}
+
+}

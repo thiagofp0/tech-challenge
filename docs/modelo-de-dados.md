@@ -59,8 +59,8 @@ app_user (mecânico) 1──N service_order
 | `repair_job` | `RepairJob` | raiz |
 | `inventory_item` | `InventoryItem` | raiz |
 | `service_order` | `ServiceOrder` | raiz |
-| `service_order_service` | `ServiceOrder` | entidade interna |
-| `service_order_inventory_item` | `ServiceOrder` | entidade interna |
+| `service_order_service` | `ServiceOrder` | entidade interna (`ServiceOrderRepairJob`) |
+| `service_order_inventory_item` | `ServiceOrder` | entidade interna (`ServiceOrderInventoryItem`) |
 | `quote` | `ServiceOrder` | entidade interna (`Quote`) |
 | `service_order_status_history` | `ServiceOrder` | entidade interna (histórico de status) |
 | `app_user` | `Employee` (funcionário, fora dos agregados do Event Storming) | funcionários: autenticação e mecânico responsável pela OS |

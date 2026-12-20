@@ -38,8 +38,10 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
   |---|---|
   | Cliente | `Customer` |
   | Veículo | `Vehicle` |
-  | Ordem de Serviço (OS) | `ServiceOrder` |
-  | Orçamento | `Quote` |
+  | Ordem de Serviço (OS) | `ServiceOrder` (status `ServiceOrderStatus`; opened by `ServiceOrder.open(...)` as `RECEIVED`) |
+  | Serviço na OS (solicitado / não solicitado) | internal entity `ServiceOrderRepairJob` (table `service_order_service`; `requestedByCustomer`) |
+  | Peça/Insumo na OS | internal entity `ServiceOrderInventoryItem`, with `InventoryItemUsageStatus` (`RESERVED` / `USED` / `RELEASED`) |
+  | Orçamento | `Quote` (internal entity, identity = the order's id), with `QuoteStatus` (`PENDING` / `APPROVED` / `REJECTED`) |
   | Peça/Insumo | `InventoryItem` (type `InventoryItemType`: `PART` / `SUPPLY`) |
   | Unidade de medida | `UnitOfMeasure` (`UNIT` / `LITER` / `KILOGRAM` / `METER`; `UNIT` only whole quantities) |
   | Quantidade (em mãos, reservada, disponível) | value object `Quantity` (3 decimal places, never negative): `onHandQuantity`, `reservedQuantity`, `availableQuantity` |

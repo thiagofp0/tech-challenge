@@ -44,7 +44,10 @@
 - **Serviço Solicitado:** Serviço pedido explicitamente pelo cliente e adicionado à OS.
 - **Serviço Não Solicitado:** Serviço identificado pela empresa como necessário, mas não pedido pelo cliente. É adicionado à OS e passa pelo mesmo processo de aprovação.
 - **Adição de Peça à OS:** Inclusão de um item de estoque na OS como componente previsto do serviço. Feita pelo mecânico durante o diagnóstico, gera uma **reserva** do item e não baixa o estoque.
-- **Status da OS:** Estado atual da OS no fluxo. Os estados identificados são: Recebida, Em Diagnóstico, Aguardando Aprovação, Em Execução, Finalizada e Entregue.
+- **Serviço na OS:** Serviço do catálogo incluído na OS (solicitado ou não solicitado), com a quantidade e uma cópia do nome e do preço do momento em que foi adicionado. Um mesmo serviço do catálogo aparece no máximo uma vez em cada OS.
+- **Peça/Insumo na OS:** Item de estoque incluído na OS, com a quantidade reservada e uma cópia do nome e do preço do momento da reserva. Um mesmo item aparece no máximo uma vez em cada OS. Sua situação é *reservada* (aguarda a decisão de uso), *utilizada* (com a quantidade de fato usada, no máximo a reservada) ou *liberada* (reserva abdicada).
+- **Status da OS:** Estado atual da OS no fluxo. Os estados identificados são: Recebida, Em Diagnóstico, Aguardando Aprovação, Em Execução, Finalizada e Entregue. Uma OS recebida ainda não tem mecânico, serviços, peças nem orçamento.
+- **Marcos da OS:** Datas registradas ao longo do fluxo: abertura, início e fim do diagnóstico, início e fim da execução, finalização e entrega. Cada uma só existe a partir do status em que é registrada, e elas seguem a ordem do fluxo. Uma OS com orçamento reprovado não tem datas de execução.
 - **Consulta de Status:** Solicitação (via API) do estado atual da OS, feita pelo cliente com CPF/CNPJ e placa do veículo. Retorna as OS daquele veículo com o status vigente de cada uma.
 
 ## Diagnóstico
@@ -56,7 +59,8 @@
 ## Orçamento
 
 - **Valor Monetário (Dinheiro):** Quantia numa moeda (real por padrão), nunca negativa, com 3 casas decimais e arredondamento bancário. Valores em moedas diferentes não são somados nem subtraídos.
-- **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico.
+- **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico. Tem o total dos serviços (preço × quantidade de cada um), o total das peças/insumos (preço × quantidade reservada) e o valor total, a soma dos dois. Cada OS tem no máximo um orçamento.
+- **Situação do Orçamento:** Pendente (aguardando a decisão do cliente), aprovado ou reprovado. A data da decisão é registrada quando o cliente aprova ou reprova.
 - **Aprovação do Orçamento:** Decisão do cliente que autoriza a execução do serviço.
 - **Reprovação do Orçamento:** Decisão do cliente que recusa o orçamento e impede a execução. O atendente finaliza o atendimento e libera o veículo para entrega, e a OS vai direto para "Finalizada".
 - **Resposta por E-mail:** Canal pelo qual o cliente confirma ou recusa o orçamento.
