@@ -183,7 +183,7 @@ Restrições da tabela:
 | `vehicle_id` | `UUID` | `NOT NULL`, **FK** → `vehicle(id)` `RESTRICT` | Veículo em que o serviço é feito. |
 | `mechanic_id` | `UUID` | nulo, **FK** → `app_user(id)` `RESTRICT` | Mecânico responsável pela OS. Fica nulo enquanto a OS está `RECEIVED` e é preenchido quando um mecânico inicia o diagnóstico. O domínio garante que o usuário tem o papel `MECHANIC`. |
 | `status` | `VARCHAR(20)` | `NOT NULL`, `CHECK IN ('RECEIVED','IN_DIAGNOSIS','AWAITING_APPROVAL','IN_PROGRESS','FINISHED','DELIVERED')` | Status atual da OS. Só muda pelas políticas do agregado. |
-| `notes` | `TEXT` | opcional | Relato do cliente na abertura (ex.: "barulho ao frear"). |
+| `notes` | `TEXT` | opcional | Relato do cliente na abertura (ex.: "barulho ao frear"). O domínio aceita até 2000 caracteres. |
 | `opened_at` | `TIMESTAMPTZ` | `NOT NULL` | Abertura da OS, quando ela passa a `RECEIVED`. |
 | `diagnosis_started_at` | `TIMESTAMPTZ` | nulo | Início do diagnóstico, quando ela passa a `IN_DIAGNOSIS`. |
 | `diagnosis_finished_at` | `TIMESTAMPTZ` | nulo | Fim do diagnóstico, quando passa a `AWAITING_APPROVAL` e o orçamento é gerado. |
@@ -202,7 +202,14 @@ Restrição da tabela:
 - `status`, para a fila de OS recebidas;
 - `vehicle_id`, para a consulta de status do cliente;
 - `customer_id`;
-- `mechanic_id`, para listar as OS de cada mecânico.
+- `mechanic_id`, para listar as OS de cada mecânico;
+- `uq_service_order_open_vehicle`: único e parcial, `(vehicle_id) WHERE status <> 'DELIVERED'`
+  (migration `V15`, issue #25). Um veículo tem no máximo uma OS em aberto.
+
+A `ServiceOrderApplication` só abre a OS (issue #25) quando o cliente, identificado
+pelo documento, e o veículo, identificado pela placa, estão cadastrados, o veículo é
+desse cliente e não tem OS em aberto. O índice parcial garante a última regra quando
+duas aberturas para o mesmo veículo chegam ao mesmo tempo (409 na API).
 
 O tempo médio de execução é `AVG(execution_finished_at - execution_started_at)`.
 As OS com orçamento reprovado ficam de fora porque essas colunas estão nulas.

@@ -56,6 +56,9 @@ import lombok.Getter;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class ServiceOrder {
 
+	/** Tamanho máximo das observações (o relato do cliente na abertura). */
+	public static final int NOTES_MAX_LENGTH = 2000;
+
 	@EqualsAndHashCode.Include
 	private final UUID id;
 	private final UUID customerId;
@@ -98,7 +101,7 @@ public class ServiceOrder {
 		}
 		this.status = status;
 		this.mechanicId = requireMechanic(mechanicId, status);
-		this.notes = notes == null || notes.isBlank() ? null : notes.strip();
+		this.notes = requireNotes(notes);
 		if (openedAt == null) {
 			throw new DomainException("A data de abertura da OS é obrigatória.");
 		}
@@ -147,6 +150,19 @@ public class ServiceOrder {
 	/** Serviços que o mecânico encontrou como necessários, sem o cliente ter pedido. */
 	public List<ServiceOrderRepairJob> getUnrequestedRepairJobs() {
 		return repairJobs.stream().filter(job -> !job.isRequestedByCustomer()).toList();
+	}
+
+	/** Observações são opcionais: em branco viram ausentes. */
+	private static String requireNotes(String notes) {
+		if (notes == null || notes.isBlank()) {
+			return null;
+		}
+		String trimmed = notes.strip();
+		if (trimmed.length() > NOTES_MAX_LENGTH) {
+			throw new DomainException(
+					"As observações da OS devem ter no máximo " + NOTES_MAX_LENGTH + " caracteres.");
+		}
+		return trimmed;
 	}
 
 	private static UUID requireMechanic(UUID mechanicId, ServiceOrderStatus status) {

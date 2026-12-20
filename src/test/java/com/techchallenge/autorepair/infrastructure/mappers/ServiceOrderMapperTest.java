@@ -10,16 +10,22 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
+import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequest;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponse;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
@@ -34,6 +40,37 @@ class ServiceOrderMapperTest {
 	private static final UUID MECHANIC_ID = UUID.randomUUID();
 	/** O banco devolve a data no fuso da sessão; o domínio guarda o instante. */
 	private static final OffsetDateTime OPENED_AT = OffsetDateTime.parse("2026-12-19T07:00:00-03:00");
+
+	@Test
+	void shouldMapTheOpenRequestToTheCommandWithTheValueObjects() {
+		OpenServiceOrderCommand command = ServiceOrderMapper.toOpenCommand(
+				new OpenServiceOrderRequest(DocumentType.CPF, "529.982.247-25", "abc-1d23", " Barulho ao frear "));
+
+		assertThat(command.customerDocument()).isEqualTo(CustomerDocument.of(DocumentType.CPF, "52998224725"));
+		assertThat(command.licensePlate()).isEqualTo(LicensePlate.of("ABC1D23"));
+		assertThat(command.notes()).isEqualTo("Barulho ao frear");
+	}
+
+	@Test
+	void shouldNotMapAnOpenRequestWithAnInvalidPlate() {
+		assertThatThrownBy(() -> ServiceOrderMapper
+			.toOpenCommand(new OpenServiceOrderRequest(DocumentType.CPF, "52998224725", "1234ABC", null)))
+			.isInstanceOf(DomainException.class);
+	}
+
+	@Test
+	void shouldMapTheOrderToTheResponse() {
+		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null);
+
+		ServiceOrderResponse response = ServiceOrderMapper.toResponse(order);
+
+		assertThat(response.id()).isEqualTo(ID);
+		assertThat(response.customerId()).isEqualTo(CUSTOMER_ID);
+		assertThat(response.vehicleId()).isEqualTo(VEHICLE_ID);
+		assertThat(response.status()).isEqualTo(ServiceOrderStatus.RECEIVED);
+		assertThat(response.notes()).isEqualTo(order.getNotes());
+		assertThat(response.openedAt()).isEqualTo(Instant.parse("2026-12-19T10:00:00Z"));
+	}
 
 	@Test
 	void shouldMapAReceivedRowToTheAggregate() {

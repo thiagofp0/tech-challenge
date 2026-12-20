@@ -1,0 +1,23 @@
+package com.techchallenge.autorepair.core.services;
+
+import java.util.UUID;
+
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+
+/**
+ * Ponte entre o core e a infraestrutura para a ordem de serviço (ADR-0016). A
+ * {@code ServiceOrderApplication} decide as regras e chama este serviço para buscar os
+ * dados de que elas precisam e para gravar o resultado, sem saber como isso é feito: isso
+ * fica no {@code ServiceOrderServiceImpl}, em {@code infrastructure}. O cliente e o
+ * veículo são outros agregados, consultados pelo {@link CustomerService} e pelo
+ * {@link VehicleService}.
+ */
+public interface ServiceOrderService {
+
+	/** O veículo tem alguma OS em aberto, isto é, ainda não entregue. */
+	boolean hasOpenServiceOrder(UUID vehicleId);
+
+	/** Grava a OS inteira, nova ou alterada, e devolve a OS com a versão nova. */
+	ServiceOrder save(ServiceOrder serviceOrder);
+
+}

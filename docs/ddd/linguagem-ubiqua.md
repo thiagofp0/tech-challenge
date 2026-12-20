@@ -40,7 +40,8 @@
 ## Atendimento e Ordem de Serviço
 
 - **Atendimento:** Interação entre cliente e empresa que origina uma OS. Tem início e fim explícitos.
-- **Inicialização da OS:** Abertura formal de uma ordem de serviço, que passa ao status "Recebida".
+- **Inicialização da OS:** Abertura formal de uma ordem de serviço, que passa ao status "Recebida". Feita pelo atendente com o documento (CPF/CNPJ) do cliente e a placa do veículo, depois de os dois serem identificados: se o cliente ou o veículo não estiver cadastrado, o cadastro é feito antes. O veículo precisa ser do cliente (se mudou de dono, faz-se antes a transferência). Pode trazer o relato do cliente (observações).
+- **OS em Aberto:** OS que ainda não foi entregue (qualquer status antes de "Entregue"). Um veículo tem no máximo uma OS em aberto.
 - **Serviço Solicitado:** Serviço pedido explicitamente pelo cliente e adicionado à OS.
 - **Serviço Não Solicitado:** Serviço identificado pela empresa como necessário, mas não pedido pelo cliente. É adicionado à OS e passa pelo mesmo processo de aprovação.
 - **Adição de Peça à OS:** Inclusão de um item de estoque na OS como componente previsto do serviço. Feita pelo mecânico durante o diagnóstico, gera uma **reserva** do item e não baixa o estoque.

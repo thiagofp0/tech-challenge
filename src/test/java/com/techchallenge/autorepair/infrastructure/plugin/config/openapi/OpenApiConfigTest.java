@@ -10,6 +10,7 @@ import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
+import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.application.VehicleApplication;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.ApiSecurityConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.config.security.JwtConfig;
@@ -53,6 +54,9 @@ class OpenApiConfigTest {
 
 	@MockitoBean
 	private RepairJobApplication repairJobApplication;
+
+	@MockitoBean
+	private ServiceOrderApplication serviceOrderApplication;
 
 	@MockitoBean
 	private VehicleApplication vehicleApplication;
@@ -133,6 +137,19 @@ class OpenApiConfigTest {
 			.andExpect(jsonPath("$.paths['/vehicles/{id}/transfer'].post.responses['422']").exists())
 			.andExpect(jsonPath("$.paths['/vehicles/{id}'].delete.responses['422']").exists())
 			.andExpect(jsonPath("$.paths['/vehicles'].post.security").doesNotExist());
+	}
+
+	@Test
+	void serviceOrderOperationsAreDocumentedWithTheBearerRequirement() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.paths['/service-orders'].post.tags[0]").value("Ordens de serviço"))
+			.andExpect(jsonPath("$.paths['/service-orders'].post.responses['201']").exists())
+			.andExpect(jsonPath("$.paths['/service-orders'].post.responses['401']").exists())
+			.andExpect(jsonPath("$.paths['/service-orders'].post.responses['404']").exists())
+			.andExpect(jsonPath("$.paths['/service-orders'].post.responses['409']").exists())
+			.andExpect(jsonPath("$.paths['/service-orders'].post.responses['422']").exists())
+			.andExpect(jsonPath("$.paths['/service-orders'].post.security").doesNotExist());
 	}
 
 	@Test

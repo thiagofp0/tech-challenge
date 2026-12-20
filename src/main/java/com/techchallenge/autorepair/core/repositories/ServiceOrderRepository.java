@@ -15,6 +15,9 @@ public interface ServiceOrderRepository {
 
 	Optional<ServiceOrder> findById(UUID id);
 
+	/** O veículo tem alguma OS em aberto, isto é, com status diferente de {@code DELIVERED}. */
+	boolean hasOpenServiceOrder(UUID vehicleId);
+
 	/**
 	 * Grava a OS inteira: insere se ela ainda não tem versão, senão atualiza conferindo a
 	 * versão lida (lock otimista). Devolve a OS com a versão nova.
