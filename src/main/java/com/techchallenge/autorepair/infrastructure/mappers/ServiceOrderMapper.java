@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -22,6 +23,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInven
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderInventoryItemResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderRepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
@@ -32,7 +34,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepa
 
 /**
  * Conversões da ordem de serviço: os pedidos (abertura, inclusão de serviço e de
- * peça/insumo) viram os comandos do core, a OS vira a resposta da API, e as linhas de
+ * peça/insumo, fim do diagnóstico) viram os comandos do core, a OS (com o orçamento) vira
+ * a resposta da API, e as linhas de
  * {@code service_order},
  * {@code service_order_service}, {@code service_order_inventory_item} e {@code quote}
  * viram o agregado {@link ServiceOrder}, que valida o estado inteiro ao ser construído.
@@ -70,13 +73,24 @@ public final class ServiceOrderMapper {
 				employeeId);
 	}
 
+	/** Converte o pedido no comando "Finaliza o diagnóstico no sistema", que não tem corpo. */
+	public static FinishDiagnosisCommand toFinishDiagnosisCommand(UUID serviceOrderId) {
+		return new FinishDiagnosisCommand(serviceOrderId);
+	}
+
 	public static ServiceOrderResponseModel toResponse(ServiceOrder order) {
 		return new ServiceOrderResponseModel(order.getId(), order.getCustomerId(), order.getVehicleId(),
 				order.getMechanicId(), order.getStatus(), order.getNotes(), order.getOpenedAt(),
-				order.getDiagnosisStartedAt(),
+				order.getDiagnosisStartedAt(), order.getDiagnosisFinishedAt(),
 				order.getRequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
 				order.getUnrequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
-				order.getInventoryItems().stream().map(ServiceOrderMapper::toResponse).toList());
+				order.getInventoryItems().stream().map(ServiceOrderMapper::toResponse).toList(),
+				order.getQuote().map(ServiceOrderMapper::toResponse).orElse(null));
+	}
+
+	public static QuoteResponseModel toResponse(Quote quote) {
+		return new QuoteResponseModel(toResponse(quote.getServicesTotal()), toResponse(quote.getPartsTotal()),
+				toResponse(quote.getTotalAmount()), quote.getStatus(), quote.getGeneratedAt(), quote.getDecidedAt());
 	}
 
 	public static ServiceOrderInventoryItemResponseModel toResponse(ServiceOrderInventoryItem item) {

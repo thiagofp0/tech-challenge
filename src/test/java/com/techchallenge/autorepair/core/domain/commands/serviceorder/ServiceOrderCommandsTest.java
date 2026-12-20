@@ -159,6 +159,22 @@ class ServiceOrderCommandsTest {
 	}
 
 	@Nested
+	class FinishDiagnosis {
+
+		@Test
+		void shouldKeepTheServiceOrder() {
+			assertThat(new FinishDiagnosisCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
+		}
+
+		@Test
+		void shouldRequireTheServiceOrder() {
+			assertThatThrownBy(() -> new FinishDiagnosisCommand(null)).isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+		}
+
+	}
+
+	@Nested
 	class AddUnrequestedRepairJob {
 
 		@Test

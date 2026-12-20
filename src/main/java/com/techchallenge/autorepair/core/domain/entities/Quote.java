@@ -1,6 +1,7 @@
 package com.techchallenge.autorepair.core.domain.entities;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
@@ -58,6 +59,27 @@ public class Quote {
 		}
 		this.generatedAt = generatedAt;
 		this.decidedAt = requireDecidedAt(decidedAt, status, generatedAt);
+	}
+
+	/**
+	 * Estado inicial na política "Quando o diagnóstico é finalizado o status muda para
+	 * Aguardando Aprovação e gera o orçamento": orçamento pendente com a soma dos serviços
+	 * (preço × quantidade) e a das peças/insumos (preço × quantidade reservada) da OS.
+	 * Cada linha entra com o preço congelado na inclusão na OS, não com o preço atual do
+	 * catálogo ou do estoque (ADR-0025).
+	 */
+	public static Quote generate(UUID serviceOrderId, List<ServiceOrderRepairJob> repairJobs,
+			List<ServiceOrderInventoryItem> inventoryItems, Instant generatedAt) {
+		if (repairJobs == null || inventoryItems == null) {
+			throw new DomainException("O orçamento é gerado a partir dos serviços e das peças/insumos da OS.");
+		}
+		Money servicesTotal = repairJobs.stream()
+			.map(ServiceOrderRepairJob::getTotalPrice)
+			.reduce(Money.zero(Money.DEFAULT_CURRENCY), Money::plus);
+		Money partsTotal = inventoryItems.stream()
+			.map(ServiceOrderInventoryItem::getReservedTotalPrice)
+			.reduce(Money.zero(Money.DEFAULT_CURRENCY), Money::plus);
+		return new Quote(serviceOrderId, servicesTotal, partsTotal, QuoteStatus.PENDING, generatedAt, null);
 	}
 
 	/** Valor total do orçamento: serviços + peças/insumos. */

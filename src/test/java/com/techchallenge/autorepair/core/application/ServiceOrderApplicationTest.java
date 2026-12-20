@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -18,6 +20,7 @@ import java.util.function.Supplier;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
@@ -29,6 +32,7 @@ import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
+import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
@@ -518,6 +522,99 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(DomainException.class)
 				.hasMessage("Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
 			verifyNothingWasSaved();
+		}
+
+	}
+
+	@Nested
+	class FinishDiagnosis {
+
+		private void givenOrder(ServiceOrder order) {
+			when(serviceOrderService.findServiceOrder(order.getId())).thenReturn(Optional.of(order));
+		}
+
+		@Test
+		void shouldAwaitApprovalWithAPendingQuoteOfTheServicesAndPartsOfTheOrder() {
+			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
+				.version(7L)
+				.build();
+			givenOrder(inDiagnosis);
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
+
+			assertThat(order.getId()).isEqualTo(inDiagnosis.getId());
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
+			assertThat(order.getDiagnosisFinishedAt()).isEqualTo(NOW);
+			assertThat(order.getMechanicId()).isEqualTo(inDiagnosis.getMechanicId());
+			assertThat(order.getDiagnosisStartedAt()).isEqualTo(inDiagnosis.getDiagnosisStartedAt());
+			assertThat(order.getRepairJobs()).isEqualTo(inDiagnosis.getRepairJobs());
+			assertThat(order.getInventoryItems()).isEqualTo(inDiagnosis.getInventoryItems());
+			assertThat(order.getVersion()).isEqualTo(7L);
+			assertThat(order.getQuote()).hasValueSatisfying(quote -> {
+				// 120 × 1 + 80 × 2 serviços; 45,50 × 4,5 peças
+				assertThat(quote.getServicesTotal()).isEqualTo(Money.of(new BigDecimal("280")));
+				assertThat(quote.getPartsTotal()).isEqualTo(Money.of(new BigDecimal("204.75")));
+				assertThat(quote.getTotalAmount()).isEqualTo(Money.of(new BigDecimal("484.75")));
+				assertThat(quote.getStatus()).isEqualTo(QuoteStatus.PENDING);
+				assertThat(quote.getGeneratedAt()).isEqualTo(NOW);
+			});
+			verify(serviceOrderService).save(order);
+			verifyNoInteractions(transactionService, inventoryItemService, repairJobService);
+		}
+
+		@Test
+		void shouldQuoteThePricesFrozenWhenTheItemsWereAdded() {
+			ServiceOrderRepairJob brakes = ServiceOrderTestBuilder.repairJob(true, "Freios", "99.90", 1);
+			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
+				.repairJobs(List.of(brakes))
+				.inventoryItems(List.of())
+				.build();
+			givenOrder(inDiagnosis);
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
+
+			assertThat(order.getQuote()).hasValueSatisfying(quote -> {
+				assertThat(quote.getServicesTotal()).isEqualTo(Money.of(new BigDecimal("99.90")));
+				assertThat(quote.getPartsTotal()).isEqualTo(Money.zero(Money.DEFAULT_CURRENCY));
+			});
+		}
+
+		@Test
+		void shouldNotFinishDiagnosisWhenTheOrderDoesNotExist() {
+			UUID orderId = UUID.randomUUID();
+			when(serviceOrderService.findServiceOrder(orderId)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(orderId)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Ordem de serviço não encontrada.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@Test
+		void shouldNotFinishDiagnosisWhenTheOrderIsStillReceived() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+
+			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(received.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O diagnóstico da OS ainda não foi iniciado. "
+						+ "Adicione um serviço ou uma peça antes de finalizá-lo.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@ParameterizedTest
+		@EnumSource(value = ServiceOrderStatus.class, names = { "RECEIVED", "IN_DIAGNOSIS" },
+				mode = EnumSource.Mode.EXCLUDE)
+		void shouldNotFinishDiagnosisTwice(ServiceOrderStatus status) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
+			givenOrder(order);
+
+			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(order.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O diagnóstico da OS já foi finalizado.");
+			verify(serviceOrderService, never()).save(any());
 		}
 
 	}

@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -38,7 +39,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * Abertura da OS (issue #25) e inclusão dos serviços (issue #27) de ponta a ponta: API, Application e banco real
+ * Abertura da OS (issue #25), inclusão dos serviços (issue #27) e das peças (issue #28) e fim do diagnóstico com a
+ * geração do orçamento (issue #29) de ponta a ponta: API, Application e banco real
  * (Testcontainers). O token é simulado com {@code jwt()} do spring-security-test. Cada
  * teste cria o próprio cliente (CPF aleatório) e veículo (placa aleatória), porque o banco
  * é compartilhado entre os testes e as gravações não são desfeitas.
@@ -394,6 +396,122 @@ class ServiceOrderControllerIntegrationTest {
 				.andExpect(jsonPath("$.onHandQuantity").value(onHand))
 				.andExpect(jsonPath("$.reservedQuantity").value(reserved))
 				.andExpect(jsonPath("$.availableQuantity").value(available));
+		}
+
+		private RequestPostProcessor mechanicToken() {
+			return jwt().jwt(token -> token.subject(mechanicId.toString()).claim("role", EmployeeRole.MECHANIC.name()));
+		}
+
+	}
+
+	@Nested
+	class FinishDiagnosis {
+
+		private UUID mechanicId;
+		private UUID oilChangeId;
+		private UUID oilId;
+
+		/** Troca de óleo a R$ 10 no catálogo; óleo a R$ 10 o litro, com 10 litros em mãos. */
+		@BeforeEach
+		void mechanicCatalogAndStock() throws Exception {
+			mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
+			oilChangeId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertRepairJob(jdbcClient, oilChangeId);
+			oilId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, oilId, UnitOfMeasure.LITER);
+			mockMvc
+				.perform(post("/inventory-items/" + oilId + "/stock-entries").with(mechanicToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"quantity\": 10}"))
+				.andExpect(status().isOk());
+		}
+
+		@Test
+		void shouldAwaitApprovalWithAPendingQuoteAtThePricesOfWhenTheItemsWereAdded() throws Exception {
+			String orderId = openOrder();
+			addItem(orderId, "requested-repair-jobs", "{\"repairJobId\": \"%s\", \"quantity\": 2}".formatted(oilChangeId));
+			addItem(orderId, "inventory-items", "{\"inventoryItemId\": \"%s\", \"quantity\": 2.5}".formatted(oilId));
+			// O preço de tabela muda depois da inclusão: o orçamento usa o preço congelado na OS (ADR-0025)
+			mockMvc
+				.perform(put("/repair-jobs/" + oilChangeId).with(mechanicToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"name\": \"Troca de óleo %s\", \"price\": 99}".formatted(oilChangeId)))
+				.andExpect(status().isOk());
+
+			finish(orderId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(orderId))
+				.andExpect(jsonPath("$.status").value("AWAITING_APPROVAL"))
+				.andExpect(jsonPath("$.mechanicId").value(mechanicId.toString()))
+				.andExpect(jsonPath("$.diagnosisFinishedAt", notNullValue()))
+				.andExpect(jsonPath("$.quote.servicesTotal.amount").value(20))
+				.andExpect(jsonPath("$.quote.partsTotal.amount").value(25))
+				.andExpect(jsonPath("$.quote.totalAmount.amount").value(45))
+				.andExpect(jsonPath("$.quote.totalAmount.currency").value("BRL"))
+				.andExpect(jsonPath("$.quote.status").value("PENDING"))
+				.andExpect(jsonPath("$.quote.generatedAt", notNullValue()))
+				.andExpect(jsonPath("$.quote.decidedAt").doesNotExist());
+
+			// A mudança de status e o orçamento foram gravados juntos
+			ServiceOrder saved = serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow();
+			assertThat(saved.getStatus()).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
+			assertThat(saved.getQuote()).hasValueSatisfying(quote -> {
+				assertThat(quote.getTotalAmount().amount()).isEqualByComparingTo("45");
+				assertThat(quote.getGeneratedAt()).isEqualTo(saved.getDiagnosisFinishedAt());
+			});
+		}
+
+		@Test
+		void shouldNotFinishTheDiagnosisTwiceNorAcceptItemsAfterIt() throws Exception {
+			String orderId = openOrder();
+			addItem(orderId, "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId));
+			finish(orderId).andExpect(status().isOk());
+
+			expectBusinessRuleViolation(finish(orderId), "O diagnóstico da OS já foi finalizado.");
+			expectBusinessRuleViolation(
+					mockMvc.perform(post(PATH + "/" + orderId + "/inventory-items").with(mechanicToken())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"inventoryItemId\": \"%s\", \"quantity\": 1}".formatted(oilId))),
+					"Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
+		}
+
+		@Test
+		void shouldNotFinishTheDiagnosisOfAReceivedOrder() throws Exception {
+			expectBusinessRuleViolation(finish(openOrder()),
+					"O diagnóstico da OS ainda não foi iniciado. Adicione um serviço ou uma peça antes de finalizá-lo.");
+		}
+
+		@Test
+		void shouldAnswerNotFoundForAnUnknownOrder() throws Exception {
+			finish(UUID.randomUUID().toString()).andExpect(status().isNotFound())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("Ordem de serviço não encontrada."));
+		}
+
+		@Test
+		void shouldRequireAToken() throws Exception {
+			mockMvc.perform(post(PATH + "/" + UUID.randomUUID() + "/diagnosis/finish"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+		}
+
+		private String openOrder() throws Exception {
+			String body = open(opening("CPF", cpf, plate, null)).andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			return JsonPath.read(body, "$.id");
+		}
+
+		private void addItem(String orderId, String endpoint, String body) throws Exception {
+			mockMvc
+				.perform(post(PATH + "/" + orderId + "/" + endpoint).with(mechanicToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(body))
+				.andExpect(status().isOk());
+		}
+
+		private ResultActions finish(String orderId) throws Exception {
+			return mockMvc.perform(post(PATH + "/" + orderId + "/diagnosis/finish").with(mechanicToken()));
 		}
 
 		private RequestPostProcessor mechanicToken() {

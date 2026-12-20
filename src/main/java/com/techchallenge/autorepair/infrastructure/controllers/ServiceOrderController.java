@@ -39,7 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(ServiceOrderController.PATH)
 @Tag(name = "Ordens de serviço",
-		description = "Abertura das ordens de serviço (OS) e inclusão dos serviços e das peças/insumos no diagnóstico.")
+		description = "Abertura das ordens de serviço (OS), inclusão dos serviços e das peças/insumos no diagnóstico "
+				+ "e fim do diagnóstico com a geração do orçamento.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 public class ServiceOrderController {
@@ -151,6 +152,28 @@ public class ServiceOrderController {
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
 		return ServiceOrderMapper.toResponse(serviceOrderApplication
 			.addInventoryItem(ServiceOrderMapper.toAddInventoryItemCommand(id, request, employeeId(jwt))));
+	}
+
+	@PostMapping("/{id}/diagnosis/finish")
+	@Operation(summary = "Finaliza o diagnóstico da OS e gera o orçamento",
+			description = "Só numa OS IN_DIAGNOSIS. O status muda para AWAITING_APPROVAL e o orçamento é gerado no "
+					+ "mesmo passo, com a situação PENDING: o total dos serviços (preço × quantidade), o das "
+					+ "peças/insumos (preço × quantidade reservada) e o valor total. Os preços são os gravados em cada "
+					+ "item quando ele entrou na OS, não os atuais do catálogo ou do estoque (ADR-0025). Depois disso "
+					+ "nenhum item entra mais na OS.")
+	@ApiResponse(responseCode = "200", description = "Diagnóstico finalizado; devolve a OS com o orçamento.")
+	@ApiResponse(responseCode = "404", description = "OS não encontrada.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "A OS foi alterada por outra operação ao mesmo tempo.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422",
+			description = "Diagnóstico ainda não iniciado (OS RECEIVED, sem itens) ou já finalizado.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel finishDiagnosis(@PathVariable UUID id) {
+		return ServiceOrderMapper
+			.toResponse(serviceOrderApplication.finishDiagnosis(ServiceOrderMapper.toFinishDiagnosisCommand(id)));
 	}
 
 	/** O funcionário que executa o comando: o {@code sub} do token é o id dele (ADR-0008). */

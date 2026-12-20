@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Currency;
+import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
@@ -35,6 +36,44 @@ class QuoteTest {
 		assertThat(quote.isDecided()).isFalse();
 		assertThat(quote.getGeneratedAt()).isEqualTo(GENERATED_AT);
 		assertThat(quote.getDecidedAt()).isNull();
+	}
+
+	@Test
+	void shouldBeGeneratedFromTheServicesAndPartsOfTheOrderWithTheirFrozenPrices() {
+		List<ServiceOrderRepairJob> repairJobs = List.of(
+				ServiceOrderTestBuilder.repairJob(true, "Troca de óleo", "120.00", 1),
+				ServiceOrderTestBuilder.repairJob(false, "Alinhamento", "80.00", 2));
+		List<ServiceOrderInventoryItem> items = List.of(ServiceOrderTestBuilder.reservedItem("Óleo 5W30", "45.50", "4.5"));
+
+		Quote quote = Quote.generate(SERVICE_ORDER_ID, repairJobs, items, GENERATED_AT);
+
+		assertThat(quote.getServiceOrderId()).isEqualTo(SERVICE_ORDER_ID);
+		assertThat(quote.getServicesTotal()).isEqualTo(Money.of(new BigDecimal("280")));
+		assertThat(quote.getPartsTotal()).isEqualTo(Money.of(new BigDecimal("204.75")));
+		assertThat(quote.getTotalAmount()).isEqualTo(Money.of(new BigDecimal("484.75")));
+		assertThat(quote.getStatus()).isEqualTo(QuoteStatus.PENDING);
+		assertThat(quote.getGeneratedAt()).isEqualTo(GENERATED_AT);
+		assertThat(quote.getDecidedAt()).isNull();
+	}
+
+	@Test
+	void shouldBeGeneratedWithZeroPartsWhenTheOrderHasOnlyServices() {
+		Quote quote = Quote.generate(SERVICE_ORDER_ID,
+				List.of(ServiceOrderTestBuilder.repairJob(true, "Troca de óleo", "120.00", 1)), List.of(),
+				GENERATED_AT);
+
+		assertThat(quote.getPartsTotal()).isEqualTo(Money.zero(Money.DEFAULT_CURRENCY));
+		assertThat(quote.getTotalAmount()).isEqualTo(Money.of(new BigDecimal("120")));
+	}
+
+	@Test
+	void shouldNotBeGeneratedWithoutTheItemsOfTheOrder() {
+		assertThatThrownBy(() -> Quote.generate(SERVICE_ORDER_ID, null, List.of(), GENERATED_AT))
+			.isInstanceOf(DomainException.class)
+			.hasMessage("O orçamento é gerado a partir dos serviços e das peças/insumos da OS.");
+		assertThatThrownBy(() -> Quote.generate(SERVICE_ORDER_ID, List.of(), null, GENERATED_AT))
+			.isInstanceOf(DomainException.class)
+			.hasMessage("O orçamento é gerado a partir dos serviços e das peças/insumos da OS.");
 	}
 
 	@ParameterizedTest
