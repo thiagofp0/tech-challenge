@@ -26,9 +26,11 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
@@ -46,7 +48,8 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * (ADR-0022), o fim do diagnóstico, que gera o orçamento, a decisão do cliente sobre o
  * orçamento, o início e o fim da execução e a entrega do veículo. Cada comando leva a OS
  * ao status seguinte da máquina de estados (ADR-0006) e recusa os status de onde ela não
- * pode partir.
+ * pode partir ({@link ServiceOrderAction}) com uma
+ * {@link InvalidServiceOrderTransitionException}, que diz a ação tentada e o status atual.
  * <p>
  * Recebe os comandos já válidos (ADR-0017) e confere as regras que dependem dos dados
  * gravados. Cliente, veículo, serviço do catálogo e peça/insumo são outros agregados,
@@ -66,26 +69,28 @@ public class ServiceOrderApplication {
 	static final String REPAIR_JOB_NOT_FOUND_MESSAGE = "Serviço não encontrado.";
 	static final String INACTIVE_REPAIR_JOB_MESSAGE = "O serviço está inativo e não pode ser adicionado a novas OS.";
 	static final String REPAIR_JOB_ALREADY_ADDED_MESSAGE = "O serviço já está na OS.";
-	static final String ITEMS_ONLY_UNTIL_DIAGNOSIS_FINISHED_MESSAGE = "Serviços e peças só podem ser adicionados "
-			+ "à OS até o fim do diagnóstico.";
 	static final String INVENTORY_ITEM_NOT_FOUND_MESSAGE = "Peça/insumo não encontrada.";
 	static final String INSUFFICIENT_STOCK_MESSAGE = "Estoque insuficiente da peça/insumo. Quantidade disponível: ";
-	static final String DIAGNOSIS_NOT_STARTED_MESSAGE = "O diagnóstico da OS ainda não foi iniciado. "
-			+ "Adicione um serviço ou uma peça antes de finalizá-lo.";
-	static final String DIAGNOSIS_ALREADY_FINISHED_MESSAGE = "O diagnóstico da OS já foi finalizado.";
 	static final String SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente da OS não encontrado.";
 	static final String SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE = "Veículo da OS não encontrado.";
 	static final String INVALID_DECISION_LINK_MESSAGE = "Link de decisão inválido.";
 	static final String QUOTE_ALREADY_APPROVED_MESSAGE = "O orçamento desta OS já foi aprovado.";
 	static final String QUOTE_ALREADY_REJECTED_MESSAGE = "O orçamento desta OS já foi reprovado.";
-	static final String DIAGNOSIS_NOT_FINISHED_MESSAGE = "O diagnóstico da OS ainda não foi finalizado.";
-	static final String QUOTE_NOT_APPROVED_MESSAGE = "O orçamento da OS ainda não foi aprovado pelo cliente.";
-	static final String EXECUTION_ALREADY_STARTED_MESSAGE = "A execução da OS já foi iniciada.";
-	static final String EXECUTION_NOT_STARTED_MESSAGE = "A execução da OS ainda não foi iniciada.";
-	static final String SERVICE_ORDER_ALREADY_FINISHED_MESSAGE = "A OS já foi finalizada.";
-	static final String SERVICE_ORDER_NOT_FINISHED_MESSAGE = "O veículo só pode ser entregue depois de a OS ser "
+
+	// Dicas que completam a mensagem de transição inválida (InvalidServiceOrderTransitionException)
+	static final String ITEMS_ONLY_UNTIL_DIAGNOSIS_FINISHED_HINT = "Serviços e peças só podem ser adicionados "
+			+ "até o fim do diagnóstico, que gera o orçamento.";
+	static final String DIAGNOSIS_NOT_STARTED_HINT = "O diagnóstico ainda não foi iniciado: adicione um serviço "
+			+ "ou uma peça antes.";
+	static final String DIAGNOSIS_ALREADY_FINISHED_HINT = "O diagnóstico já foi finalizado.";
+	static final String DIAGNOSIS_NOT_FINISHED_HINT = "O diagnóstico ainda não foi finalizado.";
+	static final String QUOTE_NOT_APPROVED_HINT = "O orçamento ainda não foi aprovado pelo cliente.";
+	static final String EXECUTION_ALREADY_STARTED_HINT = "A execução já foi iniciada.";
+	static final String EXECUTION_NOT_STARTED_HINT = "A execução ainda não foi iniciada.";
+	static final String SERVICE_ORDER_ALREADY_FINISHED_HINT = "A OS já foi finalizada.";
+	static final String SERVICE_ORDER_NOT_FINISHED_HINT = "O veículo só pode ser entregue depois de a OS ser "
 			+ "finalizada.";
-	static final String VEHICLE_ALREADY_DELIVERED_MESSAGE = "O veículo desta OS já foi entregue.";
+	static final String VEHICLE_ALREADY_DELIVERED_HINT = "O veículo já foi entregue.";
 
 	private final ServiceOrderService serviceOrderService;
 	private final CustomerService customerService;
@@ -161,7 +166,8 @@ public class ServiceOrderApplication {
 	private ServiceOrder addRepairJob(UUID serviceOrderId, UUID repairJobId, int quantity,
 			boolean requestedByCustomer, UUID employeeId) {
 		ServiceOrder order = findExisting(serviceOrderId);
-		requireItemsCanBeAdded(order);
+		requireAllowed(order, requestedByCustomer ? ServiceOrderAction.ADD_REQUESTED_REPAIR_JOB
+				: ServiceOrderAction.ADD_UNREQUESTED_REPAIR_JOB);
 		RepairJob repairJob = repairJobService.findRepairJob(repairJobId)
 			.orElseThrow(() -> new NotFoundException(REPAIR_JOB_NOT_FOUND_MESSAGE));
 		if (!repairJob.isActive()) {
@@ -198,7 +204,7 @@ public class ServiceOrderApplication {
 	 */
 	public ServiceOrder addInventoryItem(AddInventoryItemCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
-		requireItemsCanBeAdded(order);
+		requireAllowed(order, ServiceOrderAction.ADD_INVENTORY_ITEM);
 		InventoryItem item = inventoryItemService.findInventoryItem(command.inventoryItemId())
 			.orElseThrow(() -> new NotFoundException(INVENTORY_ITEM_NOT_FOUND_MESSAGE));
 		Quantity quantity = command.quantity();
@@ -243,12 +249,7 @@ public class ServiceOrderApplication {
 	 */
 	public FinishDiagnosisResult finishDiagnosis(FinishDiagnosisCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
-		if (order.getStatus() == ServiceOrderStatus.RECEIVED) {
-			throw new DomainException(DIAGNOSIS_NOT_STARTED_MESSAGE);
-		}
-		if (order.getStatus() != ServiceOrderStatus.IN_DIAGNOSIS) {
-			throw new DomainException(DIAGNOSIS_ALREADY_FINISHED_MESSAGE);
-		}
+		requireAllowed(order, ServiceOrderAction.FINISH_DIAGNOSIS);
 		Customer customer = findCustomerOf(order);
 		Vehicle vehicle = findVehicleOf(order);
 		Instant now = clock.instant();
@@ -338,18 +339,11 @@ public class ServiceOrderApplication {
 	 */
 	public ServiceOrder startExecution(StartExecutionCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
-		if (order.getStatus().isAtOrAfter(ServiceOrderStatus.FINISHED)) {
-			throw new DomainException(SERVICE_ORDER_ALREADY_FINISHED_MESSAGE);
-		}
-		if (order.getStatus() == ServiceOrderStatus.IN_PROGRESS) {
-			throw new DomainException(EXECUTION_ALREADY_STARTED_MESSAGE);
-		}
-		if (order.getStatus() != ServiceOrderStatus.AWAITING_APPROVAL) {
-			throw new DomainException(DIAGNOSIS_NOT_FINISHED_MESSAGE);
-		}
+		requireAllowed(order, ServiceOrderAction.START_EXECUTION);
 		Quote quote = order.getQuote().orElseThrow();
 		if (quote.getStatus() != QuoteStatus.APPROVED) {
-			throw new DomainException(QUOTE_NOT_APPROVED_MESSAGE);
+			throw new InvalidServiceOrderTransitionException(order.getStatus(), ServiceOrderAction.START_EXECUTION,
+					QUOTE_NOT_APPROVED_HINT);
 		}
 		return serviceOrderService.save(nextState(order, ServiceOrderStatus.IN_PROGRESS, order.getInventoryItems(),
 				quote, clock.instant(), null, null, null));
@@ -372,12 +366,7 @@ public class ServiceOrderApplication {
 	 */
 	public FinishExecutionResult finishExecution(FinishExecutionCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
-		if (order.getStatus().isAtOrAfter(ServiceOrderStatus.FINISHED)) {
-			throw new DomainException(SERVICE_ORDER_ALREADY_FINISHED_MESSAGE);
-		}
-		if (order.getStatus() != ServiceOrderStatus.IN_PROGRESS) {
-			throw new DomainException(EXECUTION_NOT_STARTED_MESSAGE);
-		}
+		requireAllowed(order, ServiceOrderAction.FINISH_EXECUTION);
 		List<InventoryItem> stockReleased = stockWithoutPendingReservations(order);
 		Customer customer = findCustomerOf(order);
 		Vehicle vehicle = findVehicleOf(order);
@@ -398,12 +387,7 @@ public class ServiceOrderApplication {
 	 */
 	public ServiceOrder deliverVehicle(DeliverVehicleCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
-		if (order.getStatus() == ServiceOrderStatus.DELIVERED) {
-			throw new DomainException(VEHICLE_ALREADY_DELIVERED_MESSAGE);
-		}
-		if (order.getStatus() != ServiceOrderStatus.FINISHED) {
-			throw new DomainException(SERVICE_ORDER_NOT_FINISHED_MESSAGE);
-		}
+		requireAllowed(order, ServiceOrderAction.DELIVER_VEHICLE);
 		return serviceOrderService.save(nextState(order, ServiceOrderStatus.DELIVERED, order.getInventoryItems(),
 				order.getQuote().orElseThrow(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
 				order.getFinishedAt(), clock.instant()));
@@ -517,11 +501,38 @@ public class ServiceOrderApplication {
 			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_NOT_FOUND_MESSAGE));
 	}
 
-	/** "Itens da OS Somente no Diagnóstico": depois dele, o orçamento já foi gerado com os itens da OS. */
-	private static void requireItemsCanBeAdded(ServiceOrder order) {
-		if (order.getStatus() != ServiceOrderStatus.RECEIVED && order.getStatus() != ServiceOrderStatus.IN_DIAGNOSIS) {
-			throw new DomainException(ITEMS_ONLY_UNTIL_DIAGNOSIS_FINISHED_MESSAGE);
+	/**
+	 * Recusa a ação que não pode partir do status atual da OS ({@link ServiceOrderAction}):
+	 * a exceção diz a ação tentada e o status, com a dica do que falta ou do que já
+	 * aconteceu (issue #33).
+	 */
+	private static void requireAllowed(ServiceOrder order, ServiceOrderAction action) {
+		ServiceOrderStatus status = order.getStatus();
+		if (!action.isAllowedFrom(status)) {
+			throw new InvalidServiceOrderTransitionException(status, action, hintFor(action, status));
 		}
+	}
+
+	/** Dica da transição inválida: o que ainda falta para a ação, ou o que já passou dela. */
+	private static String hintFor(ServiceOrderAction action, ServiceOrderStatus status) {
+		return switch (action) {
+			// "Itens da OS Somente no Diagnóstico": depois dele, o orçamento já foi gerado com os itens da OS
+			case ADD_REQUESTED_REPAIR_JOB, ADD_UNREQUESTED_REPAIR_JOB, ADD_INVENTORY_ITEM ->
+				ITEMS_ONLY_UNTIL_DIAGNOSIS_FINISHED_HINT;
+			case FINISH_DIAGNOSIS -> status == ServiceOrderStatus.RECEIVED ? DIAGNOSIS_NOT_STARTED_HINT
+					: DIAGNOSIS_ALREADY_FINISHED_HINT;
+			case START_EXECUTION -> {
+				if (status.isAtOrAfter(ServiceOrderStatus.FINISHED)) {
+					yield SERVICE_ORDER_ALREADY_FINISHED_HINT;
+				}
+				yield status == ServiceOrderStatus.IN_PROGRESS ? EXECUTION_ALREADY_STARTED_HINT
+						: DIAGNOSIS_NOT_FINISHED_HINT;
+			}
+			case FINISH_EXECUTION -> status.isAtOrAfter(ServiceOrderStatus.FINISHED)
+					? SERVICE_ORDER_ALREADY_FINISHED_HINT : EXECUTION_NOT_STARTED_HINT;
+			case DELIVER_VEHICLE -> status == ServiceOrderStatus.DELIVERED ? VEHICLE_ALREADY_DELIVERED_HINT
+					: SERVICE_ORDER_NOT_FINISHED_HINT;
+		};
 	}
 
 	/**

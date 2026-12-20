@@ -247,10 +247,13 @@ class ServiceOrderControllerIntegrationTest {
 				.forEach(item -> ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, item.getInventoryItemId()));
 			ServiceOrder order = serviceOrderRepository.save(awaiting.build());
 
-			expectBusinessRuleViolation(
+			expectInvalidTransition(
 					add(order.getId().toString(), "requested-repair-jobs",
 							"{\"repairJobId\": \"%s\"}".formatted(oilChangeId)),
-					"Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
+					"AWAITING_APPROVAL", "ADD_REQUESTED_REPAIR_JOB",
+					"Não é possível adicionar um serviço solicitado pelo cliente: a OS está com status \"Aguardando "
+							+ "aprovação\". Serviços e peças só podem ser adicionados até o fim do diagnóstico, que "
+							+ "gera o orçamento.");
 		}
 
 		@Test
@@ -521,18 +524,24 @@ class ServiceOrderControllerIntegrationTest {
 			addItem(orderId, "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId));
 			finish(orderId).andExpect(status().isOk());
 
-			expectBusinessRuleViolation(finish(orderId), "O diagnóstico da OS já foi finalizado.");
-			expectBusinessRuleViolation(
+			expectInvalidTransition(finish(orderId), "AWAITING_APPROVAL", "FINISH_DIAGNOSIS",
+					"Não é possível finalizar o diagnóstico: a OS está com status \"Aguardando aprovação\". "
+							+ "O diagnóstico já foi finalizado.");
+			expectInvalidTransition(
 					mockMvc.perform(post(PATH + "/" + orderId + "/inventory-items").with(mechanicToken())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"inventoryItemId\": \"%s\", \"quantity\": 1}".formatted(oilId))),
-					"Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
+					"AWAITING_APPROVAL", "ADD_INVENTORY_ITEM",
+					"Não é possível adicionar uma peça/insumo: a OS está com status \"Aguardando aprovação\". "
+							+ "Serviços e peças só podem ser adicionados até o fim do diagnóstico, que gera o "
+							+ "orçamento.");
 		}
 
 		@Test
 		void shouldNotFinishTheDiagnosisOfAReceivedOrder() throws Exception {
-			expectBusinessRuleViolation(finish(openOrder()),
-					"O diagnóstico da OS ainda não foi iniciado. Adicione um serviço ou uma peça antes de finalizá-lo.");
+			expectInvalidTransition(finish(openOrder()), "RECEIVED", "FINISH_DIAGNOSIS",
+					"Não é possível finalizar o diagnóstico: a OS está com status \"Recebida\". "
+							+ "O diagnóstico ainda não foi iniciado: adicione um serviço ou uma peça antes.");
 		}
 
 		@Test
@@ -661,7 +670,8 @@ class ServiceOrderControllerIntegrationTest {
 		void shouldDeliverTheVehicleOfAnOrderWhoseQuoteWasRejected() throws Exception {
 			decide("REJECTED");
 
-			expectBusinessRuleViolation(action("execution/start"), "A OS já foi finalizada.");
+			expectInvalidTransition(action("execution/start"), "FINISHED", "START_EXECUTION",
+					"Não é possível iniciar a execução: a OS está com status \"Finalizada\". A OS já foi finalizada.");
 			action("delivery").andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("DELIVERED"))
 				.andExpect(jsonPath("$.executionStartedAt").doesNotExist());
@@ -669,8 +679,9 @@ class ServiceOrderControllerIntegrationTest {
 
 		@Test
 		void shouldNotStartTheExecutionBeforeTheCustomerApprovesTheQuote() throws Exception {
-			expectBusinessRuleViolation(action("execution/start"),
-					"O orçamento da OS ainda não foi aprovado pelo cliente.");
+			expectInvalidTransition(action("execution/start"), "AWAITING_APPROVAL", "START_EXECUTION",
+					"Não é possível iniciar a execução: a OS está com status \"Aguardando aprovação\". "
+							+ "O orçamento ainda não foi aprovado pelo cliente.");
 			assertThat(serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow().getStatus())
 				.isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
 		}
@@ -678,18 +689,27 @@ class ServiceOrderControllerIntegrationTest {
 		@Test
 		void shouldRefuseTheStepsOutOfOrder() throws Exception {
 			decide("APPROVED");
-			expectBusinessRuleViolation(action("execution/finish"), "A execução da OS ainda não foi iniciada.");
-			expectBusinessRuleViolation(action("delivery"),
-					"O veículo só pode ser entregue depois de a OS ser finalizada.");
+			expectInvalidTransition(action("execution/finish"), "AWAITING_APPROVAL", "FINISH_EXECUTION",
+					"Não é possível finalizar a execução: a OS está com status \"Aguardando aprovação\". "
+							+ "A execução ainda não foi iniciada.");
+			expectInvalidTransition(action("delivery"), "AWAITING_APPROVAL", "DELIVER_VEHICLE",
+					"Não é possível entregar o veículo: a OS está com status \"Aguardando aprovação\". "
+							+ "O veículo só pode ser entregue depois de a OS ser finalizada.");
 
 			action("execution/start").andExpect(status().isOk());
-			expectBusinessRuleViolation(action("execution/start"), "A execução da OS já foi iniciada.");
+			expectInvalidTransition(action("execution/start"), "IN_PROGRESS", "START_EXECUTION",
+					"Não é possível iniciar a execução: a OS está com status \"Em execução\". "
+							+ "A execução já foi iniciada.");
 
 			action("execution/finish").andExpect(status().isOk());
-			expectBusinessRuleViolation(action("execution/finish"), "A OS já foi finalizada.");
+			expectInvalidTransition(action("execution/finish"), "FINISHED", "FINISH_EXECUTION",
+					"Não é possível finalizar a execução: a OS está com status \"Finalizada\". "
+							+ "A OS já foi finalizada.");
 
 			action("delivery").andExpect(status().isOk());
-			expectBusinessRuleViolation(action("delivery"), "O veículo desta OS já foi entregue.");
+			expectInvalidTransition(action("delivery"), "DELIVERED", "DELIVER_VEHICLE",
+					"Não é possível entregar o veículo: a OS está com status \"Entregue\". "
+							+ "O veículo já foi entregue.");
 		}
 
 		@Test
@@ -763,6 +783,14 @@ class ServiceOrderControllerIntegrationTest {
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(jsonPath("$.title").value("Regra de negócio violada"))
 			.andExpect(jsonPath("$.detail").value(detail));
+	}
+
+	/** Transição fora da máquina de estados (issue #33): 422 com o status atual e a ação tentada. */
+	private static void expectInvalidTransition(ResultActions result, String currentStatus, String attemptedAction,
+			String detail) throws Exception {
+		expectBusinessRuleViolation(result, detail);
+		result.andExpect(jsonPath("$.currentStatus").value(currentStatus))
+			.andExpect(jsonPath("$.attemptedAction").value(attemptedAction));
 	}
 
 	private static String opening(String documentType, String documentNumber, String licensePlate, String notes) {

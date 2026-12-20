@@ -41,9 +41,11 @@ import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.Email;
@@ -59,6 +61,7 @@ import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
 import com.techchallenge.autorepair.core.services.VehicleService;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -291,9 +294,24 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
 			givenOrder(order);
 
-			assertThatThrownBy(() -> application.addRequestedRepairJob(requested(order, oilChange.getId(), 1)))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
+			assertInvalidTransition(() -> application.addRequestedRepairJob(requested(order, oilChange.getId(), 1)),
+					status, ServiceOrderAction.ADD_REQUESTED_REPAIR_JOB,
+					"Serviços e peças só podem ser adicionados até o fim do diagnóstico, que gera o orçamento.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@ParameterizedTest
+		@EnumSource(value = ServiceOrderStatus.class, names = { "RECEIVED", "IN_DIAGNOSIS" },
+				mode = EnumSource.Mode.EXCLUDE)
+		void shouldNotAddUnrequestedRepairJobAfterTheDiagnosisIsFinished(ServiceOrderStatus status) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
+			givenOrder(order);
+
+			assertInvalidTransition(
+					() -> application.addUnrequestedRepairJob(
+							new AddUnrequestedRepairJobCommand(order.getId(), oilChange.getId(), 1, EMPLOYEE_ID)),
+					status, ServiceOrderAction.ADD_UNREQUESTED_REPAIR_JOB,
+					"Serviços e peças só podem ser adicionados até o fim do diagnóstico, que gera o orçamento.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -535,9 +553,9 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
 			givenOrder(order);
 
-			assertThatThrownBy(() -> application.addInventoryItem(reserve(order, oil, "1")))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
+			assertInvalidTransition(() -> application.addInventoryItem(reserve(order, oil, "1")), status,
+					ServiceOrderAction.ADD_INVENTORY_ITEM,
+					"Serviços e peças só podem ser adicionados até o fim do diagnóstico, que gera o orçamento.");
 			verifyNothingWasSaved();
 		}
 
@@ -692,9 +710,9 @@ class ServiceOrderApplicationTest {
 			givenOrder(received);
 
 			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(received.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("O diagnóstico da OS ainda não foi iniciado. "
-						+ "Adicione um serviço ou uma peça antes de finalizá-lo.");
+				.isInstanceOf(InvalidServiceOrderTransitionException.class)
+				.hasMessage("Não é possível finalizar o diagnóstico: a OS está com status \"Recebida\". "
+						+ "O diagnóstico ainda não foi iniciado: adicione um serviço ou uma peça antes.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -705,9 +723,8 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
 			givenOrder(order);
 
-			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(order.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("O diagnóstico da OS já foi finalizado.");
+			assertInvalidTransition(() -> application.finishDiagnosis(new FinishDiagnosisCommand(order.getId())),
+					status, ServiceOrderAction.FINISH_DIAGNOSIS, "O diagnóstico já foi finalizado.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -1072,8 +1089,9 @@ class ServiceOrderApplicationTest {
 			givenTheOrder(pending);
 
 			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(pending.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("O orçamento da OS ainda não foi aprovado pelo cliente.");
+				.isInstanceOf(InvalidServiceOrderTransitionException.class)
+				.hasMessage("Não é possível iniciar a execução: a OS está com status \"Aguardando aprovação\". "
+						+ "O orçamento ainda não foi aprovado pelo cliente.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -1083,9 +1101,8 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
 			givenTheOrder(order);
 
-			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(order.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("O diagnóstico da OS ainda não foi finalizado.");
+			assertInvalidTransition(() -> application.startExecution(new StartExecutionCommand(order.getId())),
+					status, ServiceOrderAction.START_EXECUTION, "O diagnóstico ainda não foi finalizado.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -1094,9 +1111,8 @@ class ServiceOrderApplicationTest {
 			ServiceOrder inProgress = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).build();
 			givenTheOrder(inProgress);
 
-			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(inProgress.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("A execução da OS já foi iniciada.");
+			assertInvalidTransition(() -> application.startExecution(new StartExecutionCommand(inProgress.getId())),
+					ServiceOrderStatus.IN_PROGRESS, ServiceOrderAction.START_EXECUTION, "A execução já foi iniciada.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -1106,9 +1122,8 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status, decision).build();
 			givenTheOrder(order);
 
-			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(order.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("A OS já foi finalizada.");
+			assertInvalidTransition(() -> application.startExecution(new StartExecutionCommand(order.getId())),
+					status, ServiceOrderAction.START_EXECUTION, "A OS já foi finalizada.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -1257,9 +1272,8 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
 			givenTheOrder(order);
 
-			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(order.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("A execução da OS ainda não foi iniciada.");
+			assertInvalidTransition(() -> application.finishExecution(new FinishExecutionCommand(order.getId())),
+					status, ServiceOrderAction.FINISH_EXECUTION, "A execução ainda não foi iniciada.");
 			verifyNoInteractions(transactionService, customerNotificationService);
 		}
 
@@ -1269,9 +1283,8 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status, decision).build();
 			givenTheOrder(order);
 
-			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(order.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("A OS já foi finalizada.");
+			assertInvalidTransition(() -> application.finishExecution(new FinishExecutionCommand(order.getId())),
+					status, ServiceOrderAction.FINISH_EXECUTION, "A OS já foi finalizada.");
 			verifyNoInteractions(transactionService, customerNotificationService);
 		}
 
@@ -1339,9 +1352,9 @@ class ServiceOrderApplicationTest {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
 			givenTheOrder(order);
 
-			assertThatThrownBy(() -> application.deliverVehicle(new DeliverVehicleCommand(order.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("O veículo só pode ser entregue depois de a OS ser finalizada.");
+			assertInvalidTransition(() -> application.deliverVehicle(new DeliverVehicleCommand(order.getId())),
+					status, ServiceOrderAction.DELIVER_VEHICLE,
+					"O veículo só pode ser entregue depois de a OS ser finalizada.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
@@ -1351,11 +1364,27 @@ class ServiceOrderApplicationTest {
 			givenTheOrder(delivered);
 
 			assertThatThrownBy(() -> application.deliverVehicle(new DeliverVehicleCommand(delivered.getId())))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("O veículo desta OS já foi entregue.");
+				.isInstanceOf(InvalidServiceOrderTransitionException.class)
+				.hasMessage("Não é possível entregar o veículo: a OS está com status \"Entregue\". "
+						+ "O veículo já foi entregue.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
+	}
+
+	/**
+	 * A ação foi recusada como transição inválida: a exceção traz o status atual e a ação
+	 * tentada, e a mensagem cita o status e termina com a dica.
+	 */
+	private static void assertInvalidTransition(ThrowingCallable action, ServiceOrderStatus currentStatus,
+			ServiceOrderAction attemptedAction, String hint) {
+		assertThatThrownBy(action).isInstanceOfSatisfying(InvalidServiceOrderTransitionException.class, ex -> {
+			assertThat(ex.getCurrentStatus()).isEqualTo(currentStatus);
+			assertThat(ex.getAttemptedAction()).isEqualTo(attemptedAction);
+			assertThat(ex).hasMessageStartingWith("Não é possível " + attemptedAction.getDescription())
+				.hasMessageContaining("\"" + currentStatus.getDescription() + "\"")
+				.hasMessageEndingWith(hint);
+		});
 	}
 
 }

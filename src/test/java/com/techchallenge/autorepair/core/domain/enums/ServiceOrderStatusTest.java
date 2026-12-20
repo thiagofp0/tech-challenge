@@ -16,4 +16,11 @@ class ServiceOrderStatusTest {
 		assertThat(ServiceOrderStatus.AWAITING_APPROVAL.isAtOrAfter(ServiceOrderStatus.IN_PROGRESS)).isFalse();
 	}
 
+	@Test
+	void shouldDescribeEachStatusWithItsNameInTheUbiquitousLanguage() {
+		assertThat(ServiceOrderStatus.values()).extracting(ServiceOrderStatus::getDescription)
+			.containsExactly("Recebida", "Em diagnóstico", "Aguardando aprovação", "Em execução", "Finalizada",
+					"Entregue");
+	}
+
 }

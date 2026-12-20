@@ -39,6 +39,7 @@ Mapeamento:
 | Situação | Exceção | Status | `title` |
 |---|---|---|---|
 | Regra de negócio violada | `DomainException` (core) e subclasses | 422 | Regra de negócio violada |
+| Transição inválida da OS (ação que não pode partir do status atual) | `InvalidServiceOrderTransitionException` (core, subclasse de `DomainException`) | 422 | Regra de negócio violada, com `currentStatus` e `attemptedAction` |
 | Recurso não encontrado | `NotFoundException` (core) | 404 | Recurso não encontrado |
 | Login com usuário ou senha inválidos (ou funcionário inativo) | `InvalidCredentialsException` (core) | 401 | Credenciais inválidas |
 | Campos inválidos (Bean Validation) | `MethodArgumentNotValidException`, `HandlerMethodValidationException` | 400 | Requisição inválida |
@@ -74,6 +75,24 @@ Detalhes para quem implementa:
   tratada pelo `GlobalExceptionHandler`. O `detail` é o mesmo ("Usuário ou senha
   inválidos.") para usuário inexistente, senha errada ou funcionário inativo, para
   não revelar quais logins existem. Ela não estende `DomainException`, que vira 422.
+- Uma ação sobre a OS que não pode partir do status atual (issue #33) lança
+  `InvalidServiceOrderTransitionException`. O `detail` segue o formato "Não é possível
+  <ação>: a OS está com status "<status>". <dica>", e o corpo traz também
+  `currentStatus` e `attemptedAction`, com os valores dos enums `ServiceOrderStatus` e
+  `ServiceOrderAction`, para o cliente da API não depender do texto. Os status de onde
+  cada ação pode partir ficam em `ServiceOrderAction`. Exemplo:
+
+  ```json
+  {
+    "type": "about:blank",
+    "title": "Regra de negócio violada",
+    "status": 422,
+    "detail": "Não é possível finalizar o diagnóstico: a OS está com status \"Recebida\". O diagnóstico ainda não foi iniciado: adicione um serviço ou uma peça antes.",
+    "instance": "/service-orders/3f2a.../diagnosis/finish",
+    "currentStatus": "RECEIVED",
+    "attemptedAction": "FINISH_DIAGNOSIS"
+  }
+  ```
 - A consulta de status pelo cliente ([ADR-0007](0007-consulta-de-status-pelo-cliente.md))
   usa a mesma `NotFoundException`, com a mesma mensagem para qualquer divergência.
 
