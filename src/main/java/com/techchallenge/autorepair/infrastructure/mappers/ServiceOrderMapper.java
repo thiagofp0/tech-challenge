@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
@@ -22,6 +23,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderInventoryItemResponseModel;
@@ -76,6 +78,10 @@ public final class ServiceOrderMapper {
 	/** Converte o pedido no comando "Finaliza o diagnóstico no sistema", que não tem corpo. */
 	public static FinishDiagnosisCommand toFinishDiagnosisCommand(UUID serviceOrderId) {
 		return new FinishDiagnosisCommand(serviceOrderId);
+	}
+
+	public static FinishDiagnosisResponseModel toResponse(FinishDiagnosisResult result) {
+		return new FinishDiagnosisResponseModel(toResponse(result.serviceOrder()), result.quoteSentToCustomer());
 	}
 
 	public static ServiceOrderResponseModel toResponse(ServiceOrder order) {

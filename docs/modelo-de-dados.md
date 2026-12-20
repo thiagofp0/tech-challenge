@@ -275,6 +275,11 @@ fim do diagnóstico eles ficam congelados e são as próprias linhas do orçamen
 tabela `quote` guarda só os totais e a decisão. O token de decisão deixa de valer
 quando o `status` sai de `PENDING`.
 
+O `decision_token_hash` não faz parte do domínio: é gravado à parte
+(`update_quote_decision_token_hash.sql`) logo depois do fim do diagnóstico, quando o
+e-mail do orçamento é enviado, e a gravação do agregado (`upsert_quote.sql`) o
+preserva. Fica nulo se o envio falhar antes de o token ser gravado (ADR-0026).
+
 ### 9. `service_order_status_history`: histórico de status da OS
 
 | Coluna | Tipo | Restrições | Descrição |

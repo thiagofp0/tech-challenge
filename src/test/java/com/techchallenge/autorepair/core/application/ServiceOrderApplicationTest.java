@@ -3,6 +3,7 @@ package com.techchallenge.autorepair.core.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,6 +23,7 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequest
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -38,12 +40,15 @@ import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
+import com.techchallenge.autorepair.core.domain.valueobjects.Email;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.ModelYear;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
+import com.techchallenge.autorepair.core.services.QuoteNotificationService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -55,6 +60,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -86,12 +92,16 @@ class ServiceOrderApplicationTest {
 	@Mock
 	private TransactionService transactionService;
 
+	@Mock
+	private QuoteNotificationService quoteNotificationService;
+
 	private ServiceOrderApplication application;
 
 	@BeforeEach
 	void setUp() {
 		application = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
-				repairJobService, inventoryItemService, transactionService, Clock.fixed(NOW, ZoneOffset.UTC));
+				repairJobService, inventoryItemService, transactionService, quoteNotificationService,
+				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	private static OpenServiceOrderCommand openCommand() {
@@ -529,19 +539,38 @@ class ServiceOrderApplicationTest {
 	@Nested
 	class FinishDiagnosis {
 
+		private Customer customer;
+		private Vehicle vehicle;
+
+		/** OS em diagnóstico com o cliente e o veículo cadastrados; a gravação devolve a OS recebida. */
+		private ServiceOrder givenOrderInDiagnosis(ServiceOrderTestBuilder builder) {
+			ServiceOrder order = builder.customerId(CUSTOMER_ID).vehicleId(VEHICLE_ID).build();
+			givenOrder(order);
+			customer = new Customer(CUSTOMER_ID, "Maria Silva", DOCUMENT, Email.of("maria@exemplo.com"),
+					PhoneNumber.of("11987654321"), 0L);
+			vehicle = new Vehicle(VEHICLE_ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022), 0L);
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+			return order;
+		}
+
+		private ServiceOrder givenOrderInDiagnosis() {
+			return givenOrderInDiagnosis(ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS));
+		}
+
 		private void givenOrder(ServiceOrder order) {
 			when(serviceOrderService.findServiceOrder(order.getId())).thenReturn(Optional.of(order));
 		}
 
 		@Test
 		void shouldAwaitApprovalWithAPendingQuoteOfTheServicesAndPartsOfTheOrder() {
-			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
-				.version(7L)
-				.build();
-			givenOrder(inDiagnosis);
-			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+			ServiceOrder inDiagnosis = givenOrderInDiagnosis(
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS).version(7L));
+			when(quoteNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
 
-			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
+			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()))
+				.serviceOrder();
 
 			assertThat(order.getId()).isEqualTo(inDiagnosis.getId());
 			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
@@ -566,19 +595,76 @@ class ServiceOrderApplicationTest {
 		@Test
 		void shouldQuoteThePricesFrozenWhenTheItemsWereAdded() {
 			ServiceOrderRepairJob brakes = ServiceOrderTestBuilder.repairJob(true, "Freios", "99.90", 1);
-			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
+			ServiceOrder inDiagnosis = givenOrderInDiagnosis(ServiceOrderTestBuilder
+				.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
 				.repairJobs(List.of(brakes))
-				.inventoryItems(List.of())
-				.build();
-			givenOrder(inDiagnosis);
-			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+				.inventoryItems(List.of()));
 
-			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
+			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()))
+				.serviceOrder();
 
 			assertThat(order.getQuote()).hasValueSatisfying(quote -> {
 				assertThat(quote.getServicesTotal()).isEqualTo(Money.of(new BigDecimal("99.90")));
 				assertThat(quote.getPartsTotal()).isEqualTo(Money.zero(Money.DEFAULT_CURRENCY));
 			});
+		}
+
+		@Test
+		void shouldSendTheQuoteToTheCustomerOnlyAfterTheOrderIsSaved() {
+			ServiceOrder inDiagnosis = givenOrderInDiagnosis();
+			when(quoteNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
+
+			FinishDiagnosisResult result = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
+
+			assertThat(result.quoteSentToCustomer()).isTrue();
+			InOrder inOrder = inOrder(serviceOrderService, quoteNotificationService);
+			inOrder.verify(serviceOrderService).save(result.serviceOrder());
+			inOrder.verify(quoteNotificationService).sendQuoteForApproval(customer, vehicle, result.serviceOrder());
+		}
+
+		@Test
+		void shouldKeepTheDiagnosisFinishedWhenTheQuoteCannotBeSent() {
+			ServiceOrder inDiagnosis = givenOrderInDiagnosis();
+			when(quoteNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(false);
+
+			FinishDiagnosisResult result = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
+
+			assertThat(result.quoteSentToCustomer()).isFalse();
+			assertThat(result.serviceOrder().getStatus()).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
+			verify(serviceOrderService).save(result.serviceOrder());
+		}
+
+		@Test
+		void shouldNotFinishDiagnosisWhenTheCustomerOfTheOrderIsNotFound() {
+			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
+				.customerId(CUSTOMER_ID)
+				.build();
+			givenOrder(inDiagnosis);
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId())))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Cliente da OS não encontrado.");
+			verify(serviceOrderService, never()).save(any());
+			verifyNoInteractions(quoteNotificationService);
+		}
+
+		@Test
+		void shouldNotFinishDiagnosisWhenTheVehicleOfTheOrderIsNotFound() {
+			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
+				.customerId(CUSTOMER_ID)
+				.vehicleId(VEHICLE_ID)
+				.build();
+			givenOrder(inDiagnosis);
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(new Customer(CUSTOMER_ID,
+					"Maria Silva", DOCUMENT, Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L)));
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId())))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Veículo da OS não encontrado.");
+			verify(serviceOrderService, never()).save(any());
+			verifyNoInteractions(quoteNotificationService);
 		}
 
 		@Test
@@ -590,6 +676,7 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Ordem de serviço não encontrada.");
 			verify(serviceOrderService, never()).save(any());
+			verifyNoInteractions(quoteNotificationService);
 		}
 
 		@Test

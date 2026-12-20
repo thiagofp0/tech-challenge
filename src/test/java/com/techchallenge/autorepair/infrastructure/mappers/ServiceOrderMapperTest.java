@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
@@ -31,6 +32,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
@@ -243,6 +245,18 @@ class ServiceOrderMapperTest {
 			assertThat(mapped.generatedAt()).isEqualTo(Instant.parse("2026-12-19T12:00:00Z"));
 			assertThat(mapped.decidedAt()).isNull();
 		});
+	}
+
+	@Test
+	void shouldTellInTheFinishDiagnosisResponseWhetherTheQuoteWasEmailed() {
+		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null);
+
+		FinishDiagnosisResponseModel sent = ServiceOrderMapper.toResponse(new FinishDiagnosisResult(order, true));
+		FinishDiagnosisResponseModel notSent = ServiceOrderMapper.toResponse(new FinishDiagnosisResult(order, false));
+
+		assertThat(sent.serviceOrder().id()).isEqualTo(ID);
+		assertThat(sent.quoteEmailSent()).isTrue();
+		assertThat(notSent.quoteEmailSent()).isFalse();
 	}
 
 	@Test
