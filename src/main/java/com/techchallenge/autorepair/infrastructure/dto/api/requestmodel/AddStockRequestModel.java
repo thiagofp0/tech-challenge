@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotNull;
 
 /** Entrada de estoque: "Adicionar mais exemplares do item no estoque". */
 @Schema(description = "Quantidade que entra no estoque do item.")
-public record AddStockRequest(
+public record AddStockRequestModel(
 		@Schema(description = "Quantidade na unidade de medida do item, maior que zero e com até 3 casas "
 				+ "decimais. Inteira quando a unidade é UNIT.", example = "10")
 		@NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 7, fraction = 3)

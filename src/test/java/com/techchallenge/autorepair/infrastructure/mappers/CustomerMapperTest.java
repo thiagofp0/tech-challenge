@@ -15,8 +15,8 @@ import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.Email;
 import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.CustomerDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.CustomerResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.CustomerDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.CustomerResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.CustomerDbModel;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +24,7 @@ class CustomerMapperTest {
 
 	private static final UUID ID = UUID.randomUUID();
 	private static final CustomerDocument CPF = CustomerDocument.of(DocumentType.CPF, "52998224725");
-	private static final CustomerDetailsRequest DETAILS = new CustomerDetailsRequest(" Maria Silva ",
+	private static final CustomerDetailsRequestModel DETAILS = new CustomerDetailsRequestModel(" Maria Silva ",
 			DocumentType.CPF, "529.982.247-25", " maria@EXEMPLO.com ", "(11) 98765-4321");
 
 	@Test
@@ -44,12 +44,12 @@ class CustomerMapperTest {
 	@Test
 	void shouldLetTheValueObjectsRejectInvalidValues() {
 		assertThatThrownBy(() -> CustomerMapper.toRegisterCommand(
-				new CustomerDetailsRequest("Maria", DocumentType.CPF, "529.982.247-26", "maria@exemplo.com",
+				new CustomerDetailsRequestModel("Maria", DocumentType.CPF, "529.982.247-26", "maria@exemplo.com",
 						"11987654321")))
 			.isInstanceOf(DomainException.class)
 			.hasMessage("CPF inválido.");
 		assertThatThrownBy(() -> CustomerMapper.toChangeDetailsCommand(ID,
-				new CustomerDetailsRequest("Maria", DocumentType.CPF, "52998224725", "maria", "11987654321")))
+				new CustomerDetailsRequestModel("Maria", DocumentType.CPF, "52998224725", "maria", "11987654321")))
 			.isInstanceOf(DomainException.class)
 			.hasMessage("E-mail inválido.");
 	}
@@ -84,7 +84,7 @@ class CustomerMapperTest {
 
 	@Test
 	void shouldMapTheCustomerToTheResponse() {
-		CustomerResponse response = CustomerMapper.toResponse(new Customer(ID, "Maria Silva", CPF,
+		CustomerResponseModel response = CustomerMapper.toResponse(new Customer(ID, "Maria Silva", CPF,
 				Email.of("maria@exemplo.com"), PhoneNumber.of("(11) 98765-4321"), 3L));
 
 		assertThat(response.id()).isEqualTo(ID);

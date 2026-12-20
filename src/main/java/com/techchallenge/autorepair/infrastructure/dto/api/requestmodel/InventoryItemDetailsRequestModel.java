@@ -17,7 +17,7 @@ import jakarta.validation.constraints.Size;
  * nasce sem estoque, e as unidades entram pela entrada de estoque.
  */
 @Schema(description = "Detalhes de uma peça ou insumo.")
-public record InventoryItemDetailsRequest(
+public record InventoryItemDetailsRequestModel(
 		@Schema(description = "Nome do item, único sem diferenciar maiúsculas.", example = "Filtro de óleo",
 				maxLength = 120)
 		@NotBlank @Size(max = 120) String name,

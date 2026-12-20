@@ -7,6 +7,6 @@ import jakarta.validation.constraints.NotNull;
 
 /** Transferência do veículo para outro cliente ("Transfere o veículo para outro cliente"). */
 @Schema(description = "Novo dono do veículo.")
-public record TransferVehicleRequest(
+public record TransferVehicleRequestModel(
 		@Schema(description = "Identificador do cliente que passa a ser dono do veículo.") @NotNull UUID customerId) {
 }

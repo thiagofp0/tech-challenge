@@ -12,10 +12,10 @@ import com.techchallenge.autorepair.core.domain.commands.vehicle.ViewVehicleDeta
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.ModelYear;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RegisterVehicleRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TransferVehicleRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.VehicleDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.VehicleResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RegisterVehicleRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TransferVehicleRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.VehicleDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.VehicleResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.VehicleDbModel;
 
 /**
@@ -29,17 +29,17 @@ public final class VehicleMapper {
 	private VehicleMapper() {
 	}
 
-	public static RegisterVehicleCommand toRegisterCommand(RegisterVehicleRequest request) {
+	public static RegisterVehicleCommand toRegisterCommand(RegisterVehicleRequestModel request) {
 		return new RegisterVehicleCommand(request.customerId(), LicensePlate.of(request.licensePlate()),
 				request.brand(), request.model(), ModelYear.of(request.modelYear()));
 	}
 
-	public static ChangeVehicleDetailsCommand toChangeDetailsCommand(UUID id, VehicleDetailsRequest request) {
+	public static ChangeVehicleDetailsCommand toChangeDetailsCommand(UUID id, VehicleDetailsRequestModel request) {
 		return new ChangeVehicleDetailsCommand(id, LicensePlate.of(request.licensePlate()), request.brand(),
 				request.model(), ModelYear.of(request.modelYear()));
 	}
 
-	public static TransferVehicleCommand toTransferCommand(UUID id, TransferVehicleRequest request) {
+	public static TransferVehicleCommand toTransferCommand(UUID id, TransferVehicleRequestModel request) {
 		return new TransferVehicleCommand(id, request.customerId());
 	}
 
@@ -57,8 +57,8 @@ public final class VehicleMapper {
 		return new SearchVehiclesCommand(customerId, plate, new Pagination(page, size));
 	}
 
-	public static VehicleResponse toResponse(Vehicle vehicle) {
-		return new VehicleResponse(vehicle.getId(), vehicle.getCustomerId(), vehicle.getLicensePlate().value(),
+	public static VehicleResponseModel toResponse(Vehicle vehicle) {
+		return new VehicleResponseModel(vehicle.getId(), vehicle.getCustomerId(), vehicle.getLicensePlate().value(),
 				vehicle.getBrand(), vehicle.getModel(), vehicle.getModelYear().value());
 	}
 

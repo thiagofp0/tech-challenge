@@ -13,8 +13,8 @@ import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.Email;
 import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.CustomerDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.CustomerResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.CustomerDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.CustomerResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.CustomerDbModel;
 
 /**
@@ -28,13 +28,13 @@ public final class CustomerMapper {
 	private CustomerMapper() {
 	}
 
-	public static RegisterCustomerCommand toRegisterCommand(CustomerDetailsRequest request) {
+	public static RegisterCustomerCommand toRegisterCommand(CustomerDetailsRequestModel request) {
 		return new RegisterCustomerCommand(request.name(),
 				CustomerDocument.of(request.documentType(), request.documentNumber()), Email.of(request.email()),
 				PhoneNumber.of(request.phone()));
 	}
 
-	public static ChangeCustomerDetailsCommand toChangeDetailsCommand(UUID id, CustomerDetailsRequest request) {
+	public static ChangeCustomerDetailsCommand toChangeDetailsCommand(UUID id, CustomerDetailsRequestModel request) {
 		return new ChangeCustomerDetailsCommand(id, request.name(),
 				CustomerDocument.of(request.documentType(), request.documentNumber()), Email.of(request.email()),
 				PhoneNumber.of(request.phone()));
@@ -59,8 +59,8 @@ public final class CustomerMapper {
 		return new SearchCustomersCommand(name, document, new Pagination(page, size));
 	}
 
-	public static CustomerResponse toResponse(Customer customer) {
-		return new CustomerResponse(customer.getId(), customer.getName(), customer.getDocument().type(),
+	public static CustomerResponseModel toResponse(Customer customer) {
+		return new CustomerResponseModel(customer.getId(), customer.getName(), customer.getDocument().type(),
 				customer.getDocument().number(), customer.getEmail().value(), customer.getPhone().value());
 	}
 

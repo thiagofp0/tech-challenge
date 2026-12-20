@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Cliente, como aparece na "Tela de listagem de clientes" e nos dados do cliente. */
 @Schema(description = "Cliente.")
-public record CustomerResponse(
+public record CustomerResponseModel(
 		@Schema(description = "Identificador do cliente.") UUID id,
 		@Schema(example = "Maria da Silva") String name,
 		@Schema(example = "CPF") DocumentType documentType,

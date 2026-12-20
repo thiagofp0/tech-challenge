@@ -1,11 +1,15 @@
 package com.techchallenge.autorepair.infrastructure.plugin.config.openapi;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Map;
+
+import com.jayway.jsonpath.JsonPath;
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
@@ -150,6 +154,18 @@ class OpenApiConfigTest {
 			.andExpect(jsonPath("$.paths['/service-orders'].post.responses['409']").exists())
 			.andExpect(jsonPath("$.paths['/service-orders'].post.responses['422']").exists())
 			.andExpect(jsonPath("$.paths['/service-orders'].post.security").doesNotExist());
+	}
+
+	/** ADR-0023: os schemas da API têm o nome das classes, com o sufixo da camada. */
+	@Test
+	void apiSchemasAreNamedAfterTheRequestAndResponseModels() throws Exception {
+		String body = mockMvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		Map<String, Object> schemas = JsonPath.read(body, "$.components.schemas");
+
+		assertThat(schemas.keySet()).contains("CustomerDetailsRequestModel", "CustomerResponseModel",
+				"MoneyResponseModel", "PageResponseModelCustomerResponseModel", "ServiceOrderResponseModel");
+		assertThat(schemas.keySet()).filteredOn(name -> !name.equals("ProblemDetail"))
+			.allMatch(name -> name.endsWith("RequestModel") || name.endsWith("ResponseModel"));
 	}
 
 	@Test

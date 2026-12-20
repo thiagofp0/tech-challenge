@@ -6,9 +6,9 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RepairJobDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.RepairJobResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RepairJobDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.RepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.PageMapper;
 import com.techchallenge.autorepair.infrastructure.mappers.RepairJobMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -69,7 +69,7 @@ public class RepairJobController {
 	@ApiResponse(responseCode = "422", description = "Já existe um serviço com este nome, ativo ou inativo.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ResponseEntity<RepairJobResponse> registerRepairJob(@Valid @RequestBody RepairJobDetailsRequest request) {
+	public ResponseEntity<RepairJobResponseModel> registerRepairJob(@Valid @RequestBody RepairJobDetailsRequestModel request) {
 		RepairJob repairJob = repairJobApplication.registerRepairJob(RepairJobMapper.toRegisterCommand(request));
 		return ResponseEntity.created(URI.create(PATH + "/" + repairJob.getId()))
 			.body(RepairJobMapper.toResponse(repairJob));
@@ -82,7 +82,7 @@ public class RepairJobController {
 	@ApiResponse(responseCode = "200", description = "Página da listagem.")
 	@ApiResponse(responseCode = "400", description = "Filtro ou paginação inválidos.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public PageResponse<RepairJobResponse> searchRepairJobs(
+	public PageResponseModel<RepairJobResponseModel> searchRepairJobs(
 			@Parameter(description = "Trecho do nome.") @RequestParam(required = false) @Size(max = 120) String name,
 			@Parameter(description = "true lista só os ativos; false, só os inativos.")
 			@RequestParam(required = false) Boolean active,
@@ -99,7 +99,7 @@ public class RepairJobController {
 	@ApiResponse(responseCode = "200", description = "Detalhes do serviço, ativo ou inativo.")
 	@ApiResponse(responseCode = "404", description = "Serviço não encontrado.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public RepairJobResponse viewRepairJobDetails(@PathVariable UUID id) {
+	public RepairJobResponseModel viewRepairJobDetails(@PathVariable UUID id) {
 		return RepairJobMapper
 			.toResponse(repairJobApplication.viewRepairJobDetails(RepairJobMapper.toViewDetailsCommand(id)));
 	}
@@ -119,8 +119,8 @@ public class RepairJobController {
 	@ApiResponse(responseCode = "422", description = "Nome já usado por outro serviço, ativo ou inativo.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public RepairJobResponse changeRepairJobDetails(@PathVariable UUID id,
-			@Valid @RequestBody RepairJobDetailsRequest request) {
+	public RepairJobResponseModel changeRepairJobDetails(@PathVariable UUID id,
+			@Valid @RequestBody RepairJobDetailsRequestModel request) {
 		return RepairJobMapper.toResponse(
 				repairJobApplication.changeRepairJobDetails(RepairJobMapper.toChangeDetailsCommand(id, request)));
 	}
@@ -153,7 +153,7 @@ public class RepairJobController {
 	@ApiResponse(responseCode = "409", description = "O serviço foi alterado por outra operação ao mesmo tempo.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public RepairJobResponse activateRepairJob(@PathVariable UUID id) {
+	public RepairJobResponseModel activateRepairJob(@PathVariable UUID id) {
 		return RepairJobMapper
 			.toResponse(repairJobApplication.activateRepairJob(RepairJobMapper.toActivateCommand(id)));
 	}

@@ -11,9 +11,9 @@ import com.techchallenge.autorepair.core.domain.commands.repairjob.SearchRepairJ
 import com.techchallenge.autorepair.core.domain.commands.repairjob.ViewRepairJobDetailsCommand;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RepairJobDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.RepairJobResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RepairJobDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.RepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.RepairJobDbModel;
 
 /**
@@ -27,11 +27,11 @@ public final class RepairJobMapper {
 	private RepairJobMapper() {
 	}
 
-	public static RegisterRepairJobCommand toRegisterCommand(RepairJobDetailsRequest request) {
+	public static RegisterRepairJobCommand toRegisterCommand(RepairJobDetailsRequestModel request) {
 		return new RegisterRepairJobCommand(request.name(), request.description(), Money.of(request.price()));
 	}
 
-	public static ChangeRepairJobDetailsCommand toChangeDetailsCommand(UUID id, RepairJobDetailsRequest request) {
+	public static ChangeRepairJobDetailsCommand toChangeDetailsCommand(UUID id, RepairJobDetailsRequestModel request) {
 		return new ChangeRepairJobDetailsCommand(id, request.name(), request.description(),
 				Money.of(request.price()));
 	}
@@ -52,10 +52,10 @@ public final class RepairJobMapper {
 		return new SearchRepairJobsCommand(name, active, new Pagination(page, size));
 	}
 
-	public static RepairJobResponse toResponse(RepairJob repairJob) {
+	public static RepairJobResponseModel toResponse(RepairJob repairJob) {
 		Money price = repairJob.getPrice();
-		return new RepairJobResponse(repairJob.getId(), repairJob.getName(), repairJob.getDescription(),
-				new MoneyResponse(price.amount(), price.currency().getCurrencyCode()), repairJob.isActive());
+		return new RepairJobResponseModel(repairJob.getId(), repairJob.getName(), repairJob.getDescription(),
+				new MoneyResponseModel(price.amount(), price.currency().getCurrencyCode()), repairJob.isActive());
 	}
 
 	public static RepairJob toDomain(RepairJobDbModel row) {

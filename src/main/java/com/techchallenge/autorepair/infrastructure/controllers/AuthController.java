@@ -2,8 +2,8 @@ package com.techchallenge.autorepair.infrastructure.controllers;
 
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.domain.commands.employee.AuthenticateEmployeeCommand;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TokenRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.TokenResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TokenRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.TokenResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.AuthMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Login do funcionário (ADR-0008): endpoint público que devolve o JWT exigido nas
- * APIs administrativas. Converte o {@link TokenRequest} no
+ * APIs administrativas. Converte o {@link TokenRequestModel} no
  * {@link AuthenticateEmployeeCommand} antes de chamar a {@link AuthApplication}
  * (ADR-0017).
  */
@@ -50,7 +50,7 @@ public class AuthController {
 			description = "Usuário ou senha inválidos, ou funcionário inativo (mesma resposta nos três casos).",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public TokenResponse issueToken(@Valid @RequestBody TokenRequest request) {
+	public TokenResponseModel issueToken(@Valid @RequestBody TokenRequestModel request) {
 		// O RequestModel vira o comando do core aqui, na borda (ADR-0017)
 		AuthenticateEmployeeCommand command = AuthMapper.toCommand(request);
 		return AuthMapper.toResponse(authApplication.authenticate(command));

@@ -13,15 +13,15 @@ import com.techchallenge.autorepair.core.domain.commands.repairjob.SearchRepairJ
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RepairJobDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.RepairJobResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RepairJobDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.RepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.RepairJobDbModel;
 import org.junit.jupiter.api.Test;
 
 class RepairJobMapperTest {
 
 	private static final UUID ID = UUID.randomUUID();
-	private static final RepairJobDetailsRequest DETAILS = new RepairJobDetailsRequest(" Troca de óleo ",
+	private static final RepairJobDetailsRequestModel DETAILS = new RepairJobDetailsRequestModel(" Troca de óleo ",
 			"Inclui a mão de obra", new BigDecimal("150.5"));
 
 	@Test
@@ -51,13 +51,13 @@ class RepairJobMapperTest {
 	@Test
 	void shouldLetTheCommandRejectInvalidValues() {
 		assertThatThrownBy(() -> RepairJobMapper
-			.toRegisterCommand(new RepairJobDetailsRequest(" ", null, BigDecimal.ONE)))
+			.toRegisterCommand(new RepairJobDetailsRequestModel(" ", null, BigDecimal.ONE)))
 			.isInstanceOf(DomainException.class);
 	}
 
 	@Test
 	void shouldMapTheRepairJobToTheResponse() {
-		RepairJobResponse response = RepairJobMapper
+		RepairJobResponseModel response = RepairJobMapper
 			.toResponse(new RepairJob(ID, "Troca de óleo", null, Money.of(new BigDecimal("150.5")), false, 3L));
 
 		assertThat(response.id()).isEqualTo(ID);

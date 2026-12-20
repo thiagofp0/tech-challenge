@@ -2,8 +2,8 @@ package com.techchallenge.autorepair.infrastructure.mappers;
 
 import com.techchallenge.autorepair.core.domain.commands.employee.AuthenticateEmployeeCommand;
 import com.techchallenge.autorepair.core.domain.valueobjects.AccessToken;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TokenRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.TokenResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TokenRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.TokenResponseModel;
 
 /**
  * Conversões do login: o corpo da requisição vira o comando do core (ADR-0017), e o
@@ -16,12 +16,12 @@ public final class AuthMapper {
 	private AuthMapper() {
 	}
 
-	public static AuthenticateEmployeeCommand toCommand(TokenRequest request) {
+	public static AuthenticateEmployeeCommand toCommand(TokenRequestModel request) {
 		return new AuthenticateEmployeeCommand(request.username(), request.password());
 	}
 
-	public static TokenResponse toResponse(AccessToken token) {
-		return new TokenResponse(token.value(), BEARER, token.expiresIn().toSeconds());
+	public static TokenResponseModel toResponse(AccessToken token) {
+		return new TokenResponseModel(token.value(), BEARER, token.expiresIn().toSeconds());
 	}
 
 }

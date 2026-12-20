@@ -5,5 +5,5 @@ package com.techchallenge.autorepair.infrastructure.dto.api.responsemodel;
  * {@code ProblemDetail} das respostas 400 de validação (ADR-0011).
  * O valor enviado não é devolvido, porque pode ser sensível (ex.: senha).
  */
-public record FieldErrorResponse(String field, String message) {
+public record FieldErrorResponseModel(String field, String message) {
 }

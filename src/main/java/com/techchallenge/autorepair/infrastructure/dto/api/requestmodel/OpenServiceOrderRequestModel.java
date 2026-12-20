@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
  * tamanho (400); o CPF/CNPJ e a placa são validados pelos value objects do domínio (422).
  */
 @Schema(description = "OS a abrir.")
-public record OpenServiceOrderRequest(
+public record OpenServiceOrderRequestModel(
 		@Schema(description = "CPF para pessoa física, CNPJ para pessoa jurídica.", example = "CPF")
 		@NotNull DocumentType documentType,
 		@Schema(description = "Número do documento do cliente, com ou sem pontos, barra e traço.",

@@ -96,7 +96,7 @@ Everything developed in this repository must follow Domain-Driven Design ([ADR-0
   - Applications have no Spring annotations; they are registered as beans in `infrastructure/plugin/config/core/CoreConfig`.
   - Controllers, mappers and repositories contain no business logic.
 - **Transactions.** Prefer changing one aggregate per transaction. Where the challenge requires atomicity across aggregates (e.g. using a part on the order + deducting stock), the Application coordinates both in a single transaction and the reason is stated in the code or an ADR.
-- **The domain model is not the persistence or API model.** `core/domain/entities` and `core/domain/valueobjects` have no persistence or JSON annotations; `dto/database` and `dto/api` (`requestmodel` / `responsemodel`) are separate and converted by `mappers`. Read models (listings, status query) may use projection queries without loading the aggregate.
+- **The domain model is not the persistence or API model.** `core/domain/entities` and `core/domain/valueobjects` have no persistence or JSON annotations; `dto/database` and `dto/api` (`requestmodel` / `responsemodel`) are separate and converted by `mappers`. Their classes carry the layer in the name: `*RequestModel`, `*ResponseModel` (also the schema names in Swagger) and `*DbModel` ([ADR-0023](docs/adr/0023-sufixos-dos-modelos-da-api.md)). Read models (listings, status query) may use projection queries without loading the aggregate.
 - **Tests follow the model.** Each aggregate, value object and Command Object has unit tests for its creation rules, and each Application (which holds the transitions) has unit tests for its business rules (with the Services mocked), including the invalid cases, written in the business language (`shouldNotStartDiagnosisWhenOrderIsNotReceived`). Each `*ServiceImpl` has its own tests in infrastructure.
 
 ## Domain flows (from the Event Storming)
@@ -277,9 +277,9 @@ core/
   services                    # Services (suffix Service): interfaces bridging core and infrastructure, implemented by *ServiceImpl
 infrastructure/
   controllers                 # inbound REST adapters
-  dto/api/requestmodel        # API request bodies (what the client sends)
-  dto/api/responsemodel       # API response bodies (what the API returns)
-  dto/database                # persistence models
+  dto/api/requestmodel        # API request bodies (what the client sends), suffix RequestModel (ADR-0023)
+  dto/api/responsemodel       # API response bodies (what the API returns), suffix ResponseModel (ADR-0023)
+  dto/database                # persistence models, suffix DbModel
   mappers                     # requestmodel -> Command, domain -> responsemodel, domain <-> database models
   plugin/clients              # external system clients (e-mail provider)
   plugin/repositories         # persistence port implementations

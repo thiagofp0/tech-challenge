@@ -7,9 +7,9 @@ import com.techchallenge.autorepair.core.application.CustomerApplication;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.CustomerDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.CustomerResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.CustomerDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.CustomerResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.CustomerMapper;
 import com.techchallenge.autorepair.infrastructure.mappers.PageMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -73,7 +73,7 @@ public class CustomerController {
 			description = "CPF/CNPJ, e-mail ou telefone inválidos, ou já existe um cliente com este documento.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ResponseEntity<CustomerResponse> registerCustomer(@Valid @RequestBody CustomerDetailsRequest request) {
+	public ResponseEntity<CustomerResponseModel> registerCustomer(@Valid @RequestBody CustomerDetailsRequestModel request) {
 		Customer customer = customerApplication.registerCustomer(CustomerMapper.toRegisterCommand(request));
 		return ResponseEntity.created(URI.create(PATH + "/" + customer.getId()))
 			.body(CustomerMapper.toResponse(customer));
@@ -90,7 +90,7 @@ public class CustomerController {
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422", description = "Documento incompleto ou inválido.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public PageResponse<CustomerResponse> searchCustomers(
+	public PageResponseModel<CustomerResponseModel> searchCustomers(
 			@Parameter(description = "Trecho do nome.") @RequestParam(required = false) @Size(max = 150) String name,
 			@Parameter(description = "Tipo do documento: CPF ou CNPJ. Exige documentNumber.")
 			@RequestParam(required = false) DocumentType documentType,
@@ -110,7 +110,7 @@ public class CustomerController {
 	@ApiResponse(responseCode = "200", description = "Dados do cliente.")
 	@ApiResponse(responseCode = "404", description = "Cliente não encontrado.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public CustomerResponse viewCustomerDetails(@PathVariable UUID id) {
+	public CustomerResponseModel viewCustomerDetails(@PathVariable UUID id) {
 		return CustomerMapper
 			.toResponse(customerApplication.viewCustomerDetails(CustomerMapper.toViewDetailsCommand(id)));
 	}
@@ -133,8 +133,8 @@ public class CustomerController {
 			description = "CPF/CNPJ, e-mail ou telefone inválidos, ou documento de outro cliente.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public CustomerResponse changeCustomerDetails(@PathVariable UUID id,
-			@Valid @RequestBody CustomerDetailsRequest request) {
+	public CustomerResponseModel changeCustomerDetails(@PathVariable UUID id,
+			@Valid @RequestBody CustomerDetailsRequestModel request) {
 		return CustomerMapper.toResponse(
 				customerApplication.changeCustomerDetails(CustomerMapper.toChangeDetailsCommand(id, request)));
 	}

@@ -7,7 +7,7 @@ import java.util.List;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FieldErrorResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FieldErrorResponseModel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -97,7 +97,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@Override
 	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-		List<FieldErrorResponse> errors = ex.getBindingResult()
+		List<FieldErrorResponseModel> errors = ex.getBindingResult()
 			.getAllErrors()
 			.stream()
 			.map(error -> toFieldError(error, error.getObjectName()))
@@ -108,7 +108,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@Override
 	protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException ex,
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-		List<FieldErrorResponse> errors = new ArrayList<>();
+		List<FieldErrorResponseModel> errors = new ArrayList<>();
 		ex.getParameterValidationResults().forEach(result -> result.getResolvableErrors()
 			.forEach(error -> errors.add(toFieldError(error, result.getMethodParameter().getParameterName()))));
 		return handleExceptionInternal(ex, invalidRequest(status, errors), headers, status, request);
@@ -135,7 +135,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return handleExceptionInternal(ex, body, new HttpHeaders(), status, request);
 	}
 
-	private static ProblemDetail invalidRequest(HttpStatusCode status, List<FieldErrorResponse> errors) {
+	private static ProblemDetail invalidRequest(HttpStatusCode status, List<FieldErrorResponseModel> errors) {
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(status, "Um ou mais campos da requisição são inválidos.");
 		body.setTitle("Requisição inválida");
 		body.setProperty(ERRORS_PROPERTY, errors);
@@ -143,9 +143,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	/** Campos do corpo usam o nome do campo; parâmetros e erros globais, o nome do parâmetro/objeto. */
-	private static FieldErrorResponse toFieldError(MessageSourceResolvable error, String fallbackName) {
+	private static FieldErrorResponseModel toFieldError(MessageSourceResolvable error, String fallbackName) {
 		String field = error instanceof FieldError fieldError ? fieldError.getField() : fallbackName;
-		return new FieldErrorResponse(field, error.getDefaultMessage());
+		return new FieldErrorResponseModel(field, error.getDefaultMessage());
 	}
 
 }

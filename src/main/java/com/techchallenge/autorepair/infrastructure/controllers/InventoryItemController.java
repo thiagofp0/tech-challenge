@@ -7,10 +7,10 @@ import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddStockRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.InventoryItemDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.InventoryItemResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddStockRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.InventoryItemDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.InventoryItemResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.InventoryItemMapper;
 import com.techchallenge.autorepair.infrastructure.mappers.PageMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -68,8 +68,8 @@ public class InventoryItemController {
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422", description = "Já existe um item com este nome.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public ResponseEntity<InventoryItemResponse> registerInventoryItem(
-			@Valid @RequestBody InventoryItemDetailsRequest request) {
+	public ResponseEntity<InventoryItemResponseModel> registerInventoryItem(
+			@Valid @RequestBody InventoryItemDetailsRequestModel request) {
 		InventoryItem item = inventoryItemApplication
 			.registerInventoryItem(InventoryItemMapper.toRegisterCommand(request));
 		return ResponseEntity.created(URI.create(PATH + "/" + item.getId())).body(InventoryItemMapper.toResponse(item));
@@ -82,7 +82,7 @@ public class InventoryItemController {
 	@ApiResponse(responseCode = "200", description = "Página da listagem.")
 	@ApiResponse(responseCode = "400", description = "Filtro ou paginação inválidos.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public PageResponse<InventoryItemResponse> searchInventoryItems(
+	public PageResponseModel<InventoryItemResponseModel> searchInventoryItems(
 			@Parameter(description = "Filtra pelo tipo.") @RequestParam(required = false) InventoryItemType type,
 			@Parameter(description = "Trecho do nome.") @RequestParam(required = false) @Size(max = 120) String name,
 			@Parameter(description = "Página, a partir de 0.") @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -100,7 +100,7 @@ public class InventoryItemController {
 			+ "disponível.")
 	@ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public InventoryItemResponse viewInventoryItemDetails(@PathVariable UUID id) {
+	public InventoryItemResponseModel viewInventoryItemDetails(@PathVariable UUID id) {
 		return InventoryItemMapper.toResponse(
 				inventoryItemApplication.viewInventoryItemDetails(InventoryItemMapper.toViewDetailsCommand(id)));
 	}
@@ -120,8 +120,8 @@ public class InventoryItemController {
 	@ApiResponse(responseCode = "422",
 			description = "Nome já usado por outro item, ou troca de unidade de um item com saldo.", content = @Content(
 					mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public InventoryItemResponse changeInventoryItemDetails(@PathVariable UUID id,
-			@Valid @RequestBody InventoryItemDetailsRequest request) {
+	public InventoryItemResponseModel changeInventoryItemDetails(@PathVariable UUID id,
+			@Valid @RequestBody InventoryItemDetailsRequestModel request) {
 		return InventoryItemMapper.toResponse(inventoryItemApplication
 			.changeInventoryItemDetails(InventoryItemMapper.toChangeDetailsCommand(id, request)));
 	}
@@ -141,7 +141,7 @@ public class InventoryItemController {
 			description = "Quantidade fracionada num item controlado por unidade, ou acima do limite.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public InventoryItemResponse addStock(@PathVariable UUID id, @Valid @RequestBody AddStockRequest request) {
+	public InventoryItemResponseModel addStock(@PathVariable UUID id, @Valid @RequestBody AddStockRequestModel request) {
 		return InventoryItemMapper
 			.toResponse(inventoryItemApplication.addStock(InventoryItemMapper.toAddStockCommand(id, request)));
 	}

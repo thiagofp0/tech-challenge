@@ -16,7 +16,7 @@ import jakarta.validation.constraints.Size;
  * inativa e a reativação tem endpoint próprio.
  */
 @Schema(description = "Detalhes de um serviço do catálogo.")
-public record RepairJobDetailsRequest(
+public record RepairJobDetailsRequestModel(
 		@Schema(description = "Nome do serviço, único sem diferenciar maiúsculas (contando os inativos).",
 				example = "Troca de óleo", maxLength = 120)
 		@NotBlank @Size(max = 120) String name,
