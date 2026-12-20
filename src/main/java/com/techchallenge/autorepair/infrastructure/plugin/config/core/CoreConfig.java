@@ -11,7 +11,7 @@ import com.techchallenge.autorepair.core.application.VehicleApplication;
 import com.techchallenge.autorepair.core.services.AuthService;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
-import com.techchallenge.autorepair.core.services.QuoteNotificationService;
+import com.techchallenge.autorepair.core.services.CustomerNotificationService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -52,9 +52,9 @@ public class CoreConfig {
 	ServiceOrderApplication serviceOrderApplication(ServiceOrderService serviceOrderService,
 			CustomerService customerService, VehicleService vehicleService, RepairJobService repairJobService,
 			InventoryItemService inventoryItemService, TransactionService transactionService,
-			QuoteNotificationService quoteNotificationService) {
+			CustomerNotificationService customerNotificationService) {
 		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, repairJobService,
-				inventoryItemService, transactionService, quoteNotificationService, Clock.systemUTC());
+				inventoryItemService, transactionService, customerNotificationService, Clock.systemUTC());
 	}
 
 	@Bean

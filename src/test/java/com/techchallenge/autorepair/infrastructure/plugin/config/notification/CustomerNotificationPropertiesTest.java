@@ -9,11 +9,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class QuoteNotificationPropertiesTest {
+class CustomerNotificationPropertiesTest {
 
 	@Test
 	void shouldAcceptAnHttpUrlAndASender() {
-		QuoteNotificationProperties properties = new QuoteNotificationProperties(
+		CustomerNotificationProperties properties = new CustomerNotificationProperties(
 				URI.create("https://oficina.exemplo.com"), "oficina@exemplo.com");
 
 		assertThat(properties.publicUrl()).hasHost("oficina.exemplo.com");
@@ -23,17 +23,17 @@ class QuoteNotificationPropertiesTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "localhost:8080", "ftp://oficina.exemplo.com", "/quote-decisions" })
 	void shouldRefuseAPublicUrlThatIsNotAFullHttpUrl(String url) {
-		assertThatThrownBy(() -> new QuoteNotificationProperties(URI.create(url), "oficina@exemplo.com"))
+		assertThatThrownBy(() -> new CustomerNotificationProperties(URI.create(url), "oficina@exemplo.com"))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("APP_PUBLIC_URL");
 	}
 
 	@Test
 	void shouldRequireThePublicUrlAndTheSender() {
-		assertThatThrownBy(() -> new QuoteNotificationProperties(null, "oficina@exemplo.com"))
+		assertThatThrownBy(() -> new CustomerNotificationProperties(null, "oficina@exemplo.com"))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("APP_PUBLIC_URL");
-		assertThatThrownBy(() -> new QuoteNotificationProperties(URI.create("http://localhost:8080"), " "))
+		assertThatThrownBy(() -> new CustomerNotificationProperties(URI.create("http://localhost:8080"), " "))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("MAIL_FROM");
 	}

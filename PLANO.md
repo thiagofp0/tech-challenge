@@ -86,6 +86,7 @@
 - [x] Implementar a geração automática do orçamento (serviços + peças)
 - [x] Implementar o envio ou a disponibilização do orçamento ao cliente
 - [x] Implementar o registro de aprovação ou rejeição do orçamento
+- [x] Implementar a notificação ao cliente quando a OS for finalizada
 - [ ] Implementar a máquina de estados completa: Recebida → Em diagnóstico → Aguardando aprovação → Em execução → Finalizada → Entregue
 - [ ] Bloquear transições inválidas com erros claros
 - [ ] Fazer as alterações automáticas de status conforme as ações do sistema

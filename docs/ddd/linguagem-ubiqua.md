@@ -83,6 +83,7 @@
 
 - **Notificação:** Comunicação enviada ao cliente sobre marcos relevantes. Os marcos são: orçamento gerado e OS finalizada (com o serviço concluído ou após a reprovação do orçamento).
 - **Notificação por E-mail:** Notificação enviada pelo provedor de e-mail, com orçamento para aprovação ou aviso de conclusão.
+- **Notificação de OS Finalizada:** E-mail enviado ao cliente quando a OS chega a "Finalizada", com o número da OS e o veículo (marca, modelo e placa), avisando que o veículo pode ser retirado. Se o orçamento foi reprovado, diz que o serviço não foi executado. Como a notificação do orçamento, sai depois de a OS ser gravada: se o envio falhar, a OS continua finalizada (ADR-0026). Por enquanto só a reprovação do orçamento finaliza a OS; o fim da execução também vai enviá-la.
 
 ## Estoque
 
@@ -116,7 +117,7 @@
 - **Início do Serviço → Status "Em Execução":** Iniciar a execução atualiza o status.
 - **Fim do Serviço → Status "Finalizada" e Notificação:** Concluir o serviço atualiza o status e avisa o cliente.
 - **Orçamento Reprovado → Liberação das Reservas e Status "Finalizada":** Com a recusa, nada é executado: as reservas da OS são liberadas no estoque e a OS passa direto para "Finalizada", tudo na mesma transação (ADR-0009, ADR-0027).
-- **OS Finalizada → Notificação ao Cliente:** Em qualquer caminho (serviço concluído ou orçamento reprovado), o cliente é avisado por e-mail de que o veículo pode ser retirado.
+- **OS Finalizada → Notificação ao Cliente:** Em qualquer caminho (serviço concluído ou orçamento reprovado), o cliente é avisado por e-mail de que o veículo pode ser retirado. O e-mail sai depois da gravação da OS finalizada; uma falha no envio não desfaz a finalização (ADR-0026).
 - **Retirada do Bem → Status "Entregue":** Quando o cliente retira o bem, o atendente sinaliza a entrega no sistema e a OS passa para "Entregue".
 - **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo. A linha na OS e a reserva no estoque são gravadas juntas, na mesma transação (ADR-0024).
 - **Reserva Somente com Disponível:** A reserva só é feita se a quantidade disponível do item (em mãos − reservada) for suficiente; senão, nada é reservado e o mecânico é informado do disponível. Itens controlados por unidade só são reservados em quantidades inteiras.

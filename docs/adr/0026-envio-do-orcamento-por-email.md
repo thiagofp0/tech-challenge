@@ -79,6 +79,18 @@ Adotaremos o SMTP com o Mailpit e o envio depois da gravação.
   reenvio do orçamento; a issue #39 pode trocar a chamada direta por um evento sem mudar
   o `QuoteNotificationService`.
 
+## Atualização (issue #101)
+
+O aviso de OS finalizada ("Quando o serviço é Finalizado, o cliente é notificado por
+email", fluxo 1.9) segue a mesma decisão: sai depois da gravação da OS finalizada, pelo
+mesmo `EmailClient` e com a mesma configuração, e uma falha só fica no log. Para as
+duas notificações ao cliente ficarem na mesma porta, `QuoteNotificationService` passou a
+se chamar `CustomerNotificationService`, com `sendQuoteForApproval` e
+`notifyServiceOrderFinished`. A implementação passou a se chamar
+`CustomerNotificationServiceImpl`, e as propriedades, `CustomerNotificationProperties`.
+Hoje só a reprovação do orçamento (ADR-0027) finaliza a OS; o fim da execução (issues #32
+e #34) vai chamar o mesmo método.
+
 ## Referências
 
 - [Event Storming](../ddd/Event%20Storming%20-%20Pós-Tech.pdf), fluxos de criação da OS e de acompanhamento.

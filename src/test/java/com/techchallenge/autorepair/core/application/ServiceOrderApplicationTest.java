@@ -51,7 +51,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
-import com.techchallenge.autorepair.core.services.QuoteNotificationService;
+import com.techchallenge.autorepair.core.services.CustomerNotificationService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -97,14 +97,14 @@ class ServiceOrderApplicationTest {
 	private TransactionService transactionService;
 
 	@Mock
-	private QuoteNotificationService quoteNotificationService;
+	private CustomerNotificationService customerNotificationService;
 
 	private ServiceOrderApplication application;
 
 	@BeforeEach
 	void setUp() {
 		application = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
-				repairJobService, inventoryItemService, transactionService, quoteNotificationService,
+				repairJobService, inventoryItemService, transactionService, customerNotificationService,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
@@ -571,7 +571,7 @@ class ServiceOrderApplicationTest {
 		void shouldAwaitApprovalWithAPendingQuoteOfTheServicesAndPartsOfTheOrder() {
 			ServiceOrder inDiagnosis = givenOrderInDiagnosis(
 					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS).version(7L));
-			when(quoteNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
+			when(customerNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
 
 			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()))
 				.serviceOrder();
@@ -616,20 +616,20 @@ class ServiceOrderApplicationTest {
 		@Test
 		void shouldSendTheQuoteToTheCustomerOnlyAfterTheOrderIsSaved() {
 			ServiceOrder inDiagnosis = givenOrderInDiagnosis();
-			when(quoteNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
+			when(customerNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
 
 			FinishDiagnosisResult result = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
 
 			assertThat(result.quoteSentToCustomer()).isTrue();
-			InOrder inOrder = inOrder(serviceOrderService, quoteNotificationService);
+			InOrder inOrder = inOrder(serviceOrderService, customerNotificationService);
 			inOrder.verify(serviceOrderService).save(result.serviceOrder());
-			inOrder.verify(quoteNotificationService).sendQuoteForApproval(customer, vehicle, result.serviceOrder());
+			inOrder.verify(customerNotificationService).sendQuoteForApproval(customer, vehicle, result.serviceOrder());
 		}
 
 		@Test
 		void shouldKeepTheDiagnosisFinishedWhenTheQuoteCannotBeSent() {
 			ServiceOrder inDiagnosis = givenOrderInDiagnosis();
-			when(quoteNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(false);
+			when(customerNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(false);
 
 			FinishDiagnosisResult result = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId()));
 
@@ -650,7 +650,7 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Cliente da OS não encontrado.");
 			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(quoteNotificationService);
+			verifyNoInteractions(customerNotificationService);
 		}
 
 		@Test
@@ -668,7 +668,7 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Veículo da OS não encontrado.");
 			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(quoteNotificationService);
+			verifyNoInteractions(customerNotificationService);
 		}
 
 		@Test
@@ -680,7 +680,7 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Ordem de serviço não encontrada.");
 			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(quoteNotificationService);
+			verifyNoInteractions(customerNotificationService);
 		}
 
 		@Test
@@ -793,6 +793,17 @@ class ServiceOrderApplicationTest {
 					UnitOfMeasure.LITER, line.getUnitPrice(), Quantity.of(10), Quantity.of(6), 3L);
 		}
 
+		private final Customer customer = new Customer(CUSTOMER_ID, "Maria Silva", DOCUMENT,
+				Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L);
+		private final Vehicle vehicle = new Vehicle(VEHICLE_ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022),
+				0L);
+
+		/** O cliente e o veículo da OS, que o aviso de OS finalizada cita, estão cadastrados. */
+		private void givenTheCustomerAndTheVehicleOfTheOrder() {
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
+		}
+
 		/** A transação roda o trabalho e as gravações devolvem o que receberam. */
 		private void givenTheSavesSucceed() {
 			lenient().when(transactionService.inTransaction(any()))
@@ -821,7 +832,8 @@ class ServiceOrderApplicationTest {
 			assertThat(order.getFinishedAt()).isNull();
 			assertThat(order.getVersion()).isEqualTo(4L);
 			verify(serviceOrderService).save(order);
-			verifyNoInteractions(transactionService, inventoryItemService);
+			// A OS aprovada ainda vai ser executada: o cliente não é avisado agora
+			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
 		}
 
 		@Test
@@ -831,6 +843,7 @@ class ServiceOrderApplicationTest {
 			InventoryItem stock = stockOf(line);
 			givenTheDecisionTokenOf(pending);
 			when(inventoryItemService.findInventoryItem(stock.getId())).thenReturn(Optional.of(stock));
+			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
 
 			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
@@ -863,15 +876,92 @@ class ServiceOrderApplicationTest {
 		@Test
 		void shouldFinishARejectedOrderWithoutPartsWithoutTouchingTheStock() {
 			ServiceOrder pending = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
+				.customerId(CUSTOMER_ID)
+				.vehicleId(VEHICLE_ID)
 				.inventoryItems(List.of())
 				.build();
 			givenTheDecisionTokenOf(pending);
+			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
 
 			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
 
 			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
 			verify(inventoryItemService, never()).save(any());
+		}
+
+		@Test
+		void shouldTellTheCustomerThatTheOrderIsFinishedOnlyAfterTheRejectionIsSaved() {
+			ServiceOrder pending = awaitingApproval(QuoteStatus.PENDING);
+			ServiceOrderInventoryItem line = pending.getInventoryItems().getFirst();
+			givenTheDecisionTokenOf(pending);
+			when(inventoryItemService.findInventoryItem(line.getInventoryItemId()))
+				.thenReturn(Optional.of(stockOf(line)));
+			givenTheCustomerAndTheVehicleOfTheOrder();
+			givenTheSavesSucceed();
+			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(true);
+
+			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
+
+			InOrder inOrder = inOrder(transactionService, serviceOrderService, customerNotificationService);
+			inOrder.verify(transactionService).inTransaction(any());
+			inOrder.verify(serviceOrderService).save(order);
+			inOrder.verify(customerNotificationService).notifyServiceOrderFinished(customer, vehicle, order);
+		}
+
+		@Test
+		void shouldKeepTheOrderFinishedWhenTheCustomerCannotBeNotified() {
+			ServiceOrder pending = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
+				.customerId(CUSTOMER_ID)
+				.vehicleId(VEHICLE_ID)
+				.inventoryItems(List.of())
+				.build();
+			givenTheDecisionTokenOf(pending);
+			givenTheCustomerAndTheVehicleOfTheOrder();
+			givenTheSavesSucceed();
+			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(false);
+
+			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
+
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
+			assertThat(order.getQuote().orElseThrow().getStatus()).isEqualTo(QuoteStatus.REJECTED);
+		}
+
+		@Test
+		void shouldNotRejectWhenTheCustomerOfTheOrderIsMissing() {
+			ServiceOrder pending = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
+				.customerId(CUSTOMER_ID)
+				.vehicleId(VEHICLE_ID)
+				.inventoryItems(List.of())
+				.build();
+			givenTheDecisionTokenOf(pending);
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(
+					() -> application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Cliente da OS não encontrado.");
+			verify(serviceOrderService, never()).save(any());
+			verifyNoInteractions(transactionService, customerNotificationService);
+		}
+
+		@Test
+		void shouldNotRejectWhenTheVehicleOfTheOrderIsMissing() {
+			ServiceOrder pending = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
+				.customerId(CUSTOMER_ID)
+				.vehicleId(VEHICLE_ID)
+				.inventoryItems(List.of())
+				.build();
+			givenTheDecisionTokenOf(pending);
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(
+					() -> application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Veículo da OS não encontrado.");
+			verify(serviceOrderService, never()).save(any());
+			verifyNoInteractions(transactionService, customerNotificationService);
 		}
 
 		@Test
@@ -899,7 +989,7 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(DomainException.class)
 				.hasMessage(message);
 			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(transactionService, inventoryItemService);
+			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
 		}
 
 		@Test

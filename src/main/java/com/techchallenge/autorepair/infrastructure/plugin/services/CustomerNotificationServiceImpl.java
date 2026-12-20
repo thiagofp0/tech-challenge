@@ -12,43 +12,50 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
-import com.techchallenge.autorepair.core.services.QuoteNotificationService;
+import com.techchallenge.autorepair.core.services.CustomerNotificationService;
 import com.techchallenge.autorepair.infrastructure.controllers.QuoteDecisionController;
 import com.techchallenge.autorepair.infrastructure.plugin.clients.EmailClient;
-import com.techchallenge.autorepair.infrastructure.plugin.config.notification.QuoteNotificationProperties;
+import com.techchallenge.autorepair.infrastructure.plugin.config.notification.CustomerNotificationProperties;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * Envio do orçamento ao cliente por e-mail (ADR-0010, ADR-0026), na ordem:
+ * Notificações ao cliente por e-mail (ADR-0010, ADR-0026), entregues ao provedor pelo
+ * {@link EmailClient}.
+ * <p>
+ * <b>Orçamento para aprovação</b>, na ordem:
  * <ol>
  * <li>gera o token de decisão de uso único e grava só o hash dele no orçamento, para que
  * os links funcionem quando o cliente clicar;</li>
  * <li>monta o e-mail em português com o veículo, os serviços (separando os solicitados dos
  * não solicitados), as peças/insumos, os totais e os links de aprovar e reprovar;</li>
- * <li>entrega ao provedor pelo {@link EmailClient}.</li>
+ * <li>entrega ao provedor.</li>
  * </ol>
  * Os links abrem a confirmação da decisão ({@link QuoteDecisionController}, com
  * {@code decision=APPROVED|REJECTED}): abrir o link não decide nada, para que um leitor de
  * e-mail que visita os links sozinho não aprove o orçamento (issue #31).
  * <p>
- * Qualquer falha (banco ou SMTP) é registrada no log e devolvida como {@code false}: o
- * fim do diagnóstico já está gravado e continua valendo.
+ * <b>OS finalizada</b> (issue #101): avisa que o veículo pode ser retirado; se o orçamento
+ * foi reprovado, diz que o serviço não foi executado.
+ * <p>
+ * Qualquer falha (banco ou SMTP) é registrada no log e devolvida como {@code false}: a
+ * mudança de status que motivou o e-mail já está gravada e continua valendo.
  */
 @Slf4j
 @Component
-public class QuoteNotificationServiceImpl implements QuoteNotificationService {
+public class CustomerNotificationServiceImpl implements CustomerNotificationService {
 
 	private final ServiceOrderRepository serviceOrderRepository;
 	private final QuoteDecisionTokens decisionTokens;
 	private final EmailClient emailClient;
-	private final QuoteNotificationProperties properties;
+	private final CustomerNotificationProperties properties;
 
-	public QuoteNotificationServiceImpl(ServiceOrderRepository serviceOrderRepository,
-			QuoteDecisionTokens decisionTokens, EmailClient emailClient, QuoteNotificationProperties properties) {
+	public CustomerNotificationServiceImpl(ServiceOrderRepository serviceOrderRepository,
+			QuoteDecisionTokens decisionTokens, EmailClient emailClient, CustomerNotificationProperties properties) {
 		this.serviceOrderRepository = serviceOrderRepository;
 		this.decisionTokens = decisionTokens;
 		this.emailClient = emailClient;
@@ -72,6 +79,52 @@ public class QuoteNotificationServiceImpl implements QuoteNotificationService {
 					customer.getId(), e);
 			return false;
 		}
+	}
+
+	@Override
+	public boolean notifyServiceOrderFinished(Customer customer, Vehicle vehicle, ServiceOrder serviceOrder) {
+		try {
+			if (serviceOrder.getStatus() != ServiceOrderStatus.FINISHED) {
+				throw new IllegalStateException("A OS " + serviceOrder.getId() + " não está finalizada.");
+			}
+			emailClient.send(properties.from(), customer.getEmail().value(), finishedSubject(vehicle),
+					finishedBody(customer, vehicle, serviceOrder));
+			log.info("Aviso de OS {} finalizada enviado ao cliente {}.", serviceOrder.getId(), customer.getId());
+			return true;
+		}
+		catch (RuntimeException e) {
+			log.error("Não foi possível avisar o cliente {} de que a OS {} foi finalizada.", customer.getId(),
+					serviceOrder.getId(), e);
+			return false;
+		}
+	}
+
+	private static String finishedSubject(Vehicle vehicle) {
+		return "Seu veículo " + vehicle.getLicensePlate().value() + " está pronto para retirada";
+	}
+
+	private static String finishedBody(Customer customer, Vehicle vehicle, ServiceOrder order) {
+		boolean rejected = order.getQuote().map(quote -> quote.getStatus() == QuoteStatus.REJECTED).orElse(false);
+		StringBuilder text = new StringBuilder();
+		text.append("Olá, ").append(customer.getName()).append(".\n\n");
+		text.append("A ordem de serviço ")
+			.append(order.getId())
+			.append(" do seu veículo ")
+			.append(vehicle.getBrand())
+			.append(' ')
+			.append(vehicle.getModel())
+			.append(" (placa ")
+			.append(vehicle.getLicensePlate().value())
+			.append(") foi finalizada.\n\n");
+		if (rejected) {
+			text.append("Como o orçamento foi reprovado, o serviço não foi executado. ");
+		}
+		else {
+			text.append("O serviço foi concluído. ");
+		}
+		text.append("O veículo já pode ser retirado na oficina.\n\n");
+		text.append("Atenciosamente,\nEquipe da oficina\n");
+		return text.toString();
 	}
 
 	private static String subject(Vehicle vehicle) {

@@ -30,7 +30,7 @@ import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
-import com.techchallenge.autorepair.core.services.QuoteNotificationService;
+import com.techchallenge.autorepair.core.services.CustomerNotificationService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -79,20 +79,20 @@ public class ServiceOrderApplication {
 	private final RepairJobService repairJobService;
 	private final InventoryItemService inventoryItemService;
 	private final TransactionService transactionService;
-	private final QuoteNotificationService quoteNotificationService;
+	private final CustomerNotificationService customerNotificationService;
 	private final Clock clock;
 
 	public ServiceOrderApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
 			VehicleService vehicleService, RepairJobService repairJobService,
 			InventoryItemService inventoryItemService, TransactionService transactionService,
-			QuoteNotificationService quoteNotificationService, Clock clock) {
+			CustomerNotificationService customerNotificationService, Clock clock) {
 		this.serviceOrderService = serviceOrderService;
 		this.customerService = customerService;
 		this.vehicleService = vehicleService;
 		this.repairJobService = repairJobService;
 		this.inventoryItemService = inventoryItemService;
 		this.transactionService = transactionService;
-		this.quoteNotificationService = quoteNotificationService;
+		this.customerNotificationService = customerNotificationService;
 		this.clock = clock;
 	}
 
@@ -222,7 +222,7 @@ public class ServiceOrderApplication {
 	 * <p>
 	 * Depois de gravada a OS, a política "Quando orçamento da OS é gerado, enviar
 	 * notificação para o email do cliente solicitando aprovação" manda o orçamento ao
-	 * cliente pelo {@link QuoteNotificationService}. O envio fica fora da transação
+	 * cliente pelo {@link CustomerNotificationService}. O envio fica fora da transação
 	 * (ADR-0006, ADR-0026): uma falha do provedor não desfaz o fim do diagnóstico e só
 	 * aparece no resultado. O cliente e o veículo, que o e-mail cita, são lidos antes da
 	 * gravação.
@@ -235,17 +235,15 @@ public class ServiceOrderApplication {
 		if (order.getStatus() != ServiceOrderStatus.IN_DIAGNOSIS) {
 			throw new DomainException(DIAGNOSIS_ALREADY_FINISHED_MESSAGE);
 		}
-		Customer customer = customerService.findCustomer(order.getCustomerId())
-			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE));
-		Vehicle vehicle = vehicleService.findVehicle(order.getVehicleId())
-			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE));
+		Customer customer = findCustomerOf(order);
+		Vehicle vehicle = findVehicleOf(order);
 		Instant now = clock.instant();
 		Quote quote = Quote.generate(order.getId(), order.getRepairJobs(), order.getInventoryItems(), now);
 		ServiceOrder awaitingApproval = serviceOrderService.save(new ServiceOrder(order.getId(),
 				order.getCustomerId(), order.getVehicleId(), order.getMechanicId(), ServiceOrderStatus.AWAITING_APPROVAL,
 				order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(), now, null, null, null, null,
 				order.getRepairJobs(), order.getInventoryItems(), quote, order.getVersion()));
-		boolean sent = quoteNotificationService.sendQuoteForApproval(customer, vehicle, awaitingApproval);
+		boolean sent = customerNotificationService.sendQuoteForApproval(customer, vehicle, awaitingApproval);
 		return new FinishDiagnosisResult(awaitingApproval, sent);
 	}
 
@@ -257,10 +255,8 @@ public class ServiceOrderApplication {
 	 */
 	public QuoteReview reviewQuote(ReviewQuoteCommand command) {
 		ServiceOrder order = findByDecisionToken(command.decisionToken());
-		Customer customer = customerService.findCustomer(order.getCustomerId())
-			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE));
-		Vehicle vehicle = vehicleService.findVehicle(order.getVehicleId())
-			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE));
+		Customer customer = findCustomerOf(order);
+		Vehicle vehicle = findVehicleOf(order);
 		return new QuoteReview(order, customer, vehicle);
 	}
 
@@ -283,6 +279,13 @@ public class ServiceOrderApplication {
 	 * transação (ADR-0024): uma reserva liberada na OS e presa no estoque, ou o contrário,
 	 * deixaria o disponível errado. Se outra operação mudou a OS ou um item nesse
 	 * meio-tempo (ex.: dois cliques no botão), o lock otimista recusa a gravação.
+	 * <p>
+	 * Depois da transação, a política "Quando o serviço é Finalizado, o cliente é
+	 * notificado por email" (fluxo 1.9; issue #101) avisa o cliente de que a OS foi
+	 * finalizada sem a execução e de que o veículo pode ser retirado. Como no orçamento
+	 * (ADR-0026), o envio fica fora da transação e uma falha do provedor não desfaz a
+	 * reprovação: fica só no log, sem aparecer para o cliente, que está na página da
+	 * decisão. O cliente e o veículo, que o e-mail cita, são lidos antes da gravação.
 	 */
 	public ServiceOrder decideQuote(DecideQuoteCommand command) {
 		ServiceOrder order = findByDecisionToken(command.decisionToken());
@@ -307,11 +310,25 @@ public class ServiceOrderApplication {
 					line.getAddedAt(), now))
 			.toList();
 		List<InventoryItem> stockReleased = order.getInventoryItems().stream().map(this::releaseReservation).toList();
+		Customer customer = findCustomerOf(order);
+		Vehicle vehicle = findVehicleOf(order);
 		ServiceOrder finished = withQuote(order, ServiceOrderStatus.FINISHED, released, decided, now);
-		return transactionService.inTransaction(() -> {
+		ServiceOrder saved = transactionService.inTransaction(() -> {
 			stockReleased.forEach(inventoryItemService::save);
 			return serviceOrderService.save(finished);
 		});
+		customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
+		return saved;
+	}
+
+	private Customer findCustomerOf(ServiceOrder order) {
+		return customerService.findCustomer(order.getCustomerId())
+			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE));
+	}
+
+	private Vehicle findVehicleOf(ServiceOrder order) {
+		return vehicleService.findVehicle(order.getVehicleId())
+			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE));
 	}
 
 	/** A peça/insumo do estoque sem a reserva desta linha da OS; a quantidade em mãos não muda. */

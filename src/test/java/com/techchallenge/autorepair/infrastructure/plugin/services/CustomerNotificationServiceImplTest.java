@@ -30,7 +30,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.ModelYear;
 import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.plugin.clients.EmailClient;
-import com.techchallenge.autorepair.infrastructure.plugin.config.notification.QuoteNotificationProperties;
+import com.techchallenge.autorepair.infrastructure.plugin.config.notification.CustomerNotificationProperties;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mail.MailSendException;
 
 @ExtendWith(MockitoExtension.class)
-class QuoteNotificationServiceImplTest {
+class CustomerNotificationServiceImplTest {
 
 	private static final Pattern APPROVE_LINK = Pattern
 		.compile("https://oficina\\.exemplo\\.com/quote-decisions/([A-Za-z0-9_-]{43})\\?decision=APPROVED");
@@ -57,7 +57,7 @@ class QuoteNotificationServiceImplTest {
 
 	private final QuoteDecisionTokens decisionTokens = new QuoteDecisionTokens(new SecureRandom());
 
-	private QuoteNotificationServiceImpl service;
+	private CustomerNotificationServiceImpl service;
 
 	private final UUID customerId = UUID.randomUUID();
 	private final Customer customer = new Customer(customerId, "Maria Silva",
@@ -68,8 +68,8 @@ class QuoteNotificationServiceImplTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new QuoteNotificationServiceImpl(serviceOrderRepository, decisionTokens, emailClient,
-				new QuoteNotificationProperties(URI.create("https://oficina.exemplo.com"), "oficina@exemplo.com"));
+		service = new CustomerNotificationServiceImpl(serviceOrderRepository, decisionTokens, emailClient,
+				new CustomerNotificationProperties(URI.create("https://oficina.exemplo.com"), "oficina@exemplo.com"));
 	}
 
 	/** Troca de óleo 120 × 1 (solicitado), alinhamento 80 × 2 (não solicitado), óleo 45,50 × 4,5. */
@@ -177,6 +177,52 @@ class QuoteNotificationServiceImplTest {
 
 		assertThat(service.sendQuoteForApproval(customer, vehicle, inDiagnosis)).isFalse();
 		verifyNoInteractions(serviceOrderRepository, emailClient);
+	}
+
+	@Test
+	void shouldTellTheCustomerThatTheVehicleIsReadyWhenTheServiceWasDone() {
+		ServiceOrder finished = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.APPROVED)
+			.build();
+
+		boolean sent = service.notifyServiceOrderFinished(customer, vehicle, finished);
+
+		assertThat(sent).isTrue();
+		verify(emailClient).send(eq("oficina@exemplo.com"), eq("maria@exemplo.com"),
+				eq("Seu veículo ABC1D23 está pronto para retirada"), anyString());
+		assertThat(sentText()).contains("Olá, Maria Silva.")
+			.contains("A ordem de serviço " + finished.getId() + " do seu veículo Fiat Argo (placa ABC1D23) foi finalizada.")
+			.contains("O serviço foi concluído. O veículo já pode ser retirado na oficina.")
+			.doesNotContain("não foi executado");
+	}
+
+	@Test
+	void shouldTellTheCustomerThatTheServiceWasNotDoneWhenTheQuoteWasRejected() {
+		ServiceOrder rejected = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.REJECTED)
+			.build();
+
+		assertThat(service.notifyServiceOrderFinished(customer, vehicle, rejected)).isTrue();
+
+		assertThat(sentText()).contains(rejected.getId().toString())
+			.contains("Fiat Argo (placa ABC1D23)")
+			.contains("Como o orçamento foi reprovado, o serviço não foi executado. "
+					+ "O veículo já pode ser retirado na oficina.")
+			.doesNotContain("O serviço foi concluído");
+	}
+
+	@Test
+	void shouldReportTheFailureWhenTheProviderRefusesTheFinishedOrderEmail() {
+		doThrow(new MailSendException("SMTP fora do ar")).when(emailClient)
+			.send(anyString(), anyString(), anyString(), anyString());
+		ServiceOrder finished = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.REJECTED)
+			.build();
+
+		assertThat(service.notifyServiceOrderFinished(customer, vehicle, finished)).isFalse();
+	}
+
+	@Test
+	void shouldNotTellTheCustomerThatAnOrderNotFinishedIsReady() {
+		assertThat(service.notifyServiceOrderFinished(customer, vehicle, awaitingApproval())).isFalse();
+		verifyNoInteractions(emailClient);
 	}
 
 	@Test
