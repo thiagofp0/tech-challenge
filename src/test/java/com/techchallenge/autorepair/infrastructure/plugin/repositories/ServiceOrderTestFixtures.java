@@ -5,30 +5,35 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
+import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
+import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
+import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Monta no banco uma OS com uma peça/insumo ou com um serviço do catálogo, para os testes
  * que dependem de "o item aparece em alguma OS" (ADR-0009) ou "o serviço aparece em
- * alguma OS" (issue #20). Enquanto o agregado {@code ServiceOrder} não existe
- * (issue #24), as linhas são inseridas direto, com documento e placa aleatórios para não
- * colidir com outros testes no banco compartilhado.
+ * alguma OS" (issue #20). As linhas são inseridas direto, sem passar pelo agregado
+ * {@code ServiceOrder}: esses testes só precisam de "existe uma OS", e uma OS recebida
+ * com peça/serviço nem seria um estado válido do agregado. Documento e placa são
+ * aleatórios para não colidir com outros testes no banco compartilhado.
  */
 public final class ServiceOrderTestFixtures {
-
-	/** Status e situação do item ainda sem enum no domínio (issues #24, #28 e #42). */
-	private static final String RECEIVED = "RECEIVED";
-	private static final String RESERVED = "RESERVED";
 
 	/** Os nomes têm "fixture" para não encobrir, no classpath dos testes, o SQL de produção. */
 	private static final String INSERT_CUSTOMER_SQL = load("insert_fixture_customer.sql");
 	private static final String INSERT_VEHICLE_SQL = load("insert_fixture_vehicle.sql");
-	private static final String INSERT_SERVICE_ORDER_SQL = load("insert_service_order.sql");
+	private static final String INSERT_EMPLOYEE_SQL = load("insert_fixture_employee.sql");
+	private static final String INSERT_REPAIR_JOB_SQL = load("insert_fixture_repair_job.sql");
+	private static final String INSERT_INVENTORY_ITEM_SQL = load("insert_fixture_inventory_item.sql");
+	private static final String INSERT_SERVICE_ORDER_SQL = load("insert_fixture_service_order.sql");
 	private static final String FIND_SERVICE_ORDER_CUSTOMER_ID_SQL = load(
 			"find_fixture_service_order_customer_id.sql");
 	private static final String INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL = load(
-			"insert_service_order_inventory_item.sql");
-	private static final String INSERT_SERVICE_ORDER_SERVICE_SQL = load("insert_service_order_service.sql");
+			"insert_fixture_service_order_inventory_item.sql");
+	private static final String INSERT_SERVICE_ORDER_SERVICE_SQL = load("insert_fixture_service_order_service.sql");
 
 	private ServiceOrderTestFixtures() {
 	}
@@ -43,7 +48,7 @@ public final class ServiceOrderTestFixtures {
 			.param("itemName", "Item da OS")
 			.param("unitPrice", BigDecimal.TEN)
 			.param("reservedQuantity", BigDecimal.ONE)
-			.param("usageStatus", RESERVED)
+			.param("usageStatus", InventoryItemUsageStatus.RESERVED.name())
 			.update();
 		return serviceOrderId;
 	}
@@ -136,7 +141,7 @@ public final class ServiceOrderTestFixtures {
 			.param("id", serviceOrderId)
 			.param("customerId", customerId)
 			.param("vehicleId", vehicleId)
-			.param("status", RECEIVED)
+			.param("status", ServiceOrderStatus.RECEIVED.name())
 			.update();
 		return serviceOrderId;
 	}
@@ -144,6 +149,32 @@ public final class ServiceOrderTestFixtures {
 	/** Cliente atendido na OS, como ficou gravado nela. */
 	public static UUID serviceOrderCustomerId(JdbcClient jdbcClient, UUID serviceOrderId) {
 		return jdbcClient.sql(FIND_SERVICE_ORDER_CUSTOMER_ID_SQL).param("id", serviceOrderId).query(UUID.class).single();
+	}
+
+	/** Cria um funcionário com o papel de mecânico e devolve o id. */
+	public static UUID insertMechanic(JdbcClient jdbcClient) {
+		UUID id = UUID.randomUUID();
+		jdbcClient.sql(INSERT_EMPLOYEE_SQL)
+			.param("id", id)
+			.param("username", "mechanic-" + id)
+			.param("role", EmployeeRole.MECHANIC.name())
+			.update();
+		return id;
+	}
+
+	/** Cria um serviço do catálogo com o id informado e um nome aleatório. */
+	public static void insertRepairJob(JdbcClient jdbcClient, UUID id) {
+		jdbcClient.sql(INSERT_REPAIR_JOB_SQL).param("id", id).param("name", "Serviço " + id).update();
+	}
+
+	/** Cria uma peça com o id informado e um nome aleatório. */
+	public static void insertInventoryItem(JdbcClient jdbcClient, UUID id) {
+		jdbcClient.sql(INSERT_INVENTORY_ITEM_SQL)
+			.param("id", id)
+			.param("name", "Peça " + id)
+			.param("type", InventoryItemType.PART.name())
+			.param("unitOfMeasure", UnitOfMeasure.UNIT.name())
+			.update();
 	}
 
 	private static String randomLetters(ThreadLocalRandom random, int count) {
