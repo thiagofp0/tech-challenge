@@ -33,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
  * meio-tempo, nada é gravado e sai uma {@link OptimisticLockingFailureException} (409 na
  * API). Depois, os serviços e as peças/insumos são apagados e regravados, como o Spring
  * Data JDBC faz com os filhos de um agregado, e o orçamento é inserido ou atualizado.
- * Tudo numa transação só.
+ * Tudo numa transação só. O hash do token de decisão do orçamento não faz parte do
+ * domínio: é gravado à parte e preservado quando o orçamento é atualizado (ADR-0026).
  */
 @Repository
 public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
@@ -50,6 +51,7 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	private static final String INSERT_INVENTORY_ITEM_SQL = load("insert_service_order_inventory_item.sql");
 	private static final String UPSERT_QUOTE_SQL = load("upsert_quote.sql");
 	private static final String DELETE_QUOTE_SQL = load("delete_quote.sql");
+	private static final String UPDATE_QUOTE_DECISION_TOKEN_HASH_SQL = load("update_quote_decision_token_hash.sql");
 	private static final String HAS_OPEN_SERVICE_ORDER_SQL = load("exists_open_service_order_by_vehicle.sql");
 
 	private final JdbcClient jdbcClient;
@@ -101,6 +103,18 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 		saveInventoryItems(serviceOrder);
 		saveQuote(serviceOrder);
 		return withVersion(serviceOrder, newVersion);
+	}
+
+	@Override
+	@Transactional
+	public void saveQuoteDecisionTokenHash(UUID serviceOrderId, String tokenHash) {
+		int updated = jdbcClient.sql(UPDATE_QUOTE_DECISION_TOKEN_HASH_SQL)
+			.param("serviceOrderId", serviceOrderId)
+			.param("tokenHash", tokenHash)
+			.update();
+		if (updated == 0) {
+			throw new IllegalStateException("A OS " + serviceOrderId + " não tem orçamento para receber o token.");
+		}
 	}
 
 	private ServiceOrder loadAggregate(ServiceOrderDbModel row) {

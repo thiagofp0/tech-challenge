@@ -5,6 +5,9 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.jayway.jsonpath.JsonPath;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -24,16 +29,22 @@ import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.repositories.ServiceOrderTestFixtures;
+import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -60,6 +71,13 @@ class ServiceOrderControllerIntegrationTest {
 
 	@Autowired
 	private ServiceOrderRepository serviceOrderRepository;
+
+	@Autowired
+	private QuoteDecisionTokens decisionTokens;
+
+	/** O provedor de e-mail é simulado: os testes conferem a mensagem entregue a ele. */
+	@MockitoBean
+	private JavaMailSender mailSender;
 
 	private String cpf;
 	private String plate;
@@ -439,17 +457,18 @@ class ServiceOrderControllerIntegrationTest {
 				.andExpect(status().isOk());
 
 			finish(orderId).andExpect(status().isOk())
-				.andExpect(jsonPath("$.id").value(orderId))
-				.andExpect(jsonPath("$.status").value("AWAITING_APPROVAL"))
-				.andExpect(jsonPath("$.mechanicId").value(mechanicId.toString()))
-				.andExpect(jsonPath("$.diagnosisFinishedAt", notNullValue()))
-				.andExpect(jsonPath("$.quote.servicesTotal.amount").value(20))
-				.andExpect(jsonPath("$.quote.partsTotal.amount").value(25))
-				.andExpect(jsonPath("$.quote.totalAmount.amount").value(45))
-				.andExpect(jsonPath("$.quote.totalAmount.currency").value("BRL"))
-				.andExpect(jsonPath("$.quote.status").value("PENDING"))
-				.andExpect(jsonPath("$.quote.generatedAt", notNullValue()))
-				.andExpect(jsonPath("$.quote.decidedAt").doesNotExist());
+				.andExpect(jsonPath("$.quoteEmailSent").value(true))
+				.andExpect(jsonPath("$.serviceOrder.id").value(orderId))
+				.andExpect(jsonPath("$.serviceOrder.status").value("AWAITING_APPROVAL"))
+				.andExpect(jsonPath("$.serviceOrder.mechanicId").value(mechanicId.toString()))
+				.andExpect(jsonPath("$.serviceOrder.diagnosisFinishedAt", notNullValue()))
+				.andExpect(jsonPath("$.serviceOrder.quote.servicesTotal.amount").value(20))
+				.andExpect(jsonPath("$.serviceOrder.quote.partsTotal.amount").value(25))
+				.andExpect(jsonPath("$.serviceOrder.quote.totalAmount.amount").value(45))
+				.andExpect(jsonPath("$.serviceOrder.quote.totalAmount.currency").value("BRL"))
+				.andExpect(jsonPath("$.serviceOrder.quote.status").value("PENDING"))
+				.andExpect(jsonPath("$.serviceOrder.quote.generatedAt", notNullValue()))
+				.andExpect(jsonPath("$.serviceOrder.quote.decidedAt").doesNotExist());
 
 			// A mudança de status e o orçamento foram gravados juntos
 			ServiceOrder saved = serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow();
@@ -458,6 +477,40 @@ class ServiceOrderControllerIntegrationTest {
 				assertThat(quote.getTotalAmount().amount()).isEqualByComparingTo("45");
 				assertThat(quote.getGeneratedAt()).isEqualTo(saved.getDiagnosisFinishedAt());
 			});
+		}
+
+		@Test
+		void shouldEmailTheQuoteToTheCustomerWithDecisionLinksWhoseTokenIsStoredOnlyAsHash() throws Exception {
+			String orderId = openOrder();
+			addItem(orderId, "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId));
+
+			finish(orderId).andExpect(status().isOk()).andExpect(jsonPath("$.quoteEmailSent").value(true));
+
+			ArgumentCaptor<SimpleMailMessage> email = ArgumentCaptor.forClass(SimpleMailMessage.class);
+			verify(mailSender).send(email.capture());
+			assertThat(email.getValue().getTo()).containsExactly("cliente@teste.com");
+			assertThat(email.getValue().getSubject()).contains(plate);
+			Matcher link = Pattern.compile("http://localhost:8080/quote-decisions/([A-Za-z0-9_-]{43})\\?decision=APPROVED")
+				.matcher(email.getValue().getText());
+			assertThat(link.find()).isTrue();
+			String token = link.group(1);
+			assertThat(ServiceOrderTestFixtures.quoteDecisionTokenHash(jdbcClient, UUID.fromString(orderId)))
+				.isEqualTo(decisionTokens.hash(token))
+				.isNotEqualTo(token);
+		}
+
+		@Test
+		void shouldKeepTheDiagnosisFinishedWhenTheEmailCannotBeSent() throws Exception {
+			String orderId = openOrder();
+			addItem(orderId, "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId));
+			doThrow(new MailSendException("SMTP fora do ar")).when(mailSender).send(any(SimpleMailMessage.class));
+
+			finish(orderId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.quoteEmailSent").value(false))
+				.andExpect(jsonPath("$.serviceOrder.status").value("AWAITING_APPROVAL"));
+
+			assertThat(serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow().getStatus())
+				.isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
 		}
 
 		@Test

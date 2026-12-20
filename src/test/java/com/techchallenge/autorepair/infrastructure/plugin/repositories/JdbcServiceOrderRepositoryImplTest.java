@@ -162,6 +162,39 @@ class JdbcServiceOrderRepositoryImplTest {
 	}
 
 	@Test
+	void shouldStoreTheDecisionTokenHashAndKeepItWhenTheOrderIsSavedAgain() {
+		ServiceOrder awaiting = repository.save(persistable(inStatus(ServiceOrderStatus.AWAITING_APPROVAL)).build());
+		String hash = "a".repeat(64);
+
+		repository.saveQuoteDecisionTokenHash(orderId, hash);
+		repository.save(withNotes(awaiting, "Cliente avisado por telefone"));
+
+		assertThat(decisionTokenHash()).isEqualTo(hash);
+	}
+
+	@Test
+	void shouldReplaceThePreviousDecisionTokenHash() {
+		repository.save(persistable(inStatus(ServiceOrderStatus.AWAITING_APPROVAL)).build());
+		repository.saveQuoteDecisionTokenHash(orderId, "a".repeat(64));
+
+		repository.saveQuoteDecisionTokenHash(orderId, "b".repeat(64));
+
+		assertThat(decisionTokenHash()).isEqualTo("b".repeat(64));
+	}
+
+	@Test
+	void shouldNotStoreADecisionTokenHashForAnOrderWithoutQuote() {
+		repository.save(persistable(inStatus(ServiceOrderStatus.IN_DIAGNOSIS)).build());
+
+		assertThatThrownBy(() -> repository.saveQuoteDecisionTokenHash(orderId, "a".repeat(64)))
+			.isInstanceOf(IllegalStateException.class);
+	}
+
+	private String decisionTokenHash() {
+		return ServiceOrderTestFixtures.quoteDecisionTokenHash(jdbcClient, orderId);
+	}
+
+	@Test
 	void shouldNotSaveAnOrderChangedByAnotherOperation() {
 		ServiceOrder saved = repository.save(ServiceOrder.open(customerId, vehicleId, "Antes", at(0)));
 		ServiceOrder first = withNotes(saved, "Primeira alteração");
@@ -228,10 +261,13 @@ class JdbcServiceOrderRepositoryImplTest {
 				QuoteStatus.APPROVED, quote.getGeneratedAt(), at(3));
 	}
 
+	/** A mesma OS, em qualquer status, só com as observações trocadas. */
 	private static ServiceOrder withNotes(ServiceOrder order, String notes) {
 		return new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(), order.getMechanicId(),
-				order.getStatus(), notes, order.getOpenedAt(), null, null, null, null, null, null, order.getRepairJobs(),
-				order.getInventoryItems(), null, order.getVersion());
+				order.getStatus(), notes, order.getOpenedAt(), order.getDiagnosisStartedAt(),
+				order.getDiagnosisFinishedAt(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
+				order.getFinishedAt(), order.getDeliveredAt(), order.getRepairJobs(), order.getInventoryItems(),
+				order.getQuote().orElse(null), order.getVersion());
 	}
 
 }

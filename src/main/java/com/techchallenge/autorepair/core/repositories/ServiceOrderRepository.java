@@ -24,4 +24,13 @@ public interface ServiceOrderRepository {
 	 */
 	ServiceOrder save(ServiceOrder serviceOrder);
 
+	/**
+	 * Grava o hash do token de decisão do orçamento da OS (ADR-0010, ADR-0026). O token é
+	 * uma credencial do cliente, como uma senha: o domínio não o carrega, e só o hash fica
+	 * gravado, junto do orçamento. Substitui um hash anterior.
+	 *
+	 * @throws IllegalStateException se a OS ainda não tem orçamento
+	 */
+	void saveQuoteDecisionTokenHash(UUID serviceOrderId, String tokenHash);
+
 }

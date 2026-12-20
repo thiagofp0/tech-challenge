@@ -1,5 +1,5 @@
 # Sobe aplicação e banco juntos: docker compose up --build
-# No desenvolvimento (./mvnw spring-boot:run), o Spring sobe apenas o serviço postgres
+# No desenvolvimento (./mvnw spring-boot:run), o Spring sobe apenas os serviços postgres e mailpit
 # (ver spring.docker.compose.start.arguments em application.yaml).
 
 services:
@@ -21,12 +21,23 @@ services:
       timeout: 5s
       retries: 10
 
+  # Provedor de e-mail do desenvolvimento (ADR-0026): recebe por SMTP e mostra as
+  # mensagens em http://localhost:8025, sem entregá-las.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: autorepair-mailpit
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
   app:
     build: .
     image: autorepair:latest
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-autorepair}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-autorepair}
@@ -36,6 +47,14 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Administrador}
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-1h}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-oficina@autorepair.local}
     ports:
       - "${APP_PORT:-8080}:8080"
     labels:

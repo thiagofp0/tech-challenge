@@ -7,8 +7,25 @@ spring:
   docker:
     compose:
       start:
-        # Em ./mvnw spring-boot:run, sobe só o banco; a aplicação roda fora do contêiner
-        arguments: postgres
+        # Em ./mvnw spring-boot:run, sobe só o banco e o Mailpit; a aplicação roda fora do contêiner
+        arguments:
+          - postgres
+          - mailpit
+  # Provedor de e-mail (ADR-0026). No desenvolvimento, o Mailpit do docker-compose
+  # (SMTP na porta 1025, caixa de entrada em http://localhost:8025).
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      # Um SMTP fora do ar não pode segurar a requisição de fim do diagnóstico
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+      "[mail.smtp.auth]": ${MAIL_SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${MAIL_SMTP_STARTTLS:false}
   web:
     # Mensagens de erro da API (messages.properties e Bean Validation) sempre em português,
     # independente do Accept-Language (ADR-0011)
@@ -28,6 +45,11 @@ app:
     jwt:
       secret: ${JWT_SECRET:}
       expiration: ${JWT_EXPIRATION:1h}
+  # E-mail do orçamento ao cliente (ADR-0026): endereço público da API, base dos links de
+  # aprovar e reprovar, e o remetente.
+  notification:
+    public-url: ${APP_PUBLIC_URL:http://localhost:8080}
+    from: ${MAIL_FROM:oficina@autorepair.local}
   # Metadados do Swagger/OpenAPI. A versão é preenchida pelo Maven a partir do pom.xml.
   openapi:
     title: Autorepair API

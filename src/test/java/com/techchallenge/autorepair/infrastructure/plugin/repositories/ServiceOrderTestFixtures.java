@@ -35,6 +35,8 @@ public final class ServiceOrderTestFixtures {
 	private static final String INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL = load(
 			"insert_fixture_service_order_inventory_item.sql");
 	private static final String INSERT_SERVICE_ORDER_SERVICE_SQL = load("insert_fixture_service_order_service.sql");
+	private static final String FIND_QUOTE_DECISION_TOKEN_HASH_SQL = load(
+			"find_fixture_quote_decision_token_hash.sql");
 
 	private ServiceOrderTestFixtures() {
 	}
@@ -160,6 +162,15 @@ public final class ServiceOrderTestFixtures {
 	/** Cliente atendido na OS, como ficou gravado nela. */
 	public static UUID serviceOrderCustomerId(JdbcClient jdbcClient, UUID serviceOrderId) {
 		return jdbcClient.sql(FIND_SERVICE_ORDER_CUSTOMER_ID_SQL).param("id", serviceOrderId).query(UUID.class).single();
+	}
+
+	/** Hash do token de decisão gravado no orçamento da OS, que o domínio não carrega; nulo se não há. */
+	public static String quoteDecisionTokenHash(JdbcClient jdbcClient, UUID serviceOrderId) {
+		return jdbcClient.sql(FIND_QUOTE_DECISION_TOKEN_HASH_SQL)
+			.param("serviceOrderId", serviceOrderId)
+			.query(String.class)
+			.optional()
+			.orElse(null);
 	}
 
 	/** Cria um funcionário com o papel de mecânico e devolve o id. */

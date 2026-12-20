@@ -8,6 +8,7 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -160,10 +161,14 @@ public class ServiceOrderController {
 					+ "mesmo passo, com a situação PENDING: o total dos serviços (preço × quantidade), o das "
 					+ "peças/insumos (preço × quantidade reservada) e o valor total. Os preços são os gravados em cada "
 					+ "item quando ele entrou na OS, não os atuais do catálogo ou do estoque (ADR-0025). Depois disso "
-					+ "nenhum item entra mais na OS.")
-	@ApiResponse(responseCode = "200", description = "Diagnóstico finalizado; devolve a OS com o orçamento.")
-	@ApiResponse(responseCode = "404", description = "OS não encontrada.", content = @Content(
-			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+					+ "nenhum item entra mais na OS. Com a OS gravada, o orçamento é enviado ao e-mail do cliente, com "
+					+ "links de aprovar e reprovar que levam um token de uso único (ADR-0026). Se o envio falhar, o "
+					+ "diagnóstico continua finalizado e quoteEmailSent vem falso.")
+	@ApiResponse(responseCode = "200",
+			description = "Diagnóstico finalizado; devolve a OS com o orçamento e se o e-mail foi enviado.")
+	@ApiResponse(responseCode = "404", description = "OS, ou o cliente ou o veículo dela, não encontrado.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "409", description = "A OS foi alterada por outra operação ao mesmo tempo.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
@@ -171,7 +176,7 @@ public class ServiceOrderController {
 			description = "Diagnóstico ainda não iniciado (OS RECEIVED, sem itens) ou já finalizado.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ServiceOrderResponseModel finishDiagnosis(@PathVariable UUID id) {
+	public FinishDiagnosisResponseModel finishDiagnosis(@PathVariable UUID id) {
 		return ServiceOrderMapper
 			.toResponse(serviceOrderApplication.finishDiagnosis(ServiceOrderMapper.toFinishDiagnosisCommand(id)));
 	}

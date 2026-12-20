@@ -11,6 +11,7 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequest
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
@@ -26,6 +27,7 @@ import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
+import com.techchallenge.autorepair.core.services.QuoteNotificationService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -62,6 +64,8 @@ public class ServiceOrderApplication {
 	static final String DIAGNOSIS_NOT_STARTED_MESSAGE = "O diagnóstico da OS ainda não foi iniciado. "
 			+ "Adicione um serviço ou uma peça antes de finalizá-lo.";
 	static final String DIAGNOSIS_ALREADY_FINISHED_MESSAGE = "O diagnóstico da OS já foi finalizado.";
+	static final String SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente da OS não encontrado.";
+	static final String SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE = "Veículo da OS não encontrado.";
 
 	private final ServiceOrderService serviceOrderService;
 	private final CustomerService customerService;
@@ -69,17 +73,20 @@ public class ServiceOrderApplication {
 	private final RepairJobService repairJobService;
 	private final InventoryItemService inventoryItemService;
 	private final TransactionService transactionService;
+	private final QuoteNotificationService quoteNotificationService;
 	private final Clock clock;
 
 	public ServiceOrderApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
 			VehicleService vehicleService, RepairJobService repairJobService,
-			InventoryItemService inventoryItemService, TransactionService transactionService, Clock clock) {
+			InventoryItemService inventoryItemService, TransactionService transactionService,
+			QuoteNotificationService quoteNotificationService, Clock clock) {
 		this.serviceOrderService = serviceOrderService;
 		this.customerService = customerService;
 		this.vehicleService = vehicleService;
 		this.repairJobService = repairJobService;
 		this.inventoryItemService = inventoryItemService;
 		this.transactionService = transactionService;
+		this.quoteNotificationService = quoteNotificationService;
 		this.clock = clock;
 	}
 
@@ -206,8 +213,15 @@ public class ServiceOrderApplication {
 	 * uma só instância nova da OS. Como o orçamento é entidade interna do agregado, a
 	 * gravação da OS já leva tudo numa transação (ADR-0006); nenhum outro agregado muda. O
 	 * mecânico responsável não muda: qualquer funcionário pode finalizar na fase 1.
+	 * <p>
+	 * Depois de gravada a OS, a política "Quando orçamento da OS é gerado, enviar
+	 * notificação para o email do cliente solicitando aprovação" manda o orçamento ao
+	 * cliente pelo {@link QuoteNotificationService}. O envio fica fora da transação
+	 * (ADR-0006, ADR-0026): uma falha do provedor não desfaz o fim do diagnóstico e só
+	 * aparece no resultado. O cliente e o veículo, que o e-mail cita, são lidos antes da
+	 * gravação.
 	 */
-	public ServiceOrder finishDiagnosis(FinishDiagnosisCommand command) {
+	public FinishDiagnosisResult finishDiagnosis(FinishDiagnosisCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
 		if (order.getStatus() == ServiceOrderStatus.RECEIVED) {
 			throw new DomainException(DIAGNOSIS_NOT_STARTED_MESSAGE);
@@ -215,12 +229,18 @@ public class ServiceOrderApplication {
 		if (order.getStatus() != ServiceOrderStatus.IN_DIAGNOSIS) {
 			throw new DomainException(DIAGNOSIS_ALREADY_FINISHED_MESSAGE);
 		}
+		Customer customer = customerService.findCustomer(order.getCustomerId())
+			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE));
+		Vehicle vehicle = vehicleService.findVehicle(order.getVehicleId())
+			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE));
 		Instant now = clock.instant();
 		Quote quote = Quote.generate(order.getId(), order.getRepairJobs(), order.getInventoryItems(), now);
-		return serviceOrderService.save(new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(),
-				order.getMechanicId(), ServiceOrderStatus.AWAITING_APPROVAL, order.getNotes(), order.getOpenedAt(),
-				order.getDiagnosisStartedAt(), now, null, null, null, null, order.getRepairJobs(),
-				order.getInventoryItems(), quote, order.getVersion()));
+		ServiceOrder awaitingApproval = serviceOrderService.save(new ServiceOrder(order.getId(),
+				order.getCustomerId(), order.getVehicleId(), order.getMechanicId(), ServiceOrderStatus.AWAITING_APPROVAL,
+				order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(), now, null, null, null, null,
+				order.getRepairJobs(), order.getInventoryItems(), quote, order.getVersion()));
+		boolean sent = quoteNotificationService.sendQuoteForApproval(customer, vehicle, awaitingApproval);
+		return new FinishDiagnosisResult(awaitingApproval, sent);
 	}
 
 	/** As linhas de peças/insumos da OS com a reserva nova: somada à linha do item, ou numa linha nova. */
