@@ -181,11 +181,11 @@ Restrições da tabela:
 | `id` | `UUID` | **PK** | Identificador da OS. |
 | `customer_id` | `UUID` | `NOT NULL`, **FK** → `customer(id)` `RESTRICT` | Cliente atendido. Guarda o dono do veículo no dia da abertura. |
 | `vehicle_id` | `UUID` | `NOT NULL`, **FK** → `vehicle(id)` `RESTRICT` | Veículo em que o serviço é feito. |
-| `mechanic_id` | `UUID` | nulo, **FK** → `app_user(id)` `RESTRICT` | Mecânico responsável pela OS. Fica nulo enquanto a OS está `RECEIVED` e é preenchido quando um mecânico inicia o diagnóstico. O domínio garante que o usuário tem o papel `MECHANIC`. |
+| `mechanic_id` | `UUID` | nulo, **FK** → `app_user(id)` `RESTRICT` | Mecânico responsável pela OS. Fica nulo enquanto a OS está `RECEIVED` e é preenchido quando o diagnóstico começa: é o funcionário que adicionou o primeiro item à OS ([ADR-0022](adr/0022-diagnostico-iniciado-pelo-primeiro-item.md)). Na fase 1 o papel do funcionário não é conferido. |
 | `status` | `VARCHAR(20)` | `NOT NULL`, `CHECK IN ('RECEIVED','IN_DIAGNOSIS','AWAITING_APPROVAL','IN_PROGRESS','FINISHED','DELIVERED')` | Status atual da OS. Só muda pelas políticas do agregado. |
 | `notes` | `TEXT` | opcional | Relato do cliente na abertura (ex.: "barulho ao frear"). O domínio aceita até 2000 caracteres. |
 | `opened_at` | `TIMESTAMPTZ` | `NOT NULL` | Abertura da OS, quando ela passa a `RECEIVED`. |
-| `diagnosis_started_at` | `TIMESTAMPTZ` | nulo | Início do diagnóstico, quando ela passa a `IN_DIAGNOSIS`. |
+| `diagnosis_started_at` | `TIMESTAMPTZ` | nulo | Início do diagnóstico, quando ela passa a `IN_DIAGNOSIS`: o momento em que o primeiro item é adicionado à OS (ADR-0022). |
 | `diagnosis_finished_at` | `TIMESTAMPTZ` | nulo | Fim do diagnóstico, quando passa a `AWAITING_APPROVAL` e o orçamento é gerado. |
 | `execution_started_at` | `TIMESTAMPTZ` | nulo | Início da execução (`IN_PROGRESS`). Fica nulo se o orçamento for reprovado. |
 | `execution_finished_at` | `TIMESTAMPTZ` | nulo | Fim da execução. Junto com o início, alimenta o tempo médio de execução. |
@@ -357,7 +357,8 @@ Confirmadas em 2026-12-03:
    sozinho: exclui o serviço nunca usado e inativa o já usado, respondendo 204 nos
    dois casos; `POST /repair-jobs/{id}/activation` o reativa.
 2. **Mecânico responsável:** registrado em `service_order.mechanic_id`, com FK para
-   `app_user`.
+   `app_user`. É o funcionário que adiciona o primeiro item à OS, o que inicia o
+   diagnóstico (ADR-0022).
 3. **Quantidades de estoque em `NUMERIC(10,3)`:** permitem insumos fracionados
    (ex.: 4,5 litros de óleo), com a unidade definida em
    `inventory_item.unit_of_measure`. A quantidade de um serviço na OS continua

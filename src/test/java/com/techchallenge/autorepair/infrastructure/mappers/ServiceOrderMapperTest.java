@@ -10,6 +10,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -24,6 +26,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequest;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequest;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponse;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
@@ -70,6 +73,54 @@ class ServiceOrderMapperTest {
 		assertThat(response.status()).isEqualTo(ServiceOrderStatus.RECEIVED);
 		assertThat(response.notes()).isEqualTo(order.getNotes());
 		assertThat(response.openedAt()).isEqualTo(Instant.parse("2026-12-19T10:00:00Z"));
+		assertThat(response.mechanicId()).isNull();
+		assertThat(response.diagnosisStartedAt()).isNull();
+		assertThat(response.requestedRepairJobs()).isEmpty();
+		assertThat(response.unrequestedRepairJobs()).isEmpty();
+	}
+
+	@Test
+	void shouldMapTheAddRepairJobRequestToTheRequestedAndUnrequestedCommands() {
+		UUID repairJobId = UUID.randomUUID();
+		AddRepairJobRequest request = new AddRepairJobRequest(repairJobId, null);
+
+		AddRequestedRepairJobCommand requested = ServiceOrderMapper.toAddRequestedRepairJobCommand(ID, request,
+				MECHANIC_ID);
+		AddUnrequestedRepairJobCommand unrequested = ServiceOrderMapper.toAddUnrequestedRepairJobCommand(ID,
+				new AddRepairJobRequest(repairJobId, 2), MECHANIC_ID);
+
+		assertThat(requested).isEqualTo(new AddRequestedRepairJobCommand(ID, repairJobId, 1, MECHANIC_ID));
+		assertThat(unrequested).isEqualTo(new AddUnrequestedRepairJobCommand(ID, repairJobId, 2, MECHANIC_ID));
+	}
+
+	@Test
+	void shouldSeparateTheRequestedAndUnrequestedRepairJobsInTheResponse() {
+		ServiceOrderDbModel row = new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, MECHANIC_ID,
+				ServiceOrderStatus.IN_DIAGNOSIS, null, OPENED_AT, OPENED_AT.plusHours(1), null, null, null, null, null,
+				1);
+		ServiceOrderRepairJobDbModel oilChange = new ServiceOrderRepairJobDbModel(UUID.randomUUID(),
+				UUID.randomUUID(), "Troca de óleo", new BigDecimal("120.000"), 1, true, OPENED_AT.plusHours(1));
+		ServiceOrderRepairJobDbModel alignment = new ServiceOrderRepairJobDbModel(UUID.randomUUID(),
+				UUID.randomUUID(), "Alinhamento", new BigDecimal("80.000"), 2, false, OPENED_AT.plusHours(1));
+
+		ServiceOrderResponse response = ServiceOrderMapper
+			.toResponse(ServiceOrderMapper.toDomain(row, List.of(oilChange, alignment), List.of(), null));
+
+		assertThat(response.mechanicId()).isEqualTo(MECHANIC_ID);
+		assertThat(response.diagnosisStartedAt()).isEqualTo(Instant.parse("2026-12-19T11:00:00Z"));
+		assertThat(response.requestedRepairJobs()).singleElement().satisfies(job -> {
+			assertThat(job.id()).isEqualTo(oilChange.id());
+			assertThat(job.repairJobId()).isEqualTo(oilChange.repairJobId());
+			assertThat(job.name()).isEqualTo("Troca de óleo");
+			assertThat(job.quantity()).isEqualTo(1);
+		});
+		assertThat(response.unrequestedRepairJobs()).singleElement().satisfies(job -> {
+			assertThat(job.name()).isEqualTo("Alinhamento");
+			assertThat(job.unitPrice().amount()).isEqualByComparingTo("80");
+			assertThat(job.unitPrice().currency()).isEqualTo("BRL");
+			assertThat(job.totalPrice().amount()).isEqualByComparingTo("160");
+			assertThat(job.addedAt()).isEqualTo(Instant.parse("2026-12-19T11:00:00Z"));
+		});
 	}
 
 	@Test

@@ -3,6 +3,8 @@ package com.techchallenge.autorepair.core.domain.commands.serviceorder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.UUID;
+
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
@@ -18,6 +20,9 @@ class ServiceOrderCommandsTest {
 
 	private static final CustomerDocument DOCUMENT = CustomerDocument.of(DocumentType.CPF, "52998224725");
 	private static final LicensePlate PLATE = LicensePlate.of("ABC1D23");
+	private static final UUID ORDER_ID = UUID.randomUUID();
+	private static final UUID REPAIR_JOB_ID = UUID.randomUUID();
+	private static final UUID EMPLOYEE_ID = UUID.randomUUID();
 
 	@Nested
 	class OpenServiceOrder {
@@ -58,6 +63,94 @@ class ServiceOrderCommandsTest {
 			assertThatThrownBy(() -> new OpenServiceOrderCommand(DOCUMENT, PLATE, "n".repeat(2001)))
 				.isInstanceOf(DomainException.class)
 				.hasMessage("As observações da OS devem ter no máximo 2000 caracteres.");
+		}
+
+	}
+
+	@Nested
+	class AddRequestedRepairJob {
+
+		@Test
+		void shouldKeepTheOrderTheRepairJobTheQuantityAndTheEmployee() {
+			AddRequestedRepairJobCommand command = AddRequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, 2,
+					EMPLOYEE_ID);
+
+			assertThat(command.serviceOrderId()).isEqualTo(ORDER_ID);
+			assertThat(command.repairJobId()).isEqualTo(REPAIR_JOB_ID);
+			assertThat(command.quantity()).isEqualTo(2);
+			assertThat(command.employeeId()).isEqualTo(EMPLOYEE_ID);
+		}
+
+		@Test
+		void shouldAddASingleRepairJobWhenTheQuantityIsAbsent() {
+			assertThat(AddRequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, null, EMPLOYEE_ID).quantity())
+				.isEqualTo(1);
+		}
+
+		@ParameterizedTest
+		@ValueSource(ints = { 0, -1 })
+		void shouldRequireAPositiveQuantity(int quantity) {
+			assertThatThrownBy(() -> AddRequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, quantity, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade do serviço na OS deve ser maior que zero.");
+			assertThatThrownBy(() -> new AddRequestedRepairJobCommand(ORDER_ID, REPAIR_JOB_ID, quantity, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade do serviço na OS deve ser maior que zero.");
+		}
+
+		@Test
+		void shouldRequireTheIds() {
+			assertThatThrownBy(() -> AddRequestedRepairJobCommand.of(null, REPAIR_JOB_ID, 1, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+			assertThatThrownBy(() -> AddRequestedRepairJobCommand.of(ORDER_ID, null, 1, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O serviço do catálogo é obrigatório.");
+			assertThatThrownBy(() -> AddRequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, 1, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
+		}
+
+	}
+
+	@Nested
+	class AddUnrequestedRepairJob {
+
+		@Test
+		void shouldKeepTheOrderTheRepairJobTheQuantityAndTheEmployee() {
+			AddUnrequestedRepairJobCommand command = AddUnrequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, 3,
+					EMPLOYEE_ID);
+
+			assertThat(command.serviceOrderId()).isEqualTo(ORDER_ID);
+			assertThat(command.repairJobId()).isEqualTo(REPAIR_JOB_ID);
+			assertThat(command.quantity()).isEqualTo(3);
+			assertThat(command.employeeId()).isEqualTo(EMPLOYEE_ID);
+		}
+
+		@Test
+		void shouldAddASingleRepairJobWhenTheQuantityIsAbsent() {
+			assertThat(AddUnrequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, null, EMPLOYEE_ID).quantity())
+				.isEqualTo(1);
+		}
+
+		@Test
+		void shouldRequireAPositiveQuantity() {
+			assertThatThrownBy(() -> AddUnrequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, 0, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade do serviço na OS deve ser maior que zero.");
+		}
+
+		@Test
+		void shouldRequireTheIds() {
+			assertThatThrownBy(() -> AddUnrequestedRepairJobCommand.of(null, REPAIR_JOB_ID, 1, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+			assertThatThrownBy(() -> AddUnrequestedRepairJobCommand.of(ORDER_ID, null, 1, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O serviço do catálogo é obrigatório.");
+			assertThatThrownBy(() -> AddUnrequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, 1, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
 		}
 
 	}

@@ -27,6 +27,7 @@ public final class ServiceOrderTestFixtures {
 	private static final String INSERT_VEHICLE_SQL = load("insert_fixture_vehicle.sql");
 	private static final String INSERT_EMPLOYEE_SQL = load("insert_fixture_employee.sql");
 	private static final String INSERT_REPAIR_JOB_SQL = load("insert_fixture_repair_job.sql");
+	private static final String DEACTIVATE_REPAIR_JOB_SQL = load("deactivate_fixture_repair_job.sql");
 	private static final String INSERT_INVENTORY_ITEM_SQL = load("insert_fixture_inventory_item.sql");
 	private static final String INSERT_SERVICE_ORDER_SQL = load("insert_fixture_service_order.sql");
 	private static final String FIND_SERVICE_ORDER_CUSTOMER_ID_SQL = load(
@@ -175,6 +176,12 @@ public final class ServiceOrderTestFixtures {
 	/** Cria um serviço do catálogo com o id informado e um nome aleatório. */
 	public static void insertRepairJob(JdbcClient jdbcClient, UUID id) {
 		jdbcClient.sql(INSERT_REPAIR_JOB_SQL).param("id", id).param("name", "Serviço " + id).update();
+	}
+
+	/** Cria um serviço do catálogo inativo com o id informado. */
+	public static void insertInactiveRepairJob(JdbcClient jdbcClient, UUID id) {
+		insertRepairJob(jdbcClient, id);
+		jdbcClient.sql(DEACTIVATE_REPAIR_JOB_SQL).param("id", id).update();
 	}
 
 	/** Cria uma peça com o id informado e um nome aleatório. */

@@ -1,5 +1,6 @@
 package com.techchallenge.autorepair.infrastructure.plugin.services;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -20,6 +21,11 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 
 	public ServiceOrderServiceImpl(ServiceOrderRepository serviceOrderRepository) {
 		this.serviceOrderRepository = serviceOrderRepository;
+	}
+
+	@Override
+	public Optional<ServiceOrder> findServiceOrder(UUID id) {
+		return serviceOrderRepository.findById(id);
 	}
 
 	@Override

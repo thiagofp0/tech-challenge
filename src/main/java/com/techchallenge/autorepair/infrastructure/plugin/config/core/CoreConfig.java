@@ -48,8 +48,9 @@ public class CoreConfig {
 	/** A data de abertura e dos demais marcos da OS vem do relógio do sistema, em UTC. */
 	@Bean
 	ServiceOrderApplication serviceOrderApplication(ServiceOrderService serviceOrderService,
-			CustomerService customerService, VehicleService vehicleService) {
-		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, Clock.systemUTC());
+			CustomerService customerService, VehicleService vehicleService, RepairJobService repairJobService) {
+		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, repairJobService,
+				Clock.systemUTC());
 	}
 
 	@Bean

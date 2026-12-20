@@ -38,3 +38,4 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0019](0019-entidades-sem-operacoes.md) | Entidades imutáveis e sem operações; regras de transição na Application | Aceita | 2026-12-16 |
 | [0020](0020-comandos-agrupados-por-assunto.md) | Command Objects agrupados em subpastas por assunto | Aceita | 2026-12-16 |
 | [0021](0021-servico-do-catalogo-como-repair-job.md) | Serviço do catálogo traduzido como RepairJob | Aceita | 2026-12-16 |
+| [0022](0022-diagnostico-iniciado-pelo-primeiro-item.md) | Diagnóstico iniciado pela inclusão do primeiro item da OS | Aceita | 2026-12-19 |
