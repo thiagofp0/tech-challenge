@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
+import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FieldErrorResponseModel;
 import lombok.extern.slf4j.Slf4j;
@@ -42,10 +43,28 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final String ERRORS_PROPERTY = "errors";
+	private static final String CURRENT_STATUS_PROPERTY = "currentStatus";
+	private static final String ATTEMPTED_ACTION_PROPERTY = "attemptedAction";
+	private static final String BUSINESS_RULE_TITLE = "Regra de negócio violada";
 
 	@ExceptionHandler(DomainException.class)
 	ResponseEntity<Object> handleDomainException(DomainException ex, WebRequest request) {
-		return problem(ex, HttpStatus.UNPROCESSABLE_CONTENT, "Regra de negócio violada", ex.getMessage(), request);
+		return problem(ex, HttpStatus.UNPROCESSABLE_CONTENT, BUSINESS_RULE_TITLE, ex.getMessage(), request);
+	}
+
+	/**
+	 * Transição fora da máquina de estados da OS (issue #33): o mesmo 422 das regras de
+	 * negócio, com o status atual e a ação tentada em campos próprios, para o cliente da
+	 * API não depender do texto do {@code detail}.
+	 */
+	@ExceptionHandler(InvalidServiceOrderTransitionException.class)
+	ResponseEntity<Object> handleInvalidServiceOrderTransition(InvalidServiceOrderTransitionException ex,
+			WebRequest request) {
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
+		body.setTitle(BUSINESS_RULE_TITLE);
+		body.setProperty(CURRENT_STATUS_PROPERTY, ex.getCurrentStatus());
+		body.setProperty(ATTEMPTED_ACTION_PROPERTY, ex.getAttemptedAction());
+		return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.UNPROCESSABLE_CONTENT, request);
 	}
 
 	@ExceptionHandler(NotFoundException.class)

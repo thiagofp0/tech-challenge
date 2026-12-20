@@ -55,8 +55,11 @@ public class ServiceOrderController {
 			+ "IN_DIAGNOSIS e o funcionário do token passa a ser o mecânico responsável (ADR-0022).";
 	private static final String ADD_REPAIR_JOB_NOT_FOUND = "OS ou serviço do catálogo não encontrado.";
 	private static final String ADD_REPAIR_JOB_CONFLICT = "A OS foi alterada por outra operação ao mesmo tempo.";
+	/** Complemento do 422 das ações que movem a OS pela máquina de estados (issue #33). */
+	private static final String INVALID_TRANSITION_NOTE = " Quando a ação não pode partir do status atual da OS, o "
+			+ "corpo traz também currentStatus (status atual) e attemptedAction (ação tentada).";
 	private static final String ADD_REPAIR_JOB_RULE_VIOLATED = "OS depois do fim do diagnóstico, serviço inativo "
-			+ "ou serviço que já está na OS.";
+			+ "ou serviço que já está na OS." + INVALID_TRANSITION_NOTE;
 
 	private final ServiceOrderApplication serviceOrderApplication;
 
@@ -146,7 +149,7 @@ public class ServiceOrderController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422",
 			description = "OS depois do fim do diagnóstico, estoque insuficiente ou quantidade fracionada de um item "
-					+ "controlado por unidade.",
+					+ "controlado por unidade." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public ServiceOrderResponseModel addInventoryItem(@PathVariable UUID id,
@@ -174,7 +177,8 @@ public class ServiceOrderController {
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422",
-			description = "Diagnóstico ainda não iniciado (OS RECEIVED, sem itens) ou já finalizado.",
+			description = "Diagnóstico ainda não iniciado (OS RECEIVED, sem itens) ou já finalizado."
+					+ INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public FinishDiagnosisResponseModel finishDiagnosis(@PathVariable UUID id) {
@@ -195,7 +199,7 @@ public class ServiceOrderController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422",
 			description = "Diagnóstico ainda não finalizado, orçamento ainda não aprovado, execução já iniciada ou OS "
-					+ "já finalizada.",
+					+ "já finalizada." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public ServiceOrderResponseModel startExecution(@PathVariable UUID id) {
@@ -219,7 +223,8 @@ public class ServiceOrderController {
 	@ApiResponse(responseCode = "409", description = "A OS ou um item foi alterado por outra operação ao mesmo tempo.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	@ApiResponse(responseCode = "422", description = "Execução ainda não iniciada ou OS já finalizada.",
+	@ApiResponse(responseCode = "422",
+			description = "Execução ainda não iniciada ou OS já finalizada." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public FinishExecutionResponseModel finishExecution(@PathVariable UUID id) {
@@ -238,7 +243,8 @@ public class ServiceOrderController {
 	@ApiResponse(responseCode = "409", description = "A OS foi alterada por outra operação ao mesmo tempo.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	@ApiResponse(responseCode = "422", description = "OS ainda não finalizada ou veículo já entregue.",
+	@ApiResponse(responseCode = "422",
+			description = "OS ainda não finalizada ou veículo já entregue." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public ServiceOrderResponseModel deliverVehicle(@PathVariable UUID id) {

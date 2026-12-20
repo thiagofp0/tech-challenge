@@ -11,8 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
+import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -56,6 +59,19 @@ class GlobalExceptionHandlerTest {
 			.andExpect(jsonPath("$.title").value("Regra de negócio violada"))
 			.andExpect(jsonPath("$.detail").value("A OS não pode passar de RECEIVED para FINISHED."))
 			.andExpect(jsonPath("$.instance").value("/test/domain"));
+	}
+
+	@Test
+	void invalidServiceOrderTransitionBecomes422WithTheStatusAndTheAction() throws Exception {
+		mockMvc.perform(get("/test/invalid-transition"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.title").value("Regra de negócio violada"))
+			.andExpect(jsonPath("$.detail").value("Não é possível finalizar o diagnóstico: a OS está com status "
+					+ "\"Recebida\". O diagnóstico ainda não foi iniciado."))
+			.andExpect(jsonPath("$.currentStatus").value("RECEIVED"))
+			.andExpect(jsonPath("$.attemptedAction").value("FINISH_DIAGNOSIS"))
+			.andExpect(jsonPath("$.instance").value("/test/invalid-transition"));
 	}
 
 	@Test
@@ -174,6 +190,12 @@ class GlobalExceptionHandlerTest {
 		@GetMapping("/domain")
 		void domain() {
 			throw new DomainException("A OS não pode passar de RECEIVED para FINISHED.");
+		}
+
+		@GetMapping("/invalid-transition")
+		void invalidTransition() {
+			throw new InvalidServiceOrderTransitionException(ServiceOrderStatus.RECEIVED,
+					ServiceOrderAction.FINISH_DIAGNOSIS, "O diagnóstico ainda não foi iniciado.");
 		}
 
 		@GetMapping("/not-found")
