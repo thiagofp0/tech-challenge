@@ -26,6 +26,14 @@ public record ServiceOrderResponseModel(
 				example = "2026-12-19T14:00:00Z") Instant diagnosisStartedAt,
 		@Schema(description = "Data e hora do fim do diagnóstico, em UTC; nula até o diagnóstico ser finalizado.",
 				example = "2026-12-19T15:00:00Z") Instant diagnosisFinishedAt,
+		@Schema(description = "Data e hora do início da execução, em UTC; nula até a execução começar e numa OS "
+				+ "com o orçamento reprovado.", example = "2026-12-20T09:00:00Z") Instant executionStartedAt,
+		@Schema(description = "Data e hora do fim da execução, em UTC; nula até a execução terminar e numa OS com o "
+				+ "orçamento reprovado.", example = "2026-12-20T12:00:00Z") Instant executionFinishedAt,
+		@Schema(description = "Data e hora da finalização da OS (FINISHED), em UTC, pelo serviço concluído ou pelo "
+				+ "orçamento reprovado; nula antes dela.", example = "2026-12-20T12:00:00Z") Instant finishedAt,
+		@Schema(description = "Data e hora da entrega do veículo ao cliente (DELIVERED), em UTC; nula antes dela.",
+				example = "2026-12-20T17:00:00Z") Instant deliveredAt,
 		@Schema(description = "Serviços que o cliente pediu.") List<ServiceOrderRepairJobResponseModel> requestedRepairJobs,
 		@Schema(description = "Serviços que o mecânico encontrou como necessários, sem o cliente ter pedido.")
 		List<ServiceOrderRepairJobResponseModel> unrequestedRepairJobs,

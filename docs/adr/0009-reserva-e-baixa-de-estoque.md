@@ -50,6 +50,9 @@ Regras complementares (não explícitas no board, confirmadas em 2026-12-03):
 
 - **Momento de usar/não usar:** a reserva é feita no diagnóstico, e o uso ou não
   uso de cada item é decidido durante a execução (`IN_PROGRESS`).
+- **Fim da execução:** as peças/insumos ainda reservados não foram usados e têm a
+  reserva liberada ([ADR-0028](0028-fim-da-execucao-libera-reservas-nao-utilizadas.md),
+  2026-12-20).
 - **Orçamento reprovado:** nada é executado, então todas as reservas da OS são
   liberadas, sem alterar a quantidade em mãos.
 - **Exclusão de item:** um `InventoryItem` com reservas ou que aparece em alguma OS

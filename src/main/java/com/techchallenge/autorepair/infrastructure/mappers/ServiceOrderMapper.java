@@ -7,11 +7,15 @@ import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
+import com.techchallenge.autorepair.core.application.FinishExecutionResult;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
@@ -24,6 +28,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInven
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderInventoryItemResponseModel;
@@ -84,10 +89,30 @@ public final class ServiceOrderMapper {
 		return new FinishDiagnosisResponseModel(toResponse(result.serviceOrder()), result.quoteSentToCustomer());
 	}
 
+	/** Converte o pedido no comando "Inicia serviço no sistema", que não tem corpo. */
+	public static StartExecutionCommand toStartExecutionCommand(UUID serviceOrderId) {
+		return new StartExecutionCommand(serviceOrderId);
+	}
+
+	/** Converte o pedido no comando "Finaliza o serviço no veículo", que não tem corpo. */
+	public static FinishExecutionCommand toFinishExecutionCommand(UUID serviceOrderId) {
+		return new FinishExecutionCommand(serviceOrderId);
+	}
+
+	/** Converte o pedido no comando "Sinaliza que veículo foi entregue no sistema", que não tem corpo. */
+	public static DeliverVehicleCommand toDeliverVehicleCommand(UUID serviceOrderId) {
+		return new DeliverVehicleCommand(serviceOrderId);
+	}
+
+	public static FinishExecutionResponseModel toResponse(FinishExecutionResult result) {
+		return new FinishExecutionResponseModel(toResponse(result.serviceOrder()), result.customerNotified());
+	}
+
 	public static ServiceOrderResponseModel toResponse(ServiceOrder order) {
 		return new ServiceOrderResponseModel(order.getId(), order.getCustomerId(), order.getVehicleId(),
 				order.getMechanicId(), order.getStatus(), order.getNotes(), order.getOpenedAt(),
-				order.getDiagnosisStartedAt(), order.getDiagnosisFinishedAt(),
+				order.getDiagnosisStartedAt(), order.getDiagnosisFinishedAt(), order.getExecutionStartedAt(),
+				order.getExecutionFinishedAt(), order.getFinishedAt(), order.getDeliveredAt(),
 				order.getRequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
 				order.getUnrequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
 				order.getInventoryItems().stream().map(ServiceOrderMapper::toResponse).toList(),

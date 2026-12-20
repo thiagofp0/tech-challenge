@@ -91,6 +91,10 @@ se chamar `CustomerNotificationService`, com `sendQuoteForApproval` e
 Hoje só a reprovação do orçamento (ADR-0027) finaliza a OS; o fim da execução (issues #32
 e #34) vai chamar o mesmo método.
 
+Na issue #32, `ServiceOrderApplication.finishExecution` passou a chamar
+`notifyServiceOrderFinished` depois de gravar a OS finalizada, e a API devolve o
+resultado em `finishedOrderEmailSent` (ADR-0028).
+
 ## Referências
 
 - [Event Storming](../ddd/Event%20Storming%20-%20Pós-Tech.pdf), fluxos de criação da OS e de acompanhamento.

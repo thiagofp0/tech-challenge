@@ -10,9 +10,12 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInvento
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -40,7 +43,10 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * Casos de uso da ordem de serviço (fluxo 1 do Event Storming): a abertura ("Inicializa
  * ordem de serviço", que leva a OS ao status {@code RECEIVED}) e a inclusão dos serviços
  * solicitados e não solicitados pelo cliente e das peças/insumos, que inicia o diagnóstico
- * (ADR-0022), e o fim do diagnóstico, que gera o orçamento.
+ * (ADR-0022), o fim do diagnóstico, que gera o orçamento, a decisão do cliente sobre o
+ * orçamento, o início e o fim da execução e a entrega do veículo. Cada comando leva a OS
+ * ao status seguinte da máquina de estados (ADR-0006) e recusa os status de onde ela não
+ * pode partir.
  * <p>
  * Recebe os comandos já válidos (ADR-0017) e confere as regras que dependem dos dados
  * gravados. Cliente, veículo, serviço do catálogo e peça/insumo são outros agregados,
@@ -72,6 +78,14 @@ public class ServiceOrderApplication {
 	static final String INVALID_DECISION_LINK_MESSAGE = "Link de decisão inválido.";
 	static final String QUOTE_ALREADY_APPROVED_MESSAGE = "O orçamento desta OS já foi aprovado.";
 	static final String QUOTE_ALREADY_REJECTED_MESSAGE = "O orçamento desta OS já foi reprovado.";
+	static final String DIAGNOSIS_NOT_FINISHED_MESSAGE = "O diagnóstico da OS ainda não foi finalizado.";
+	static final String QUOTE_NOT_APPROVED_MESSAGE = "O orçamento da OS ainda não foi aprovado pelo cliente.";
+	static final String EXECUTION_ALREADY_STARTED_MESSAGE = "A execução da OS já foi iniciada.";
+	static final String EXECUTION_NOT_STARTED_MESSAGE = "A execução da OS ainda não foi iniciada.";
+	static final String SERVICE_ORDER_ALREADY_FINISHED_MESSAGE = "A OS já foi finalizada.";
+	static final String SERVICE_ORDER_NOT_FINISHED_MESSAGE = "O veículo só pode ser entregue depois de a OS ser "
+			+ "finalizada.";
+	static final String VEHICLE_ALREADY_DELIVERED_MESSAGE = "O veículo desta OS já foi entregue.";
 
 	private final ServiceOrderService serviceOrderService;
 	private final CustomerService customerService;
@@ -303,22 +317,130 @@ public class ServiceOrderApplication {
 			return serviceOrderService.save(withQuote(order, ServiceOrderStatus.AWAITING_APPROVAL,
 					order.getInventoryItems(), decided, null));
 		}
-		List<ServiceOrderInventoryItem> released = order.getInventoryItems()
-			.stream()
-			.map(line -> new ServiceOrderInventoryItem(line.getId(), line.getInventoryItemId(), line.getName(),
-					line.getUnitPrice(), line.getReservedQuantity(), null, InventoryItemUsageStatus.RELEASED,
-					line.getAddedAt(), now))
-			.toList();
-		List<InventoryItem> stockReleased = order.getInventoryItems().stream().map(this::releaseReservation).toList();
+		List<InventoryItem> stockReleased = stockWithoutPendingReservations(order);
 		Customer customer = findCustomerOf(order);
 		Vehicle vehicle = findVehicleOf(order);
-		ServiceOrder finished = withQuote(order, ServiceOrderStatus.FINISHED, released, decided, now);
-		ServiceOrder saved = transactionService.inTransaction(() -> {
-			stockReleased.forEach(inventoryItemService::save);
-			return serviceOrderService.save(finished);
-		});
+		ServiceOrder finished = withQuote(order, ServiceOrderStatus.FINISHED,
+				releasePendingReservations(order, now), decided, now);
+		ServiceOrder saved = saveWithStock(finished, stockReleased);
 		customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
 		return saved;
+	}
+
+	/**
+	 * "Inicia serviço no sistema" (fluxo 1.7) → evento "Serviço iniciado no sistema" →
+	 * política "Quando o serviço é iniciado no sistema o status da OS é mudado para Em
+	 * Execução". Só uma OS aguardando com o orçamento aprovado pelo cliente pode começar a
+	 * execução; antes disso, ou depois de ela começar, o comando é recusado. Registra o
+	 * início da execução, que com o fim alimenta o tempo médio de execução. As peças/insumos
+	 * continuam reservados até o mecânico usá-los ou não (ADR-0009). O mecânico responsável
+	 * não muda: qualquer funcionário pode iniciar na fase 1.
+	 */
+	public ServiceOrder startExecution(StartExecutionCommand command) {
+		ServiceOrder order = findExisting(command.serviceOrderId());
+		if (order.getStatus().isAtOrAfter(ServiceOrderStatus.FINISHED)) {
+			throw new DomainException(SERVICE_ORDER_ALREADY_FINISHED_MESSAGE);
+		}
+		if (order.getStatus() == ServiceOrderStatus.IN_PROGRESS) {
+			throw new DomainException(EXECUTION_ALREADY_STARTED_MESSAGE);
+		}
+		if (order.getStatus() != ServiceOrderStatus.AWAITING_APPROVAL) {
+			throw new DomainException(DIAGNOSIS_NOT_FINISHED_MESSAGE);
+		}
+		Quote quote = order.getQuote().orElseThrow();
+		if (quote.getStatus() != QuoteStatus.APPROVED) {
+			throw new DomainException(QUOTE_NOT_APPROVED_MESSAGE);
+		}
+		return serviceOrderService.save(nextState(order, ServiceOrderStatus.IN_PROGRESS, order.getInventoryItems(),
+				quote, clock.instant(), null, null, null));
+	}
+
+	/**
+	 * "Finaliza o serviço no veículo" (fluxo 1.7) → evento "Serviço finalizado" → política
+	 * "Quando o serviço é finalizado no sistema, o status da OS muda para Finalizada". Só
+	 * uma OS em execução pode ser finalizada. O fim da execução e a finalização são o mesmo
+	 * momento.
+	 * <p>
+	 * As peças/insumos que continuam reservados não foram usados no serviço: a reserva de
+	 * cada um é liberada (ADR-0028), como na reprovação. A linha vira {@code RELEASED} e a
+	 * quantidade reservada do estoque diminui, sem mudar a quantidade em mãos. A OS e o
+	 * estoque são gravados na mesma transação (ADR-0024).
+	 * <p>
+	 * Depois da transação, a política "Quando o serviço é Finalizado, o cliente é notificado
+	 * por email" avisa o cliente de que o veículo pode ser retirado (fluxo 1.9). Uma falha
+	 * do provedor não desfaz a finalização (ADR-0026) e só aparece no resultado.
+	 */
+	public FinishExecutionResult finishExecution(FinishExecutionCommand command) {
+		ServiceOrder order = findExisting(command.serviceOrderId());
+		if (order.getStatus().isAtOrAfter(ServiceOrderStatus.FINISHED)) {
+			throw new DomainException(SERVICE_ORDER_ALREADY_FINISHED_MESSAGE);
+		}
+		if (order.getStatus() != ServiceOrderStatus.IN_PROGRESS) {
+			throw new DomainException(EXECUTION_NOT_STARTED_MESSAGE);
+		}
+		List<InventoryItem> stockReleased = stockWithoutPendingReservations(order);
+		Customer customer = findCustomerOf(order);
+		Vehicle vehicle = findVehicleOf(order);
+		Instant now = clock.instant();
+		ServiceOrder finished = nextState(order, ServiceOrderStatus.FINISHED, releasePendingReservations(order, now),
+				order.getQuote().orElseThrow(), order.getExecutionStartedAt(), now, now, null);
+		ServiceOrder saved = saveWithStock(finished, stockReleased);
+		boolean notified = customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
+		return new FinishExecutionResult(saved, notified);
+	}
+
+	/**
+	 * "Sinaliza que veículo foi entregue no sistema" (fluxo 1.9) → evento "Veículo
+	 * sinalizado como entregue" → política "Quando o veículo é retirado da oficina status
+	 * muda para Entregue". Só uma OS finalizada, pelo serviço concluído ou pelo orçamento
+	 * reprovado, pode ser entregue. {@code DELIVERED} é o status final: a OS deixa de estar
+	 * em aberto e o veículo pode ter uma OS nova.
+	 */
+	public ServiceOrder deliverVehicle(DeliverVehicleCommand command) {
+		ServiceOrder order = findExisting(command.serviceOrderId());
+		if (order.getStatus() == ServiceOrderStatus.DELIVERED) {
+			throw new DomainException(VEHICLE_ALREADY_DELIVERED_MESSAGE);
+		}
+		if (order.getStatus() != ServiceOrderStatus.FINISHED) {
+			throw new DomainException(SERVICE_ORDER_NOT_FINISHED_MESSAGE);
+		}
+		return serviceOrderService.save(nextState(order, ServiceOrderStatus.DELIVERED, order.getInventoryItems(),
+				order.getQuote().orElseThrow(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
+				order.getFinishedAt(), clock.instant()));
+	}
+
+	/**
+	 * As linhas de peças/insumos da OS com as reservas pendentes liberadas: cada linha ainda
+	 * {@code RESERVED} vira {@code RELEASED} agora; as já utilizadas ou liberadas não mudam.
+	 */
+	private static List<ServiceOrderInventoryItem> releasePendingReservations(ServiceOrder order, Instant now) {
+		return order.getInventoryItems()
+			.stream()
+			.map(line -> !line.isReserved() ? line
+					: new ServiceOrderInventoryItem(line.getId(), line.getInventoryItemId(), line.getName(),
+							line.getUnitPrice(), line.getReservedQuantity(), null, InventoryItemUsageStatus.RELEASED,
+							line.getAddedAt(), now))
+			.toList();
+	}
+
+	/** As peças/insumos do estoque sem as reservas pendentes desta OS. */
+	private List<InventoryItem> stockWithoutPendingReservations(ServiceOrder order) {
+		return order.getInventoryItems()
+			.stream()
+			.filter(ServiceOrderInventoryItem::isReserved)
+			.map(this::releaseReservation)
+			.toList();
+	}
+
+	/**
+	 * Grava as peças/insumos do estoque e a OS na mesma transação (ADR-0024): uma reserva
+	 * liberada na OS e presa no estoque, ou o contrário, deixaria o disponível errado.
+	 */
+	private ServiceOrder saveWithStock(ServiceOrder order, List<InventoryItem> stock) {
+		return transactionService.inTransaction(() -> {
+			stock.forEach(inventoryItemService::save);
+			return serviceOrderService.save(order);
+		});
 	}
 
 	private Customer findCustomerOf(ServiceOrder order) {
@@ -343,10 +465,21 @@ public class ServiceOrderApplication {
 	/** A OS com o orçamento decidido; o resto do diagnóstico não muda e não há execução. */
 	private static ServiceOrder withQuote(ServiceOrder order, ServiceOrderStatus status,
 			List<ServiceOrderInventoryItem> inventoryItems, Quote quote, Instant finishedAt) {
+		return nextState(order, status, inventoryItems, quote, null, null, finishedAt, null);
+	}
+
+	/**
+	 * A OS depois do diagnóstico, no status novo e com as datas da execução, da finalização
+	 * e da entrega; o diagnóstico e os serviços não mudam. O construtor valida o estado
+	 * novo inteiro.
+	 */
+	private static ServiceOrder nextState(ServiceOrder order, ServiceOrderStatus status,
+			List<ServiceOrderInventoryItem> inventoryItems, Quote quote, Instant executionStartedAt,
+			Instant executionFinishedAt, Instant finishedAt, Instant deliveredAt) {
 		return new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(), order.getMechanicId(),
 				status, order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(),
-				order.getDiagnosisFinishedAt(), null, null, finishedAt, null, order.getRepairJobs(), inventoryItems, quote,
-				order.getVersion());
+				order.getDiagnosisFinishedAt(), executionStartedAt, executionFinishedAt, finishedAt, deliveredAt,
+				order.getRepairJobs(), inventoryItems, quote, order.getVersion());
 	}
 
 	/** A OS cujo orçamento foi enviado com este token; um token desconhecido é um link inválido. */

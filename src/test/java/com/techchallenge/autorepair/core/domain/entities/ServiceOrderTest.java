@@ -463,6 +463,28 @@ class ServiceOrderTest {
 			.hasMessage("Com o orçamento reprovado, todas as reservas da OS são liberadas antes da finalização.");
 	}
 
+	@ParameterizedTest
+	@EnumSource(value = ServiceOrderStatus.class, names = { "FINISHED", "DELIVERED" })
+	void shouldNotKeepAnyReservationAfterTheExecutionIsFinished(ServiceOrderStatus status) {
+		ServiceOrderTestBuilder builder = inStatus(status);
+		builder.inventoryItems(List.of(reservedItem("Filtro", "30", "1")));
+		builder.quote(builder.generatedQuote(QuoteStatus.APPROVED));
+
+		assertThatThrownBy(builder::build).isInstanceOf(DomainException.class)
+			.hasMessage("Uma OS finalizada não tem peças/insumos reservados: cada um foi utilizado ou liberado.");
+	}
+
+	@Test
+	void shouldAcceptAFinishedOrderWithUsedAndReleasedItems() {
+		ServiceOrderTestBuilder builder = inStatus(ServiceOrderStatus.FINISHED);
+		ServiceOrderInventoryItem released = ServiceOrderTestBuilder.releasedItem(reservedItem("Filtro", "30", "1"));
+		List<ServiceOrderInventoryItem> items = List.of(builder.inventoryItems().getFirst(), released);
+		builder.inventoryItems(items);
+		builder.quote(builder.generatedQuote(QuoteStatus.APPROVED));
+
+		assertThat(builder.build().getInventoryItems()).containsExactlyElementsOf(items);
+	}
+
 	@Test
 	void shouldNotBeDeliveredWithoutTheDeliveryDate() {
 		assertThatThrownBy(() -> inStatus(ServiceOrderStatus.DELIVERED).deliveredAt(null).build())

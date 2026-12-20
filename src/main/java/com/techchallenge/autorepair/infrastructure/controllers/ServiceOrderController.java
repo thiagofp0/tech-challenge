@@ -9,6 +9,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInven
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -179,6 +180,70 @@ public class ServiceOrderController {
 	public FinishDiagnosisResponseModel finishDiagnosis(@PathVariable UUID id) {
 		return ServiceOrderMapper
 			.toResponse(serviceOrderApplication.finishDiagnosis(ServiceOrderMapper.toFinishDiagnosisCommand(id)));
+	}
+
+	@PostMapping("/{id}/execution/start")
+	@Operation(summary = "Inicia a execução do serviço da OS",
+			description = "Só numa OS AWAITING_APPROVAL com o orçamento aprovado pelo cliente. O status muda para "
+					+ "IN_PROGRESS e o início da execução é registrado, para o tempo médio de execução. As "
+					+ "peças/insumos continuam reservados.")
+	@ApiResponse(responseCode = "200", description = "Execução iniciada; devolve a OS em execução.")
+	@ApiResponse(responseCode = "404", description = "OS não encontrada.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "A OS foi alterada por outra operação ao mesmo tempo.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422",
+			description = "Diagnóstico ainda não finalizado, orçamento ainda não aprovado, execução já iniciada ou OS "
+					+ "já finalizada.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel startExecution(@PathVariable UUID id) {
+		return ServiceOrderMapper
+			.toResponse(serviceOrderApplication.startExecution(ServiceOrderMapper.toStartExecutionCommand(id)));
+	}
+
+	@PostMapping("/{id}/execution/finish")
+	@Operation(summary = "Finaliza a execução do serviço da OS e avisa o cliente",
+			description = "Só numa OS IN_PROGRESS. O status muda para FINISHED, e o fim da execução e a finalização "
+					+ "são registrados. As peças/insumos ainda reservados não foram usados: as reservas são liberadas "
+					+ "no estoque na mesma transação (ADR-0028). Com a OS gravada, o cliente recebe por e-mail o aviso "
+					+ "de que o veículo pode ser retirado; se o envio falhar, a OS continua finalizada e "
+					+ "finishedOrderEmailSent vem falso.")
+	@ApiResponse(responseCode = "200",
+			description = "Execução finalizada; devolve a OS finalizada e se o e-mail foi enviado.")
+	@ApiResponse(responseCode = "404",
+			description = "OS, uma peça/insumo reservada nela, ou o cliente ou o veículo dela, não encontrado.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "A OS ou um item foi alterado por outra operação ao mesmo tempo.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422", description = "Execução ainda não iniciada ou OS já finalizada.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public FinishExecutionResponseModel finishExecution(@PathVariable UUID id) {
+		return ServiceOrderMapper
+			.toResponse(serviceOrderApplication.finishExecution(ServiceOrderMapper.toFinishExecutionCommand(id)));
+	}
+
+	@PostMapping("/{id}/delivery")
+	@Operation(summary = "Registra a entrega do veículo ao cliente",
+			description = "Só numa OS FINISHED, pelo serviço concluído ou pelo orçamento reprovado. O status muda "
+					+ "para DELIVERED, o final, e a data da entrega é registrada. Depois disso o veículo pode ter uma "
+					+ "OS nova.")
+	@ApiResponse(responseCode = "200", description = "Entrega registrada; devolve a OS entregue.")
+	@ApiResponse(responseCode = "404", description = "OS não encontrada.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "A OS foi alterada por outra operação ao mesmo tempo.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422", description = "OS ainda não finalizada ou veículo já entregue.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel deliverVehicle(@PathVariable UUID id) {
+		return ServiceOrderMapper
+			.toResponse(serviceOrderApplication.deliverVehicle(ServiceOrderMapper.toDeliverVehicleCommand(id)));
 	}
 
 	/** O funcionário que executa o comando: o {@code sub} do token é o id dele (ADR-0008). */
