@@ -3,6 +3,9 @@ package com.techchallenge.autorepair.infrastructure.controllers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -36,6 +39,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -47,7 +51,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 /**
  * Fluxo da decisão do orçamento pelo cliente (fluxos 1.6 e 2; ADR-0010, ADR-0026,
  * ADR-0027): o diagnóstico é finalizado pela API, o token é lido do link do e-mail
- * entregue ao provedor simulado, e o cliente abre e confirma a decisão sem JWT.
+ * entregue ao provedor simulado, e o cliente abre e confirma a decisão sem JWT. A
+ * reprovação finaliza a OS e avisa o cliente por e-mail (fluxo 1.9; issue #101).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -165,6 +170,8 @@ class QuoteDecisionControllerIntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("aprovado</strong> em")))
 			.andExpect(content().string(not(containsString("Confirmar"))));
+		// Só o e-mail do orçamento: a OS aprovada ainda vai ser executada
+		verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
 	}
 
 	@Test
@@ -184,6 +191,35 @@ class QuoteDecisionControllerIntegrationTest {
 		mockMvc.perform(get("/quote-decisions/" + token))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("reprovado</strong> em")));
+	}
+
+	@Test
+	void shouldTellTheCustomerThatTheVehicleIsReadyWithoutTheServiceWhenTheQuoteIsRejected() throws Exception {
+		decide("REJECTED").andExpect(status().isSeeOther());
+
+		// O 1º e-mail é o orçamento; o 2º, o aviso de OS finalizada (fluxo 1.9)
+		ArgumentCaptor<SimpleMailMessage> emails = ArgumentCaptor.forClass(SimpleMailMessage.class);
+		verify(mailSender, times(2)).send(emails.capture());
+		SimpleMailMessage finished = emails.getAllValues().getLast();
+		assertThat(finished.getTo()).containsExactly("cliente@teste.com");
+		assertThat(finished.getSubject()).isEqualTo("Seu veículo " + plate + " está pronto para retirada");
+		assertThat(finished.getText()).contains("A ordem de serviço " + orderId)
+			.contains("Fiat Argo (placa " + plate + ") foi finalizada.")
+			.contains("Como o orçamento foi reprovado, o serviço não foi executado.")
+			.contains("O veículo já pode ser retirado na oficina.");
+	}
+
+	@Test
+	void shouldKeepTheRejectionWhenTheFinishedOrderEmailCannotBeSent() throws Exception {
+		doThrow(new MailSendException("SMTP fora do ar")).when(mailSender).send(any(SimpleMailMessage.class));
+
+		decide("REJECTED").andExpect(status().isSeeOther())
+			.andExpect(redirectedUrl("/quote-decisions/" + token));
+
+		ServiceOrder order = serviceOrderRepository.findById(orderId).orElseThrow();
+		assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
+		assertThat(order.getQuote().orElseThrow().getStatus()).isEqualTo(QuoteStatus.REJECTED);
+		expectStock(10, 0);
 	}
 
 	@Test
