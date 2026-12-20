@@ -44,7 +44,7 @@
 - **OS em Aberto:** OS que ainda não foi entregue (qualquer status antes de "Entregue"). Um veículo tem no máximo uma OS em aberto.
 - **Serviço Solicitado:** Serviço pedido explicitamente pelo cliente e adicionado à OS.
 - **Serviço Não Solicitado:** Serviço identificado pela empresa como necessário, mas não pedido pelo cliente. É adicionado à OS e passa pelo mesmo processo de aprovação.
-- **Adição de Peça à OS:** Inclusão de um item de estoque na OS como componente previsto do serviço. Feita pelo mecânico durante o diagnóstico, gera uma **reserva** do item e não baixa o estoque.
+- **Adição de Peça à OS:** Inclusão de um item de estoque na OS como componente previsto do serviço. Feita pelo mecânico até o fim do diagnóstico (a primeira inclusão numa OS recebida inicia o diagnóstico, ADR-0022), gera uma **reserva** do item e não baixa o estoque. Se o item já está na OS, a quantidade nova soma à reserva existente (**Reserva Somada**), e a linha mantém o nome e o preço da primeira reserva.
 - **Serviço na OS:** Serviço do catálogo incluído na OS (solicitado ou não solicitado), com a quantidade e uma cópia do nome e do preço do momento em que foi adicionado. Um mesmo serviço do catálogo aparece no máximo uma vez em cada OS.
 - **Peça/Insumo na OS:** Item de estoque incluído na OS, com a quantidade reservada e uma cópia do nome e do preço do momento da reserva. Um mesmo item aparece no máximo uma vez em cada OS. Sua situação é *reservada* (aguarda a decisão de uso), *utilizada* (com a quantidade de fato usada, no máximo a reservada) ou *liberada* (reserva abdicada).
 - **Status da OS:** Estado atual da OS no fluxo. Os estados identificados são: Recebida, Em Diagnóstico, Aguardando Aprovação, Em Execução, Finalizada e Entregue. Uma OS recebida ainda não tem mecânico, serviços, peças nem orçamento.
@@ -112,7 +112,8 @@
 - **Orçamento Reprovado → Status "Finalizada":** Com a recusa, o atendente finaliza o atendimento sem executar o serviço, e a OS passa para "Finalizada".
 - **OS Finalizada → Notificação ao Cliente:** Em qualquer caminho (serviço concluído ou orçamento reprovado), o cliente é avisado por e-mail de que o veículo pode ser retirado.
 - **Retirada do Bem → Status "Entregue":** Quando o cliente retira o bem, o atendente sinaliza a entrega no sistema e a OS passa para "Entregue".
-- **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo.
+- **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo. A linha na OS e a reserva no estoque são gravadas juntas, na mesma transação (ADR-0024).
+- **Reserva Somente com Disponível:** A reserva só é feita se a quantidade disponível do item (em mãos − reservada) for suficiente; senão, nada é reservado e o mecânico é informado do disponível. Itens controlados por unidade só são reservados em quantidades inteiras.
 - **Uso de Peça → Baixa de Estoque:** Consumir um item em uma OS diminui o saldo.
 - **Peça Não Utilizada → Abdicação da Reserva:** Uma peça reservada e não usada volta à disponibilidade.
 - **Nome de Peça/Insumo Único:** Dois itens não podem ter o mesmo nome, mesmo com maiúsculas diferentes.

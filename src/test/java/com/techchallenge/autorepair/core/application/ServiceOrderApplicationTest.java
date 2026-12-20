@@ -13,26 +13,36 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
+import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
+import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.ModelYear;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
+import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
+import com.techchallenge.autorepair.core.services.TransactionService;
 import com.techchallenge.autorepair.core.services.VehicleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -40,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -65,12 +76,18 @@ class ServiceOrderApplicationTest {
 	@Mock
 	private RepairJobService repairJobService;
 
+	@Mock
+	private InventoryItemService inventoryItemService;
+
+	@Mock
+	private TransactionService transactionService;
+
 	private ServiceOrderApplication application;
 
 	@BeforeEach
 	void setUp() {
 		application = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
-				repairJobService, Clock.fixed(NOW, ZoneOffset.UTC));
+				repairJobService, inventoryItemService, transactionService, Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	private static OpenServiceOrderCommand openCommand() {
@@ -299,6 +316,208 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(DomainException.class)
 				.hasMessage("O serviço já está na OS.");
 			verify(serviceOrderService, never()).save(any());
+		}
+
+	}
+
+	@Nested
+	class AddInventoryItem {
+
+		/** Óleo vendido por litro: 10 em mãos, 3 reservados para outras OS, 7 disponíveis. */
+		private final InventoryItem oil = new InventoryItem(UUID.randomUUID(), "Óleo 5W30", null,
+				InventoryItemType.SUPPLY, UnitOfMeasure.LITER, Money.of(new BigDecimal("45.50")), Quantity.of(10),
+				Quantity.of(3), 6L);
+
+		/** Filtro vendido por unidade, com 5 em mãos e nenhum reservado. */
+		private final InventoryItem filter = new InventoryItem(UUID.randomUUID(), "Filtro de óleo", null,
+				InventoryItemType.PART, UnitOfMeasure.UNIT, Money.of(new BigDecimal("30.00")), Quantity.of(5),
+				Quantity.zero(), 2L);
+
+		private void givenOrder(ServiceOrder order) {
+			when(serviceOrderService.findServiceOrder(order.getId())).thenReturn(Optional.of(order));
+		}
+
+		private void givenInventoryItem(InventoryItem item) {
+			when(inventoryItemService.findInventoryItem(item.getId())).thenReturn(Optional.of(item));
+		}
+
+		/** A transação roda o trabalho e as gravações devolvem o que receberam. */
+		private void givenTheSavesSucceed() {
+			when(transactionService.inTransaction(any()))
+				.thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+			when(inventoryItemService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+		}
+
+		private AddInventoryItemCommand reserve(ServiceOrder order, InventoryItem item, String quantity) {
+			return new AddInventoryItemCommand(order.getId(), item.getId(), Quantity.of(new BigDecimal(quantity)),
+					EMPLOYEE_ID);
+		}
+
+		private void verifyNothingWasSaved() {
+			verify(transactionService, never()).inTransaction(any());
+			verify(serviceOrderService, never()).save(any());
+			verify(inventoryItemService, never()).save(any());
+		}
+
+		@Test
+		void shouldReserveTheItemAndStartTheDiagnosisOnAReceivedOrder() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).version(1L).build();
+			givenOrder(received);
+			givenInventoryItem(oil);
+			givenTheSavesSucceed();
+
+			ServiceOrder order = application.addInventoryItem(reserve(received, oil, "4.5"));
+
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.IN_DIAGNOSIS);
+			assertThat(order.getMechanicId()).isEqualTo(EMPLOYEE_ID);
+			assertThat(order.getDiagnosisStartedAt()).isEqualTo(NOW);
+			assertThat(order.getInventoryItems()).singleElement().satisfies(line -> {
+				assertThat(line.getInventoryItemId()).isEqualTo(oil.getId());
+				assertThat(line.getName()).isEqualTo("Óleo 5W30");
+				assertThat(line.getUnitPrice()).isEqualTo(oil.getUnitPrice());
+				assertThat(line.getReservedQuantity()).isEqualTo(Quantity.of(new BigDecimal("4.5")));
+				assertThat(line.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED);
+				assertThat(line.getAddedAt()).isEqualTo(NOW);
+			});
+			ArgumentCaptor<InventoryItem> saved = ArgumentCaptor.forClass(InventoryItem.class);
+			verify(inventoryItemService).save(saved.capture());
+			assertThat(saved.getValue().getOnHandQuantity()).isEqualTo(Quantity.of(10));
+			assertThat(saved.getValue().getReservedQuantity()).isEqualTo(Quantity.of(new BigDecimal("7.5")));
+			assertThat(saved.getValue().getVersion()).isEqualTo(6L);
+		}
+
+		@Test
+		void shouldSaveTheOrderAndTheReservationInTheSameTransaction() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+			givenInventoryItem(filter);
+			when(transactionService.inTransaction(any())).thenReturn(received);
+
+			application.addInventoryItem(reserve(received, filter, "1"));
+
+			// Sem rodar o trabalho da transação, nada é gravado: as duas gravações estão dentro dela.
+			verify(transactionService).inTransaction(any());
+			verify(serviceOrderService, never()).save(any());
+			verify(inventoryItemService, never()).save(any());
+		}
+
+		@Test
+		void shouldAddTheQuantityToTheReservationWhenTheItemIsAlreadyOnTheOrder() {
+			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS).build();
+			ServiceOrderInventoryItem onOrder = inDiagnosis.getInventoryItems().getFirst();
+			InventoryItem sameItem = new InventoryItem(onOrder.getInventoryItemId(), "Óleo 5W30 (novo nome)", null,
+					InventoryItemType.SUPPLY, UnitOfMeasure.LITER, Money.of(new BigDecimal("99.00")), Quantity.of(20),
+					onOrder.getReservedQuantity(), 3L);
+			givenOrder(inDiagnosis);
+			givenInventoryItem(sameItem);
+			givenTheSavesSucceed();
+
+			ServiceOrder order = application.addInventoryItem(reserve(inDiagnosis, sameItem, "2"));
+
+			assertThat(order.getMechanicId()).isEqualTo(inDiagnosis.getMechanicId());
+			assertThat(order.getDiagnosisStartedAt()).isEqualTo(inDiagnosis.getDiagnosisStartedAt());
+			assertThat(order.getInventoryItems()).singleElement().satisfies(line -> {
+				assertThat(line.getId()).isEqualTo(onOrder.getId());
+				assertThat(line.getReservedQuantity()).isEqualTo(onOrder.getReservedQuantity().plus(Quantity.of(2)));
+				assertThat(line.getName()).isEqualTo(onOrder.getName());
+				assertThat(line.getUnitPrice()).isEqualTo(onOrder.getUnitPrice());
+				assertThat(line.getAddedAt()).isEqualTo(onOrder.getAddedAt());
+			});
+			assertThat(order.getRepairJobs()).isEqualTo(inDiagnosis.getRepairJobs());
+		}
+
+		@Test
+		void shouldAddANewLineAndKeepTheOtherItemsWhenTheItemIsNotYetOnTheOrder() {
+			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS).build();
+			ServiceOrderInventoryItem otherItem = inDiagnosis.getInventoryItems().getFirst();
+			givenOrder(inDiagnosis);
+			givenInventoryItem(filter);
+			givenTheSavesSucceed();
+
+			ServiceOrder order = application.addInventoryItem(reserve(inDiagnosis, filter, "2"));
+
+			assertThat(order.getInventoryItems()).hasSize(2).contains(otherItem);
+			assertThat(order.getInventoryItems())
+				.anySatisfy(line -> {
+					assertThat(line.getInventoryItemId()).isEqualTo(filter.getId());
+					assertThat(line.getReservedQuantity()).isEqualTo(Quantity.of(2));
+				});
+		}
+
+		@Test
+		void shouldReserveExactlyTheAvailableQuantity() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+			givenInventoryItem(oil);
+			givenTheSavesSucceed();
+
+			ServiceOrder order = application.addInventoryItem(reserve(received, oil, "7"));
+
+			assertThat(order.getInventoryItems().getFirst().getReservedQuantity()).isEqualTo(Quantity.of(7));
+		}
+
+		@Test
+		void shouldNotReserveMoreThanIsAvailable() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+			givenInventoryItem(oil);
+
+			assertThatThrownBy(() -> application.addInventoryItem(reserve(received, oil, "7.001")))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("Estoque insuficiente da peça/insumo. Quantidade disponível: 7.");
+			verifyNothingWasSaved();
+		}
+
+		@Test
+		void shouldNotReserveAFractionOfAnItemControlledByUnit() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+			givenInventoryItem(filter);
+
+			assertThatThrownBy(() -> application.addInventoryItem(reserve(received, filter, "1.5")))
+				.isInstanceOf(DomainException.class)
+				.hasMessage(UnitOfMeasure.WHOLE_QUANTITIES_ONLY_MESSAGE);
+			verifyNothingWasSaved();
+		}
+
+		@Test
+		void shouldNotReserveAnItemThatIsNotInStock() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+			UUID unknown = UUID.randomUUID();
+			when(inventoryItemService.findInventoryItem(unknown)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.addInventoryItem(
+					new AddInventoryItemCommand(received.getId(), unknown, Quantity.of(1), EMPLOYEE_ID)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Peça/insumo não encontrada.");
+			verifyNothingWasSaved();
+		}
+
+		@Test
+		void shouldNotReserveForAnOrderThatDoesNotExist() {
+			UUID orderId = UUID.randomUUID();
+			when(serviceOrderService.findServiceOrder(orderId)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application
+				.addInventoryItem(new AddInventoryItemCommand(orderId, oil.getId(), Quantity.of(1), EMPLOYEE_ID)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Ordem de serviço não encontrada.");
+			verifyNothingWasSaved();
+		}
+
+		@ParameterizedTest
+		@EnumSource(value = ServiceOrderStatus.class, names = { "RECEIVED", "IN_DIAGNOSIS" },
+				mode = EnumSource.Mode.EXCLUDE)
+		void shouldNotReserveAfterTheDiagnosisIsFinished(ServiceOrderStatus status) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
+			givenOrder(order);
+
+			assertThatThrownBy(() -> application.addInventoryItem(reserve(order, oil, "1")))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
+			verifyNothingWasSaved();
 		}
 
 	}

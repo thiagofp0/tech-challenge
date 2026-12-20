@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,6 +19,7 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.repositories.ServiceOrderTestFixtures;
@@ -272,6 +274,130 @@ class ServiceOrderControllerIntegrationTest {
 					.claim("role", EmployeeRole.MECHANIC.name())))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(body));
+		}
+
+	}
+
+	@Nested
+	class AddInventoryItem {
+
+		private UUID mechanicId;
+		private UUID oilId;
+		private UUID filterId;
+
+		/** Óleo vendido por litro, com 10 em mãos; filtro vendido por unidade, com 3 em mãos. */
+		@BeforeEach
+		void mechanicAndStock() throws Exception {
+			mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
+			oilId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, oilId, UnitOfMeasure.LITER);
+			addStock(oilId, "10");
+			filterId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, filterId, UnitOfMeasure.UNIT);
+			addStock(filterId, "3");
+		}
+
+		@Test
+		void shouldReserveTheItemStartTheDiagnosisAndKeepTheStockOnHand() throws Exception {
+			String orderId = openOrder();
+
+			reserve(orderId, oilId, "4.5").andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("IN_DIAGNOSIS"))
+				.andExpect(jsonPath("$.mechanicId").value(mechanicId.toString()))
+				.andExpect(jsonPath("$.diagnosisStartedAt", notNullValue()))
+				.andExpect(jsonPath("$.inventoryItems[0].inventoryItemId").value(oilId.toString()))
+				.andExpect(jsonPath("$.inventoryItems[0].name").value("Peça " + oilId))
+				.andExpect(jsonPath("$.inventoryItems[0].reservedQuantity").value(4.5))
+				.andExpect(jsonPath("$.inventoryItems[0].usageStatus").value("RESERVED"))
+				.andExpect(jsonPath("$.inventoryItems[0].reservedTotalPrice.amount").value(45));
+
+			expectStock(oilId, 10, 4.5, 5.5);
+		}
+
+		@Test
+		void shouldAddToTheReservationWhenTheItemIsAlreadyOnTheOrder() throws Exception {
+			String orderId = openOrder();
+			reserve(orderId, filterId, "1").andExpect(status().isOk());
+
+			reserve(orderId, filterId, "2").andExpect(status().isOk())
+				.andExpect(jsonPath("$.inventoryItems", hasSize(1)))
+				.andExpect(jsonPath("$.inventoryItems[0].reservedQuantity").value(3));
+
+			expectStock(filterId, 3, 3, 0);
+		}
+
+		@Test
+		void shouldNotReserveMoreThanIsAvailable() throws Exception {
+			String orderId = openOrder();
+			reserve(orderId, filterId, "2").andExpect(status().isOk());
+
+			expectBusinessRuleViolation(reserve(orderId, filterId, "2"),
+					"Estoque insuficiente da peça/insumo. Quantidade disponível: 1.");
+			expectStock(filterId, 3, 2, 1);
+		}
+
+		@Test
+		void shouldNotReserveAFractionOfAnItemControlledByUnit() throws Exception {
+			expectBusinessRuleViolation(reserve(openOrder(), filterId, "1.5"),
+					"Itens controlados por unidade só aceitam quantidades inteiras.");
+			expectStock(filterId, 3, 0, 3);
+		}
+
+		@Test
+		void shouldAnswerNotFoundForAnUnknownOrderOrItem() throws Exception {
+			reserve(UUID.randomUUID().toString(), oilId, "1").andExpect(status().isNotFound())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("Ordem de serviço não encontrada."));
+			reserve(openOrder(), UUID.randomUUID(), "1").andExpect(status().isNotFound())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("Peça/insumo não encontrada."));
+		}
+
+		@Test
+		void shouldListTheInvalidFieldsOfTheBody() throws Exception {
+			mockMvc
+				.perform(post(PATH + "/" + openOrder() + "/inventory-items").with(mechanicToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"quantity\": 0}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.errors[*].field").value(containsInAnyOrder("inventoryItemId", "quantity")));
+		}
+
+		private String openOrder() throws Exception {
+			String body = open(opening("CPF", cpf, plate, null)).andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			return JsonPath.read(body, "$.id");
+		}
+
+		private ResultActions reserve(String orderId, UUID inventoryItemId, String quantity) throws Exception {
+			return mockMvc.perform(post(PATH + "/" + orderId + "/inventory-items").with(mechanicToken())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"inventoryItemId\": \"%s\", \"quantity\": %s}".formatted(inventoryItemId, quantity)));
+		}
+
+		private void addStock(UUID inventoryItemId, String quantity) throws Exception {
+			mockMvc
+				.perform(post("/inventory-items/" + inventoryItemId + "/stock-entries").with(mechanicToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"quantity\": %s}".formatted(quantity)))
+				.andExpect(status().isOk());
+		}
+
+		/** As quantidades do item lidas pela API do estoque. */
+		private void expectStock(UUID inventoryItemId, double onHand, double reserved, double available)
+				throws Exception {
+			mockMvc.perform(get("/inventory-items/" + inventoryItemId).with(mechanicToken()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.onHandQuantity").value(onHand))
+				.andExpect(jsonPath("$.reservedQuantity").value(reserved))
+				.andExpect(jsonPath("$.availableQuantity").value(available));
+		}
+
+		private RequestPostProcessor mechanicToken() {
+			return jwt().jwt(token -> token.subject(mechanicId.toString()).claim("role", EmployeeRole.MECHANIC.name()));
 		}
 
 	}

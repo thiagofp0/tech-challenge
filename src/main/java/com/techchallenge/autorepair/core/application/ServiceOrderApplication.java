@@ -6,31 +6,40 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
+import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
+import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
+import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
+import com.techchallenge.autorepair.core.services.TransactionService;
 import com.techchallenge.autorepair.core.services.VehicleService;
 
 /**
  * Casos de uso da ordem de serviço (fluxo 1 do Event Storming): a abertura ("Inicializa
  * ordem de serviço", que leva a OS ao status {@code RECEIVED}) e a inclusão dos serviços
- * solicitados e não solicitados pelo cliente, que inicia o diagnóstico (ADR-0022).
+ * solicitados e não solicitados pelo cliente e das peças/insumos, que inicia o diagnóstico
+ * (ADR-0022).
  * <p>
  * Recebe os comandos já válidos (ADR-0017) e confere as regras que dependem dos dados
- * gravados. Cliente, veículo e serviço do catálogo são outros agregados, consultados pelo
- * {@link CustomerService}, pelo {@link VehicleService} e pelo {@link RepairJobService} e
- * referenciados na OS só pelo id.
+ * gravados. Cliente, veículo, serviço do catálogo e peça/insumo são outros agregados,
+ * consultados pelos respectivos Services e referenciados na OS só pelo id. Quando um
+ * comando grava mais de um agregado, a transação é delimitada pelo
+ * {@link TransactionService} (ADR-0024).
  * As datas dos marcos vêm do {@link Clock} recebido, para que os testes controlem o tempo.
  */
 public class ServiceOrderApplication {
@@ -46,19 +55,26 @@ public class ServiceOrderApplication {
 	static final String REPAIR_JOB_ALREADY_ADDED_MESSAGE = "O serviço já está na OS.";
 	static final String ITEMS_ONLY_UNTIL_DIAGNOSIS_FINISHED_MESSAGE = "Serviços e peças só podem ser adicionados "
 			+ "à OS até o fim do diagnóstico.";
+	static final String INVENTORY_ITEM_NOT_FOUND_MESSAGE = "Peça/insumo não encontrada.";
+	static final String INSUFFICIENT_STOCK_MESSAGE = "Estoque insuficiente da peça/insumo. Quantidade disponível: ";
 
 	private final ServiceOrderService serviceOrderService;
 	private final CustomerService customerService;
 	private final VehicleService vehicleService;
 	private final RepairJobService repairJobService;
+	private final InventoryItemService inventoryItemService;
+	private final TransactionService transactionService;
 	private final Clock clock;
 
 	public ServiceOrderApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
-			VehicleService vehicleService, RepairJobService repairJobService, Clock clock) {
+			VehicleService vehicleService, RepairJobService repairJobService,
+			InventoryItemService inventoryItemService, TransactionService transactionService, Clock clock) {
 		this.serviceOrderService = serviceOrderService;
 		this.customerService = customerService;
 		this.vehicleService = vehicleService;
 		this.repairJobService = repairJobService;
+		this.inventoryItemService = inventoryItemService;
+		this.transactionService = transactionService;
 		this.clock = clock;
 	}
 
@@ -131,6 +147,70 @@ public class ServiceOrderApplication {
 				repairJob.getPrice(), quantity, requestedByCustomer, now));
 		return serviceOrderService.save(startDiagnosisOnFirstItem(order, repairJobs, order.getInventoryItems(),
 				employeeId, now));
+	}
+
+	/**
+	 * "Adiciona peça/insumo à OS" (fluxos 1.4 e 3.1): reserva a quantidade do item para a OS
+	 * (ADR-0009). A quantidade em mãos não muda; a reservada do item aumenta, e a reserva só
+	 * é feita se houver disponível suficiente. Os itens só entram até o fim do diagnóstico,
+	 * e numa OS recebida a inclusão inicia o diagnóstico ({@link #startDiagnosisOnFirstItem}).
+	 * <p>
+	 * Se o item já está na OS, a quantidade nova soma à reserva da mesma linha, que mantém
+	 * a data de inclusão, o nome e o preço da primeira reserva. Senão, a linha nova copia o
+	 * nome e o preço atuais do item.
+	 * <p>
+	 * A linha na OS e a reserva no estoque são dois agregados gravados na mesma transação
+	 * (ADR-0024): uma reserva sem a linha, ou o contrário, deixaria o disponível errado. Se
+	 * outra operação mudou a OS ou o item nesse meio-tempo, o lock otimista recusa a
+	 * gravação e nada fica gravado.
+	 */
+	public ServiceOrder addInventoryItem(AddInventoryItemCommand command) {
+		ServiceOrder order = findExisting(command.serviceOrderId());
+		requireItemsCanBeAdded(order);
+		InventoryItem item = inventoryItemService.findInventoryItem(command.inventoryItemId())
+			.orElseThrow(() -> new NotFoundException(INVENTORY_ITEM_NOT_FOUND_MESSAGE));
+		Quantity quantity = command.quantity();
+		if (!item.getUnitOfMeasure().accepts(quantity)) {
+			throw new DomainException(UnitOfMeasure.WHOLE_QUANTITIES_ONLY_MESSAGE);
+		}
+		if (item.getAvailableQuantity().isLessThan(quantity)) {
+			throw new DomainException(INSUFFICIENT_STOCK_MESSAGE
+					+ item.getAvailableQuantity().value().stripTrailingZeros().toPlainString() + ".");
+		}
+		Instant now = clock.instant();
+		List<ServiceOrderInventoryItem> inventoryItems = reserveOnOrder(order.getInventoryItems(), item, quantity, now);
+		ServiceOrder withItem = startDiagnosisOnFirstItem(order, order.getRepairJobs(), inventoryItems,
+				command.employeeId(), now);
+		InventoryItem withReservation = new InventoryItem(item.getId(), item.getName(), item.getDescription(),
+				item.getType(), item.getUnitOfMeasure(), item.getUnitPrice(), item.getOnHandQuantity(),
+				item.getReservedQuantity().plus(quantity), item.getVersion());
+		return transactionService.inTransaction(() -> {
+			inventoryItemService.save(withReservation);
+			return serviceOrderService.save(withItem);
+		});
+	}
+
+	/** As linhas de peças/insumos da OS com a reserva nova: somada à linha do item, ou numa linha nova. */
+	private static List<ServiceOrderInventoryItem> reserveOnOrder(List<ServiceOrderInventoryItem> current,
+			InventoryItem item, Quantity quantity, Instant now) {
+		List<ServiceOrderInventoryItem> items = new ArrayList<>();
+		boolean added = false;
+		for (ServiceOrderInventoryItem line : current) {
+			if (line.getInventoryItemId().equals(item.getId())) {
+				items.add(new ServiceOrderInventoryItem(line.getId(), line.getInventoryItemId(), line.getName(),
+						line.getUnitPrice(), line.getReservedQuantity().plus(quantity), null,
+						InventoryItemUsageStatus.RESERVED, line.getAddedAt(), null));
+				added = true;
+			}
+			else {
+				items.add(line);
+			}
+		}
+		if (!added) {
+			items.add(new ServiceOrderInventoryItem(UUID.randomUUID(), item.getId(), item.getName(),
+					item.getUnitPrice(), quantity, null, InventoryItemUsageStatus.RESERVED, now, null));
+		}
+		return items;
 	}
 
 	private ServiceOrder findExisting(UUID serviceOrderId) {

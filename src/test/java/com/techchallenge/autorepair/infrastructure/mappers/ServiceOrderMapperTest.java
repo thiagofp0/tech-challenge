@@ -10,6 +10,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
@@ -26,6 +27,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
@@ -77,6 +79,54 @@ class ServiceOrderMapperTest {
 		assertThat(response.diagnosisStartedAt()).isNull();
 		assertThat(response.requestedRepairJobs()).isEmpty();
 		assertThat(response.unrequestedRepairJobs()).isEmpty();
+		assertThat(response.inventoryItems()).isEmpty();
+	}
+
+	@Test
+	void shouldMapTheAddInventoryItemRequestToTheCommandWithTheQuantity() {
+		UUID inventoryItemId = UUID.randomUUID();
+
+		AddInventoryItemCommand command = ServiceOrderMapper.toAddInventoryItemCommand(ID,
+				new AddInventoryItemRequestModel(inventoryItemId, new BigDecimal("4.5")), MECHANIC_ID);
+
+		assertThat(command).isEqualTo(new AddInventoryItemCommand(ID, inventoryItemId,
+				Quantity.of(new BigDecimal("4.5")), MECHANIC_ID));
+	}
+
+	@Test
+	void shouldMapTheReservedInventoryItemsToTheResponse() {
+		ServiceOrderDbModel row = new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, MECHANIC_ID,
+				ServiceOrderStatus.IN_DIAGNOSIS, null, OPENED_AT, OPENED_AT.plusHours(1), null, null, null, null, null,
+				1);
+		ServiceOrderInventoryItemDbModel oil = new ServiceOrderInventoryItemDbModel(UUID.randomUUID(),
+				UUID.randomUUID(), "Óleo 5W30", new BigDecimal("45.500"), new BigDecimal("4.500"), null,
+				InventoryItemUsageStatus.RESERVED, OPENED_AT.plusHours(1), null);
+
+		ServiceOrderResponseModel response = ServiceOrderMapper
+			.toResponse(ServiceOrderMapper.toDomain(row, List.of(), List.of(oil), null));
+
+		assertThat(response.inventoryItems()).singleElement().satisfies(item -> {
+			assertThat(item.id()).isEqualTo(oil.id());
+			assertThat(item.inventoryItemId()).isEqualTo(oil.inventoryItemId());
+			assertThat(item.name()).isEqualTo("Óleo 5W30");
+			assertThat(item.unitPrice().amount()).isEqualByComparingTo("45.5");
+			assertThat(item.reservedQuantity()).isEqualByComparingTo("4.5");
+			assertThat(item.usedQuantity()).isNull();
+			assertThat(item.usageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED);
+			assertThat(item.reservedTotalPrice().amount()).isEqualByComparingTo("204.75");
+			assertThat(item.addedAt()).isEqualTo(Instant.parse("2026-12-19T11:00:00Z"));
+			assertThat(item.resolvedAt()).isNull();
+		});
+	}
+
+	@Test
+	void shouldShowTheUsedQuantityOfAUsedItemInTheResponse() {
+		ServiceOrderInventoryItem used = new ServiceOrderInventoryItem(UUID.randomUUID(), UUID.randomUUID(), "Filtro",
+				Money.of(BigDecimal.TEN), Quantity.of(2), Quantity.of(1), InventoryItemUsageStatus.USED,
+				Instant.parse("2026-12-19T11:00:00Z"), Instant.parse("2026-12-19T15:00:00Z"));
+
+		assertThat(ServiceOrderMapper.toResponse(used).usedQuantity()).isEqualByComparingTo("1");
+		assertThat(ServiceOrderMapper.toResponse(used).resolvedAt()).isEqualTo(Instant.parse("2026-12-19T15:00:00Z"));
 	}
 
 	@Test
