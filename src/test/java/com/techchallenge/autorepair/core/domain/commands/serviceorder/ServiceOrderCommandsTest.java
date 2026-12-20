@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
+import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
@@ -14,6 +15,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -25,6 +27,8 @@ class ServiceOrderCommandsTest {
 	private static final UUID ORDER_ID = UUID.randomUUID();
 	private static final UUID REPAIR_JOB_ID = UUID.randomUUID();
 	private static final UUID EMPLOYEE_ID = UUID.randomUUID();
+	/** Um token no formato gerado no e-mail: 43 caracteres base64url. */
+	private static final String DECISION_TOKEN = "Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1";
 
 	@Nested
 	class OpenServiceOrder {
@@ -170,6 +174,60 @@ class ServiceOrderCommandsTest {
 		void shouldRequireTheServiceOrder() {
 			assertThatThrownBy(() -> new FinishDiagnosisCommand(null)).isInstanceOf(DomainException.class)
 				.hasMessage("O identificador da OS é obrigatório.");
+		}
+
+	}
+
+	@Nested
+	class ReviewQuote {
+
+		@Test
+		void shouldKeepTheDecisionToken() {
+			assertThat(new ReviewQuoteCommand(DECISION_TOKEN).decisionToken()).isEqualTo(DECISION_TOKEN);
+		}
+
+		@ParameterizedTest
+		@NullAndEmptySource
+		@ValueSource(strings = { "curto", DECISION_TOKEN + "A", "Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab",
+				"Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab=", "Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab+",
+				"Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1-_Ab1 " })
+		void shouldRejectATokenOutsideTheGeneratedFormat(String token) {
+			assertThatThrownBy(() -> new ReviewQuoteCommand(token)).isInstanceOf(DomainException.class)
+				.hasMessage("Link de decisão inválido.");
+		}
+
+	}
+
+	@Nested
+	class DecideQuote {
+
+		@ParameterizedTest
+		@EnumSource(value = QuoteStatus.class, names = { "APPROVED", "REJECTED" })
+		void shouldKeepTheTokenAndTheDecision(QuoteStatus decision) {
+			DecideQuoteCommand command = new DecideQuoteCommand(DECISION_TOKEN, decision);
+
+			assertThat(command.decisionToken()).isEqualTo(DECISION_TOKEN);
+			assertThat(command.decision()).isEqualTo(decision);
+		}
+
+		@Test
+		void shouldRejectATokenOutsideTheGeneratedFormat() {
+			assertThatThrownBy(() -> new DecideQuoteCommand("token-curto", QuoteStatus.APPROVED))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("Link de decisão inválido.");
+		}
+
+		@Test
+		void shouldRequireTheDecision() {
+			assertThatThrownBy(() -> new DecideQuoteCommand(DECISION_TOKEN, null)).isInstanceOf(DomainException.class)
+				.hasMessage("Informe se o orçamento é aprovado ou reprovado.");
+		}
+
+		@Test
+		void shouldNotAcceptPendingAsADecision() {
+			assertThatThrownBy(() -> new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.PENDING))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("Informe se o orçamento é aprovado ou reprovado.");
 		}
 
 	}

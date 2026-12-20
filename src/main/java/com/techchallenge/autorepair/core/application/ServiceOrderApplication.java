@@ -9,8 +9,10 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -20,6 +22,7 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
+import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
@@ -66,6 +69,9 @@ public class ServiceOrderApplication {
 	static final String DIAGNOSIS_ALREADY_FINISHED_MESSAGE = "O diagnóstico da OS já foi finalizado.";
 	static final String SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente da OS não encontrado.";
 	static final String SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE = "Veículo da OS não encontrado.";
+	static final String INVALID_DECISION_LINK_MESSAGE = "Link de decisão inválido.";
+	static final String QUOTE_ALREADY_APPROVED_MESSAGE = "O orçamento desta OS já foi aprovado.";
+	static final String QUOTE_ALREADY_REJECTED_MESSAGE = "O orçamento desta OS já foi reprovado.";
 
 	private final ServiceOrderService serviceOrderService;
 	private final CustomerService customerService;
@@ -241,6 +247,96 @@ public class ServiceOrderApplication {
 				order.getRepairJobs(), order.getInventoryItems(), quote, order.getVersion()));
 		boolean sent = quoteNotificationService.sendQuoteForApproval(customer, vehicle, awaitingApproval);
 		return new FinishDiagnosisResult(awaitingApproval, sent);
+	}
+
+	/**
+	 * Abertura do link de decisão do orçamento (ADR-0026): o resumo que o cliente confere
+	 * antes de confirmar a decisão. Só lê; abrir o link não decide nada, para um leitor de
+	 * e-mail que abre os links sozinho não aprovar nem reprovar o orçamento. Um orçamento
+	 * já decidido também é mostrado, com a situação dele.
+	 */
+	public QuoteReview reviewQuote(ReviewQuoteCommand command) {
+		ServiceOrder order = findByDecisionToken(command.decisionToken());
+		Customer customer = customerService.findCustomer(order.getCustomerId())
+			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE));
+		Vehicle vehicle = vehicleService.findVehicle(order.getVehicleId())
+			.orElseThrow(() -> new NotFoundException(SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE));
+		return new QuoteReview(order, customer, vehicle);
+	}
+
+	/**
+	 * "Avalia o orçamento da OS e responde o email com a decisão" (fluxos 1.6 e 2; ADR-0010):
+	 * o cliente confirma, pelo link de decisão, a aprovação ou a reprovação. O orçamento
+	 * precisa estar pendente: depois da decisão, o mesmo link só mostra o que foi decidido.
+	 * Um orçamento pendente só existe numa OS {@code AWAITING_APPROVAL} (o construtor da OS
+	 * garante), então a situação do orçamento basta.
+	 * <ul>
+	 * <li><b>"Orçamento aprovado":</b> o orçamento fica {@code APPROVED} com a data da
+	 * decisão, e a OS continua aguardando, agora o mecânico iniciar a execução (fluxo 1.7).
+	 * As peças/insumos continuam reservados.</li>
+	 * <li><b>"Orçamento reprovado":</b> nada será executado, então a OS vai direto para
+	 * {@code FINISHED} (ADR-0027) e todas as reservas dela são liberadas (ADR-0009): cada
+	 * linha vira {@code RELEASED}, e a quantidade reservada de cada peça/insumo do estoque
+	 * diminui, sem mudar a quantidade em mãos.</li>
+	 * </ul>
+	 * Na reprovação, a OS e as peças/insumos são agregados diferentes gravados na mesma
+	 * transação (ADR-0024): uma reserva liberada na OS e presa no estoque, ou o contrário,
+	 * deixaria o disponível errado. Se outra operação mudou a OS ou um item nesse
+	 * meio-tempo (ex.: dois cliques no botão), o lock otimista recusa a gravação.
+	 */
+	public ServiceOrder decideQuote(DecideQuoteCommand command) {
+		ServiceOrder order = findByDecisionToken(command.decisionToken());
+		Quote quote = order.getQuote().orElseThrow(() -> new NotFoundException(INVALID_DECISION_LINK_MESSAGE));
+		if (quote.getStatus() == QuoteStatus.APPROVED) {
+			throw new DomainException(QUOTE_ALREADY_APPROVED_MESSAGE);
+		}
+		if (quote.getStatus() == QuoteStatus.REJECTED) {
+			throw new DomainException(QUOTE_ALREADY_REJECTED_MESSAGE);
+		}
+		Instant now = clock.instant();
+		Quote decided = new Quote(quote.getServiceOrderId(), quote.getServicesTotal(), quote.getPartsTotal(),
+				command.decision(), quote.getGeneratedAt(), now);
+		if (command.decision() == QuoteStatus.APPROVED) {
+			return serviceOrderService.save(withQuote(order, ServiceOrderStatus.AWAITING_APPROVAL,
+					order.getInventoryItems(), decided, null));
+		}
+		List<ServiceOrderInventoryItem> released = order.getInventoryItems()
+			.stream()
+			.map(line -> new ServiceOrderInventoryItem(line.getId(), line.getInventoryItemId(), line.getName(),
+					line.getUnitPrice(), line.getReservedQuantity(), null, InventoryItemUsageStatus.RELEASED,
+					line.getAddedAt(), now))
+			.toList();
+		List<InventoryItem> stockReleased = order.getInventoryItems().stream().map(this::releaseReservation).toList();
+		ServiceOrder finished = withQuote(order, ServiceOrderStatus.FINISHED, released, decided, now);
+		return transactionService.inTransaction(() -> {
+			stockReleased.forEach(inventoryItemService::save);
+			return serviceOrderService.save(finished);
+		});
+	}
+
+	/** A peça/insumo do estoque sem a reserva desta linha da OS; a quantidade em mãos não muda. */
+	private InventoryItem releaseReservation(ServiceOrderInventoryItem line) {
+		InventoryItem item = inventoryItemService.findInventoryItem(line.getInventoryItemId())
+			.orElseThrow(() -> new NotFoundException(INVENTORY_ITEM_NOT_FOUND_MESSAGE));
+		return new InventoryItem(item.getId(), item.getName(), item.getDescription(), item.getType(),
+				item.getUnitOfMeasure(), item.getUnitPrice(), item.getOnHandQuantity(),
+				item.getReservedQuantity().minus(line.getReservedQuantity()), item.getVersion());
+	}
+
+	/** A OS com o orçamento decidido; o resto do diagnóstico não muda e não há execução. */
+	private static ServiceOrder withQuote(ServiceOrder order, ServiceOrderStatus status,
+			List<ServiceOrderInventoryItem> inventoryItems, Quote quote, Instant finishedAt) {
+		return new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(), order.getMechanicId(),
+				status, order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(),
+				order.getDiagnosisFinishedAt(), null, null, finishedAt, null, order.getRepairJobs(), inventoryItems, quote,
+				order.getVersion());
+	}
+
+	/** A OS cujo orçamento foi enviado com este token; um token desconhecido é um link inválido. */
+	private ServiceOrder findByDecisionToken(String decisionToken) {
+		UUID serviceOrderId = serviceOrderService.findServiceOrderIdByQuoteDecisionToken(decisionToken)
+			.orElseThrow(() -> new NotFoundException(INVALID_DECISION_LINK_MESSAGE));
+		return findExisting(serviceOrderId);
 	}
 
 	/** As linhas de peças/insumos da OS com a reserva nova: somada à linha do item, ou numa linha nova. */

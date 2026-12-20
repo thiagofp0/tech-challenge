@@ -1,6 +1,7 @@
 package com.techchallenge.autorepair.core.domain.commands.serviceorder;
 
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 
@@ -13,6 +14,12 @@ final class ServiceOrderCommandRules {
 
 	/** Quantidade de um serviço na OS quando o pedido não a informa. */
 	static final int DEFAULT_REPAIR_JOB_QUANTITY = 1;
+
+	/** Mensagem única para qualquer token de decisão fora do formato, sem dizer o que está errado. */
+	static final String INVALID_DECISION_TOKEN_MESSAGE = "Link de decisão inválido.";
+
+	/** O token de decisão gerado no e-mail: 32 bytes em base64url sem preenchimento (ADR-0026). */
+	private static final Pattern DECISION_TOKEN_FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
 
 	private ServiceOrderCommandRules() {
 	}
@@ -32,6 +39,16 @@ final class ServiceOrderCommandRules {
 	static void requireEmployeeId(UUID employeeId) {
 		if (employeeId == null) {
 			throw new DomainException("O funcionário que executa o comando é obrigatório.");
+		}
+	}
+
+	/**
+	 * O token de decisão do orçamento, recebido no link do e-mail, tem o formato gerado. Um
+	 * token fora dele nunca corresponde a um orçamento, então nem chega a ser procurado.
+	 */
+	static void requireDecisionToken(String decisionToken) {
+		if (decisionToken == null || !DECISION_TOKEN_FORMAT.matcher(decisionToken).matches()) {
+			throw new DomainException(INVALID_DECISION_TOKEN_MESSAGE);
 		}
 	}
 

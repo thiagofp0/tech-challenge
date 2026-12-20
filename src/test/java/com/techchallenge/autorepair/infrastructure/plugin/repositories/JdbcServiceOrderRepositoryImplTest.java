@@ -190,6 +190,22 @@ class JdbcServiceOrderRepositoryImplTest {
 			.isInstanceOf(IllegalStateException.class);
 	}
 
+	@Test
+	void shouldFindTheOrderByItsQuoteDecisionTokenHash() {
+		repository.save(persistable(inStatus(ServiceOrderStatus.AWAITING_APPROVAL)).build());
+		repository.saveQuoteDecisionTokenHash(orderId, "a".repeat(64));
+
+		assertThat(repository.findIdByQuoteDecisionTokenHash("a".repeat(64))).contains(orderId);
+	}
+
+	@Test
+	void shouldNotFindAnOrderByAnUnknownQuoteDecisionTokenHash() {
+		repository.save(persistable(inStatus(ServiceOrderStatus.AWAITING_APPROVAL)).build());
+		repository.saveQuoteDecisionTokenHash(orderId, "a".repeat(64));
+
+		assertThat(repository.findIdByQuoteDecisionTokenHash("b".repeat(64))).isEmpty();
+	}
+
 	private String decisionTokenHash() {
 		return ServiceOrderTestFixtures.quoteDecisionTokenHash(jdbcClient, orderId);
 	}

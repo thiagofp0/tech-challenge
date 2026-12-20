@@ -53,6 +53,8 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	private static final String DELETE_QUOTE_SQL = load("delete_quote.sql");
 	private static final String UPDATE_QUOTE_DECISION_TOKEN_HASH_SQL = load("update_quote_decision_token_hash.sql");
 	private static final String HAS_OPEN_SERVICE_ORDER_SQL = load("exists_open_service_order_by_vehicle.sql");
+	private static final String FIND_ID_BY_QUOTE_DECISION_TOKEN_HASH_SQL = load(
+			"find_service_order_id_by_quote_decision_token_hash.sql");
 
 	private final JdbcClient jdbcClient;
 
@@ -115,6 +117,14 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 		if (updated == 0) {
 			throw new IllegalStateException("A OS " + serviceOrderId + " não tem orçamento para receber o token.");
 		}
+	}
+
+	@Override
+	public Optional<UUID> findIdByQuoteDecisionTokenHash(String tokenHash) {
+		return jdbcClient.sql(FIND_ID_BY_QUOTE_DECISION_TOKEN_HASH_SQL)
+			.param("tokenHash", tokenHash)
+			.query(UUID.class)
+			.optional();
 	}
 
 	private ServiceOrder loadAggregate(ServiceOrderDbModel row) {

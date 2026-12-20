@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Orçamento do seu veículo</title>
+<style th:replace="~{quote-decision/fragments :: style}"></style>
+</head>
+<body>
+<main>
+	<h1>Orçamento do seu veículo</h1>
+	<p class="error" th:text="${message}">Link de decisão inválido.</p>
+	<p class="muted">Em caso de dúvida, fale com a oficina.</p>
+</main>
+</body>
+</html>

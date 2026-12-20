@@ -64,11 +64,12 @@
 - **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico. Tem o total dos serviços (preço × quantidade de cada um), o total das peças/insumos (preço × quantidade reservada) e o valor total, a soma dos dois. Cada OS tem no máximo um orçamento.
 - **Preço Congelado:** Preço que cada serviço ou peça/insumo tinha quando entrou na OS, guardado na própria linha da OS. É o preço usado no orçamento, mesmo que o preço de tabela do catálogo ou o do estoque mude durante o diagnóstico (ADR-0025).
 - **Situação do Orçamento:** Pendente (aguardando a decisão do cliente), aprovado ou reprovado. A data da decisão é registrada quando o cliente aprova ou reprova.
-- **Aprovação do Orçamento:** Decisão do cliente que autoriza a execução do serviço.
-- **Reprovação do Orçamento:** Decisão do cliente que recusa o orçamento e impede a execução. O atendente finaliza o atendimento e libera o veículo para entrega, e a OS vai direto para "Finalizada".
+- **Decisão do Orçamento:** Comando "Avalia o orçamento da OS e responde o email com a decisão": o cliente abre o link de decisão, confere o resumo e confirma a aprovação ou a reprovação. Só um orçamento pendente pode ser decidido; depois, o mesmo link só mostra o que foi decidido (ADR-0027).
+- **Aprovação do Orçamento:** Decisão do cliente que autoriza a execução do serviço. A OS continua "Aguardando Aprovação", com as peças/insumos reservados, até o mecânico iniciar a execução.
+- **Reprovação do Orçamento:** Decisão do cliente que recusa o orçamento e impede a execução. No mesmo passo, todas as reservas de peças/insumos da OS são liberadas e a OS vai direto para "Finalizada", sem o passo do atendente do board (ADR-0027).
 - **Resposta por E-mail:** Canal pelo qual o cliente confirma ou recusa o orçamento. Na fase 1, o cliente responde pelos links de decisão do e-mail do orçamento (ADR-0010).
 - **Notificação do Orçamento:** E-mail enviado ao cliente logo depois do fim do diagnóstico, com o veículo, os serviços solicitados, os não solicitados, as peças/insumos, os totais e os links de decisão. É enviado depois de a OS ser gravada: se o envio falhar, o diagnóstico continua finalizado (ADR-0026).
-- **Token de Decisão:** Código secreto e de uso único, gerado para cada notificação do orçamento, que identifica a OS nos links de decisão. O sistema guarda só o hash dele. Vale enquanto o orçamento estiver pendente.
+- **Token de Decisão:** Código secreto e de uso único, gerado para cada notificação do orçamento, que identifica a OS nos links de decisão. O sistema guarda só o hash dele. Decide o orçamento uma única vez, enquanto ele estiver pendente; depois, o link só mostra a decisão (ADR-0027).
 - **Link de Decisão:** Endereço no e-mail do orçamento para aprovar ou reprovar, com o token de decisão. Abrir o link só mostra o resumo e pede a confirmação; a decisão é registrada quando o cliente confirma (ADR-0026).
 
 ## Execução e Entrega
@@ -114,7 +115,7 @@
 - **Orçamento Gerado → Notificação ao Cliente:** O cliente é avisado por e-mail e solicitado a aprovar. O e-mail sai depois da gravação do fim do diagnóstico e traz os links de decisão; uma falha no envio não desfaz o diagnóstico (ADR-0026).
 - **Início do Serviço → Status "Em Execução":** Iniciar a execução atualiza o status.
 - **Fim do Serviço → Status "Finalizada" e Notificação:** Concluir o serviço atualiza o status e avisa o cliente.
-- **Orçamento Reprovado → Status "Finalizada":** Com a recusa, o atendente finaliza o atendimento sem executar o serviço, e a OS passa para "Finalizada".
+- **Orçamento Reprovado → Liberação das Reservas e Status "Finalizada":** Com a recusa, nada é executado: as reservas da OS são liberadas no estoque e a OS passa direto para "Finalizada", tudo na mesma transação (ADR-0009, ADR-0027).
 - **OS Finalizada → Notificação ao Cliente:** Em qualquer caminho (serviço concluído ou orçamento reprovado), o cliente é avisado por e-mail de que o veículo pode ser retirado.
 - **Retirada do Bem → Status "Entregue":** Quando o cliente retira o bem, o atendente sinaliza a entrega no sistema e a OS passa para "Entregue".
 - **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo. A linha na OS e a reserva no estoque são gravadas juntas, na mesma transação (ADR-0024).

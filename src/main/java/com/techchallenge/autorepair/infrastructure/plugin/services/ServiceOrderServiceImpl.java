@@ -6,21 +6,29 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
+import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
 import org.springframework.stereotype.Component;
 
 /**
- * Operações técnicas da ordem de serviço (ADR-0016). Por enquanto todas vão ao
+ * Operações técnicas da ordem de serviço (ADR-0016). A OS vai ao
  * {@link ServiceOrderRepository}, que grava o agregado inteiro numa transação. Se duas
  * aberturas para o mesmo veículo chegarem ao mesmo tempo, o índice único parcial
  * {@code uq_service_order_open_vehicle} recusa a segunda (409 na API).
+ * <p>
+ * O token de decisão do orçamento nunca é gravado: a busca pela OS calcula o hash dele
+ * com o {@link QuoteDecisionTokens}, o mesmo que gerou o hash no envio do e-mail
+ * (ADR-0026).
  */
 @Component
 public class ServiceOrderServiceImpl implements ServiceOrderService {
 
 	private final ServiceOrderRepository serviceOrderRepository;
+	private final QuoteDecisionTokens quoteDecisionTokens;
 
-	public ServiceOrderServiceImpl(ServiceOrderRepository serviceOrderRepository) {
+	public ServiceOrderServiceImpl(ServiceOrderRepository serviceOrderRepository,
+			QuoteDecisionTokens quoteDecisionTokens) {
 		this.serviceOrderRepository = serviceOrderRepository;
+		this.quoteDecisionTokens = quoteDecisionTokens;
 	}
 
 	@Override
@@ -36,6 +44,11 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 	@Override
 	public ServiceOrder save(ServiceOrder serviceOrder) {
 		return serviceOrderRepository.save(serviceOrder);
+	}
+
+	@Override
+	public Optional<UUID> findServiceOrderIdByQuoteDecisionToken(String decisionToken) {
+		return serviceOrderRepository.findIdByQuoteDecisionTokenHash(quoteDecisionTokens.hash(decisionToken));
 	}
 
 }
