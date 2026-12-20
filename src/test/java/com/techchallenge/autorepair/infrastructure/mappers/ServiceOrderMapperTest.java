@@ -11,13 +11,18 @@ import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
+import com.techchallenge.autorepair.core.application.FinishExecutionResult;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
@@ -33,6 +38,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInven
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
@@ -257,6 +263,40 @@ class ServiceOrderMapperTest {
 		assertThat(sent.serviceOrder().id()).isEqualTo(ID);
 		assertThat(sent.quoteEmailSent()).isTrue();
 		assertThat(notSent.quoteEmailSent()).isFalse();
+	}
+
+	@Test
+	void shouldMapTheExecutionAndDeliveryRequestsToTheCommands() {
+		assertThat(ServiceOrderMapper.toStartExecutionCommand(ID)).isEqualTo(new StartExecutionCommand(ID));
+		assertThat(ServiceOrderMapper.toFinishExecutionCommand(ID)).isEqualTo(new FinishExecutionCommand(ID));
+		assertThat(ServiceOrderMapper.toDeliverVehicleCommand(ID)).isEqualTo(new DeliverVehicleCommand(ID));
+	}
+
+	@Test
+	void shouldShowTheExecutionTheFinishingAndTheDeliveryInTheResponse() {
+		ServiceOrder delivered = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.DELIVERED).build();
+
+		ServiceOrderResponseModel response = ServiceOrderMapper.toResponse(delivered);
+
+		assertThat(response.status()).isEqualTo(ServiceOrderStatus.DELIVERED);
+		assertThat(response.executionStartedAt()).isEqualTo(delivered.getExecutionStartedAt());
+		assertThat(response.executionFinishedAt()).isEqualTo(delivered.getExecutionFinishedAt());
+		assertThat(response.finishedAt()).isEqualTo(delivered.getFinishedAt());
+		assertThat(response.deliveredAt()).isEqualTo(delivered.getDeliveredAt());
+	}
+
+	@Test
+	void shouldTellInTheFinishExecutionResponseWhetherTheCustomerWasEmailed() {
+		ServiceOrder finished = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED).build();
+
+		FinishExecutionResponseModel sent = ServiceOrderMapper.toResponse(new FinishExecutionResult(finished, true));
+		FinishExecutionResponseModel notSent = ServiceOrderMapper
+			.toResponse(new FinishExecutionResult(finished, false));
+
+		assertThat(sent.serviceOrder().id()).isEqualTo(finished.getId());
+		assertThat(sent.serviceOrder().finishedAt()).isEqualTo(finished.getFinishedAt());
+		assertThat(sent.finishedOrderEmailSent()).isTrue();
+		assertThat(notSent.finishedOrderEmailSent()).isFalse();
 	}
 
 	@Test

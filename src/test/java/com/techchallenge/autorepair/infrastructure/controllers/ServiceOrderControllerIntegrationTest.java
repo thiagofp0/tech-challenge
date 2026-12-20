@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,6 +48,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
@@ -565,6 +567,185 @@ class ServiceOrderControllerIntegrationTest {
 
 		private ResultActions finish(String orderId) throws Exception {
 			return mockMvc.perform(post(PATH + "/" + orderId + "/diagnosis/finish").with(mechanicToken()));
+		}
+
+		private RequestPostProcessor mechanicToken() {
+			return jwt().jwt(token -> token.subject(mechanicId.toString()).claim("role", EmployeeRole.MECHANIC.name()));
+		}
+
+	}
+
+	/**
+	 * Do orçamento à entrega (fluxos 1.7 a 1.9; ADR-0006, ADR-0028): o cliente decide pelo
+	 * link do e-mail, e os funcionários iniciam e finalizam a execução e registram a entrega.
+	 */
+	@Nested
+	class Execution {
+
+		private static final Pattern APPROVE_LINK = Pattern
+			.compile("http://localhost:8080/quote-decisions/([A-Za-z0-9_-]{43})\\?decision=APPROVED");
+
+		private UUID mechanicId;
+		private UUID oilId;
+		private String orderId;
+		private String decisionToken;
+
+		/**
+		 * OS aguardando aprovação: troca de óleo e 2,5 litros de óleo reservados de 10 em
+		 * mãos. O token de decisão vem do e-mail do orçamento entregue ao provedor simulado.
+		 */
+		@BeforeEach
+		void orderAwaitingApproval() throws Exception {
+			mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
+			UUID oilChangeId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertRepairJob(jdbcClient, oilChangeId);
+			oilId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, oilId, UnitOfMeasure.LITER);
+			perform(post("/inventory-items/" + oilId + "/stock-entries"), "{\"quantity\": 10}");
+			String opened = open(opening("CPF", cpf, plate, null)).andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			orderId = JsonPath.read(opened, "$.id");
+			perform(post(PATH + "/" + orderId + "/requested-repair-jobs"),
+					"{\"repairJobId\": \"%s\"}".formatted(oilChangeId));
+			perform(post(PATH + "/" + orderId + "/inventory-items"),
+					"{\"inventoryItemId\": \"%s\", \"quantity\": 2.5}".formatted(oilId));
+			mockMvc.perform(post(PATH + "/" + orderId + "/diagnosis/finish").with(mechanicToken()))
+				.andExpect(status().isOk());
+			ArgumentCaptor<SimpleMailMessage> quoteEmail = ArgumentCaptor.forClass(SimpleMailMessage.class);
+			verify(mailSender).send(quoteEmail.capture());
+			Matcher link = APPROVE_LINK.matcher(quoteEmail.getValue().getText());
+			assertThat(link.find()).isTrue();
+			decisionToken = link.group(1);
+		}
+
+		@Test
+		void shouldTakeAnApprovedOrderThroughExecutionUntilTheDelivery() throws Exception {
+			decide("APPROVED");
+
+			action("execution/start").andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+				.andExpect(jsonPath("$.executionStartedAt", notNullValue()))
+				.andExpect(jsonPath("$.executionFinishedAt").doesNotExist())
+				.andExpect(jsonPath("$.inventoryItems[0].usageStatus").value("RESERVED"));
+
+			action("execution/finish").andExpect(status().isOk())
+				.andExpect(jsonPath("$.finishedOrderEmailSent").value(true))
+				.andExpect(jsonPath("$.serviceOrder.status").value("FINISHED"))
+				.andExpect(jsonPath("$.serviceOrder.executionFinishedAt", notNullValue()))
+				.andExpect(jsonPath("$.serviceOrder.finishedAt", notNullValue()))
+				.andExpect(jsonPath("$.serviceOrder.deliveredAt").doesNotExist())
+				// A reserva que não foi usada no serviço é liberada (ADR-0028)
+				.andExpect(jsonPath("$.serviceOrder.inventoryItems[0].usageStatus").value("RELEASED"));
+			expectStock(10, 0);
+			ServiceOrder finished = serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow();
+			assertThat(finished.getStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
+			assertThat(finished.getExecutionFinishedAt()).isEqualTo(finished.getFinishedAt());
+
+			// O 1º e-mail é o orçamento; o 2º, o aviso de OS finalizada (fluxo 1.9)
+			ArgumentCaptor<SimpleMailMessage> emails = ArgumentCaptor.forClass(SimpleMailMessage.class);
+			verify(mailSender, times(2)).send(emails.capture());
+			SimpleMailMessage finishedEmail = emails.getAllValues().getLast();
+			assertThat(finishedEmail.getSubject()).isEqualTo("Seu veículo " + plate + " está pronto para retirada");
+			assertThat(finishedEmail.getText()).contains("O serviço foi concluído.").doesNotContain("não foi executado");
+
+			action("delivery").andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("DELIVERED"))
+				.andExpect(jsonPath("$.deliveredAt", notNullValue()));
+			// Entregue, a OS deixa de estar em aberto: o veículo pode ter uma OS nova
+			open(opening("CPF", cpf, plate, null)).andExpect(status().isCreated());
+		}
+
+		@Test
+		void shouldDeliverTheVehicleOfAnOrderWhoseQuoteWasRejected() throws Exception {
+			decide("REJECTED");
+
+			expectBusinessRuleViolation(action("execution/start"), "A OS já foi finalizada.");
+			action("delivery").andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("DELIVERED"))
+				.andExpect(jsonPath("$.executionStartedAt").doesNotExist());
+		}
+
+		@Test
+		void shouldNotStartTheExecutionBeforeTheCustomerApprovesTheQuote() throws Exception {
+			expectBusinessRuleViolation(action("execution/start"),
+					"O orçamento da OS ainda não foi aprovado pelo cliente.");
+			assertThat(serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow().getStatus())
+				.isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
+		}
+
+		@Test
+		void shouldRefuseTheStepsOutOfOrder() throws Exception {
+			decide("APPROVED");
+			expectBusinessRuleViolation(action("execution/finish"), "A execução da OS ainda não foi iniciada.");
+			expectBusinessRuleViolation(action("delivery"),
+					"O veículo só pode ser entregue depois de a OS ser finalizada.");
+
+			action("execution/start").andExpect(status().isOk());
+			expectBusinessRuleViolation(action("execution/start"), "A execução da OS já foi iniciada.");
+
+			action("execution/finish").andExpect(status().isOk());
+			expectBusinessRuleViolation(action("execution/finish"), "A OS já foi finalizada.");
+
+			action("delivery").andExpect(status().isOk());
+			expectBusinessRuleViolation(action("delivery"), "O veículo desta OS já foi entregue.");
+		}
+
+		@Test
+		void shouldKeepTheOrderFinishedWhenTheEmailCannotBeSent() throws Exception {
+			decide("APPROVED");
+			action("execution/start").andExpect(status().isOk());
+			doThrow(new MailSendException("SMTP fora do ar")).when(mailSender).send(any(SimpleMailMessage.class));
+
+			action("execution/finish").andExpect(status().isOk())
+				.andExpect(jsonPath("$.finishedOrderEmailSent").value(false))
+				.andExpect(jsonPath("$.serviceOrder.status").value("FINISHED"));
+
+			assertThat(serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow().getStatus())
+				.isEqualTo(ServiceOrderStatus.FINISHED);
+			expectStock(10, 0);
+		}
+
+		@Test
+		void shouldAnswerNotFoundForAnUnknownOrder() throws Exception {
+			for (String endpoint : new String[] { "execution/start", "execution/finish", "delivery" }) {
+				mockMvc.perform(post(PATH + "/" + UUID.randomUUID() + "/" + endpoint).with(mechanicToken()))
+					.andExpect(status().isNotFound())
+					.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+					.andExpect(jsonPath("$.detail").value("Ordem de serviço não encontrada."));
+			}
+		}
+
+		@Test
+		void shouldRequireAToken() throws Exception {
+			for (String endpoint : new String[] { "execution/start", "execution/finish", "delivery" }) {
+				mockMvc.perform(post(PATH + "/" + orderId + "/" + endpoint))
+					.andExpect(status().isUnauthorized())
+					.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+			}
+		}
+
+		/** O cliente confirma a decisão na página do link do e-mail, sem JWT. */
+		private void decide(String decision) throws Exception {
+			mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", decision))
+				.andExpect(status().isSeeOther());
+		}
+
+		private ResultActions action(String endpoint) throws Exception {
+			return mockMvc.perform(post(PATH + "/" + orderId + "/" + endpoint).with(mechanicToken()));
+		}
+
+		private void perform(MockHttpServletRequestBuilder request, String body) throws Exception {
+			mockMvc.perform(request.with(mechanicToken()).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk());
+		}
+
+		private void expectStock(double onHand, double reserved) throws Exception {
+			mockMvc.perform(get("/inventory-items/" + oilId).with(mechanicToken()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.onHandQuantity").value(onHand))
+				.andExpect(jsonPath("$.reservedQuantity").value(reserved));
 		}
 
 		private RequestPostProcessor mechanicToken() {

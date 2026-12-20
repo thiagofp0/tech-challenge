@@ -43,7 +43,9 @@ import lombok.Getter;
  * <li>as datas dos marcos estão em ordem cronológica, e cada uma só existe a partir do
  * status em que é registrada;</li>
  * <li>as peças/insumos ficam reservados até o cliente decidir o orçamento, e só são
- * utilizados com o orçamento aprovado e a execução iniciada (ADR-0009);</li>
+ * utilizados com o orçamento aprovado e a execução iniciada (ADR-0009); a partir de
+ * {@code FINISHED}, nenhuma continua reservada: cada uma foi utilizada ou liberada
+ * (ADR-0028);</li>
  * <li>o mesmo serviço do catálogo ou a mesma peça/insumo não aparece duas vezes.</li>
  * </ul>
  * As transições entre os status são das políticas, aplicadas pela Application, que cria a
@@ -300,6 +302,10 @@ public class ServiceOrder {
 					&& item.getUsageStatus() != InventoryItemUsageStatus.RELEASED) {
 				throw new DomainException(
 						"Com o orçamento reprovado, todas as reservas da OS são liberadas antes da finalização.");
+			}
+			if (status.isAtOrAfter(ServiceOrderStatus.FINISHED) && item.isReserved()) {
+				throw new DomainException(
+						"Uma OS finalizada não tem peças/insumos reservados: cada um foi utilizado ou liberado.");
 			}
 		}
 	}

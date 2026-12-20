@@ -74,16 +74,17 @@
 
 ## Execução e Entrega
 
-- **Execução do Serviço:** Realização do trabalho pelo profissional. Tem início e fim registrados no sistema.
-- **Finalização do Serviço:** Conclusão da execução, que muda o status da OS para "Finalizada" e dispara a notificação ao cliente.
+- **Execução do Serviço:** Realização do trabalho pelo profissional. Tem início e fim registrados no sistema, que alimentam o tempo médio de execução.
+- **Início da Execução:** Comando "Inicia serviço no sistema", dado por qualquer funcionário numa OS "Aguardando Aprovação" com o orçamento aprovado pelo cliente. Registra o início da execução e coloca a OS "Em Execução". Antes da aprovação, ou depois de a execução começar, o comando é recusado. As peças/insumos continuam reservados.
+- **Finalização do Serviço:** Comando "Finaliza o serviço no veículo", dado por qualquer funcionário numa OS "Em Execução". Registra o fim da execução, que é também a finalização, muda o status da OS para "Finalizada" e dispara a notificação ao cliente. As peças/insumos que continuam reservados não foram usados: as reservas são liberadas no estoque, na mesma transação (ADR-0028).
 - **Liberação para Entrega:** Fim do atendimento, quando o bem está pronto para ser retirado.
-- **Entrega:** Retirada do bem pelo cliente. Registrada no sistema, move a OS para "Entregue".
+- **Entrega:** Comando "Sinaliza que veículo foi entregue no sistema": o atendente registra a retirada do bem pelo cliente numa OS "Finalizada" (pelo serviço concluído ou pelo orçamento reprovado). Registra a data da entrega e move a OS para "Entregue", o status final; a partir daí o veículo pode ter uma OS nova.
 
 ## Notificações
 
 - **Notificação:** Comunicação enviada ao cliente sobre marcos relevantes. Os marcos são: orçamento gerado e OS finalizada (com o serviço concluído ou após a reprovação do orçamento).
 - **Notificação por E-mail:** Notificação enviada pelo provedor de e-mail, com orçamento para aprovação ou aviso de conclusão.
-- **Notificação de OS Finalizada:** E-mail enviado ao cliente quando a OS chega a "Finalizada", com o número da OS e o veículo (marca, modelo e placa), avisando que o veículo pode ser retirado. Se o orçamento foi reprovado, diz que o serviço não foi executado. Como a notificação do orçamento, sai depois de a OS ser gravada: se o envio falhar, a OS continua finalizada (ADR-0026). Por enquanto só a reprovação do orçamento finaliza a OS; o fim da execução também vai enviá-la.
+- **Notificação de OS Finalizada:** E-mail enviado ao cliente quando a OS chega a "Finalizada", com o número da OS e o veículo (marca, modelo e placa), avisando que o veículo pode ser retirado. Se o orçamento foi reprovado, diz que o serviço não foi executado. Como a notificação do orçamento, sai depois de a OS ser gravada: se o envio falhar, a OS continua finalizada (ADR-0026). É enviada nos dois caminhos até "Finalizada": a reprovação do orçamento e o fim da execução.
 
 ## Estoque
 
@@ -114,8 +115,9 @@
 - **Inclusão do Primeiro Item → Início do Diagnóstico e Status "Em Diagnóstico":** Quando o primeiro item (serviço solicitado, serviço não solicitado ou peça) é adicionado a uma OS "Recebida", o diagnóstico é iniciado: o status passa para "Em Diagnóstico", quem adicionou o item passa a ser o mecânico responsável e o momento da inclusão é o início do diagnóstico. Substitui o comando "Inicia o diagnóstico no sistema" do board (ADR-0022).
 - **Fim do Diagnóstico → "Aguardando Aprovação" e Geração do Orçamento:** Encerrar o diagnóstico gera o orçamento pendente, com o preço congelado de cada item, e coloca a OS em espera pela decisão do cliente. A mudança de status e o orçamento são gravados juntos, na mesma transação.
 - **Orçamento Gerado → Notificação ao Cliente:** O cliente é avisado por e-mail e solicitado a aprovar. O e-mail sai depois da gravação do fim do diagnóstico e traz os links de decisão; uma falha no envio não desfaz o diagnóstico (ADR-0026).
-- **Início do Serviço → Status "Em Execução":** Iniciar a execução atualiza o status.
-- **Fim do Serviço → Status "Finalizada" e Notificação:** Concluir o serviço atualiza o status e avisa o cliente.
+- **Início do Serviço → Status "Em Execução":** Iniciar a execução de uma OS com o orçamento aprovado atualiza o status e registra o início da execução.
+- **Fim do Serviço → Liberação das Reservas Não Utilizadas, Status "Finalizada" e Notificação:** Concluir o serviço registra o fim da execução e coloca a OS em "Finalizada"; as peças/insumos ainda reservados são liberados no estoque na mesma transação (ADR-0028). Depois da gravação, o cliente é avisado por e-mail.
+- **OS Finalizada → Nenhuma Reserva Pendente:** Uma OS finalizada ou entregue não tem peças/insumos reservados: cada um foi utilizado ou liberado (ADR-0028).
 - **Orçamento Reprovado → Liberação das Reservas e Status "Finalizada":** Com a recusa, nada é executado: as reservas da OS são liberadas no estoque e a OS passa direto para "Finalizada", tudo na mesma transação (ADR-0009, ADR-0027).
 - **OS Finalizada → Notificação ao Cliente:** Em qualquer caminho (serviço concluído ou orçamento reprovado), o cliente é avisado por e-mail de que o veículo pode ser retirado. O e-mail sai depois da gravação da OS finalizada; uma falha no envio não desfaz a finalização (ADR-0026).
 - **Retirada do Bem → Status "Entregue":** Quando o cliente retira o bem, o atendente sinaliza a entrega no sistema e a OS passa para "Entregue".

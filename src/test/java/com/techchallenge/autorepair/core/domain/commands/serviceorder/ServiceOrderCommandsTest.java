@@ -179,6 +179,54 @@ class ServiceOrderCommandsTest {
 	}
 
 	@Nested
+	class StartExecution {
+
+		@Test
+		void shouldKeepTheServiceOrder() {
+			assertThat(new StartExecutionCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
+		}
+
+		@Test
+		void shouldRequireTheServiceOrder() {
+			assertThatThrownBy(() -> new StartExecutionCommand(null)).isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+		}
+
+	}
+
+	@Nested
+	class FinishExecution {
+
+		@Test
+		void shouldKeepTheServiceOrder() {
+			assertThat(new FinishExecutionCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
+		}
+
+		@Test
+		void shouldRequireTheServiceOrder() {
+			assertThatThrownBy(() -> new FinishExecutionCommand(null)).isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+		}
+
+	}
+
+	@Nested
+	class DeliverVehicle {
+
+		@Test
+		void shouldKeepTheServiceOrder() {
+			assertThat(new DeliverVehicleCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
+		}
+
+		@Test
+		void shouldRequireTheServiceOrder() {
+			assertThatThrownBy(() -> new DeliverVehicleCommand(null)).isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+		}
+
+	}
+
+	@Nested
 	class ReviewQuote {
 
 		@Test

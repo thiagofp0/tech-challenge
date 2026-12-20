@@ -23,9 +23,12 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInvento
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
@@ -1013,6 +1016,343 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Peça/insumo não encontrada.");
 			verifyNoInteractions(transactionService);
+			verify(serviceOrderService, never()).save(any());
+		}
+
+	}
+
+	/** Depois de todos os marcos do {@link ServiceOrderTestBuilder}, para a execução e a entrega. */
+	private static final Instant LATER = ServiceOrderTestBuilder.at(10);
+
+	/** Os casos de uso com o relógio em {@link #LATER}. */
+	private void givenTheClockIsAfterEveryMilestone() {
+		application = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
+				repairJobService, inventoryItemService, transactionService, customerNotificationService,
+				Clock.fixed(LATER, ZoneOffset.UTC));
+	}
+
+	private void givenTheOrder(ServiceOrder order) {
+		when(serviceOrderService.findServiceOrder(order.getId())).thenReturn(Optional.of(order));
+	}
+
+	@Nested
+	class StartExecution {
+
+		@BeforeEach
+		void setUp() {
+			givenTheClockIsAfterEveryMilestone();
+		}
+
+		@Test
+		void shouldStartTheExecutionOfAnApprovedOrderKeepingTheReservations() {
+			ServiceOrder approved = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
+				.quoteStatus(QuoteStatus.APPROVED)
+				.version(5L)
+				.build();
+			givenTheOrder(approved);
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+			ServiceOrder order = application.startExecution(new StartExecutionCommand(approved.getId()));
+
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.IN_PROGRESS);
+			assertThat(order.getExecutionStartedAt()).isEqualTo(LATER);
+			assertThat(order.getExecutionFinishedAt()).isNull();
+			assertThat(order.getMechanicId()).isEqualTo(approved.getMechanicId());
+			assertThat(order.getQuote()).isEqualTo(approved.getQuote());
+			assertThat(order.getInventoryItems()).isEqualTo(approved.getInventoryItems())
+				.allMatch(ServiceOrderInventoryItem::isReserved);
+			assertThat(order.getVersion()).isEqualTo(5L);
+			verify(serviceOrderService).save(order);
+			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
+		}
+
+		@Test
+		void shouldNotStartTheExecutionBeforeTheCustomerApprovesTheQuote() {
+			ServiceOrder pending = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL).build();
+			givenTheOrder(pending);
+
+			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(pending.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O orçamento da OS ainda não foi aprovado pelo cliente.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@ParameterizedTest
+		@EnumSource(value = ServiceOrderStatus.class, names = { "RECEIVED", "IN_DIAGNOSIS" })
+		void shouldNotStartTheExecutionBeforeTheDiagnosisIsFinished(ServiceOrderStatus status) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
+			givenTheOrder(order);
+
+			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(order.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O diagnóstico da OS ainda não foi finalizado.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@Test
+		void shouldNotStartTheExecutionTwice() {
+			ServiceOrder inProgress = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).build();
+			givenTheOrder(inProgress);
+
+			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(inProgress.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A execução da OS já foi iniciada.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@ParameterizedTest
+		@CsvSource({ "FINISHED, APPROVED", "FINISHED, REJECTED", "DELIVERED, APPROVED", "DELIVERED, REJECTED" })
+		void shouldNotStartTheExecutionOfAFinishedOrder(ServiceOrderStatus status, QuoteStatus decision) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status, decision).build();
+			givenTheOrder(order);
+
+			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(order.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A OS já foi finalizada.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@Test
+		void shouldNotStartTheExecutionOfAnUnknownOrder() {
+			UUID unknown = UUID.randomUUID();
+			when(serviceOrderService.findServiceOrder(unknown)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(unknown)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Ordem de serviço não encontrada.");
+		}
+
+	}
+
+	@Nested
+	class FinishExecution {
+
+		private final Customer customer = new Customer(CUSTOMER_ID, "Maria Silva", DOCUMENT,
+				Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L);
+		private final Vehicle vehicle = new Vehicle(VEHICLE_ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022),
+				0L);
+
+		@BeforeEach
+		void setUp() {
+			givenTheClockIsAfterEveryMilestone();
+		}
+
+		/** OS em execução do cliente e do veículo cadastrados, com uma peça ainda reservada. */
+		private ServiceOrder givenAnOrderInProgress(ServiceOrderTestBuilder builder) {
+			ServiceOrder order = builder.customerId(CUSTOMER_ID).vehicleId(VEHICLE_ID).version(6L).build();
+			givenTheOrder(order);
+			return order;
+		}
+
+		private void givenTheCustomerAndTheVehicleOfTheOrder() {
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
+		}
+
+		private void givenTheSavesSucceed() {
+			when(transactionService.inTransaction(any()))
+				.thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+			lenient().when(inventoryItemService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+		}
+
+		/** A peça/insumo do estoque da linha: 10 em mãos, 6 reservados (4,5 desta OS). */
+		private InventoryItem givenTheStockOf(ServiceOrderInventoryItem line) {
+			InventoryItem stock = new InventoryItem(line.getInventoryItemId(), line.getName(), null,
+					InventoryItemType.SUPPLY, UnitOfMeasure.LITER, line.getUnitPrice(), Quantity.of(10), Quantity.of(6),
+					3L);
+			when(inventoryItemService.findInventoryItem(stock.getId())).thenReturn(Optional.of(stock));
+			return stock;
+		}
+
+		@Test
+		void shouldFinishTheOrderAndReleaseThePartsThatWereNotUsed() {
+			ServiceOrder inProgress = givenAnOrderInProgress(
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS));
+			ServiceOrderInventoryItem line = inProgress.getInventoryItems().getFirst();
+			givenTheStockOf(line);
+			givenTheCustomerAndTheVehicleOfTheOrder();
+			givenTheSavesSucceed();
+			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(true);
+
+			FinishExecutionResult result = application
+				.finishExecution(new FinishExecutionCommand(inProgress.getId()));
+
+			ServiceOrder order = result.serviceOrder();
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
+			assertThat(order.getExecutionStartedAt()).isEqualTo(inProgress.getExecutionStartedAt());
+			assertThat(order.getExecutionFinishedAt()).isEqualTo(LATER);
+			assertThat(order.getFinishedAt()).isEqualTo(LATER);
+			assertThat(order.getDeliveredAt()).isNull();
+			assertThat(order.getQuote()).isEqualTo(inProgress.getQuote());
+			assertThat(order.getVersion()).isEqualTo(6L);
+			assertThat(order.getInventoryItems()).singleElement().satisfies(released -> {
+				assertThat(released.getId()).isEqualTo(line.getId());
+				assertThat(released.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RELEASED);
+				assertThat(released.getUsedQuantity()).isNull();
+				assertThat(released.getResolvedAt()).isEqualTo(LATER);
+			});
+			ArgumentCaptor<InventoryItem> savedStock = ArgumentCaptor.forClass(InventoryItem.class);
+			verify(inventoryItemService).save(savedStock.capture());
+			// 6 reservados − 4,5 desta OS; os 10 em mãos não mudam (ADR-0028)
+			assertThat(savedStock.getValue().getReservedQuantity()).isEqualTo(Quantity.of(new BigDecimal("1.5")));
+			assertThat(savedStock.getValue().getOnHandQuantity()).isEqualTo(Quantity.of(10));
+			assertThat(result.customerNotified()).isTrue();
+		}
+
+		@Test
+		void shouldKeepTheUsedPartsAsTheyAre() {
+			ServiceOrderInventoryItem used = ServiceOrderTestBuilder
+				.usedItem(ServiceOrderTestBuilder.reservedItem("Filtro", "30", "1"));
+			ServiceOrder inProgress = givenAnOrderInProgress(
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).inventoryItems(List.of(used)));
+			givenTheCustomerAndTheVehicleOfTheOrder();
+			givenTheSavesSucceed();
+
+			ServiceOrder order = application.finishExecution(new FinishExecutionCommand(inProgress.getId()))
+				.serviceOrder();
+
+			assertThat(order.getInventoryItems()).containsExactly(used);
+			verify(inventoryItemService, never()).findInventoryItem(any());
+			verify(inventoryItemService, never()).save(any());
+		}
+
+		@Test
+		void shouldTellTheCustomerThatTheOrderIsFinishedOnlyAfterItIsSaved() {
+			ServiceOrder inProgress = givenAnOrderInProgress(
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS));
+			givenTheStockOf(inProgress.getInventoryItems().getFirst());
+			givenTheCustomerAndTheVehicleOfTheOrder();
+			givenTheSavesSucceed();
+
+			ServiceOrder order = application.finishExecution(new FinishExecutionCommand(inProgress.getId()))
+				.serviceOrder();
+
+			InOrder inOrder = inOrder(transactionService, inventoryItemService, serviceOrderService,
+					customerNotificationService);
+			inOrder.verify(transactionService).inTransaction(any());
+			inOrder.verify(inventoryItemService).save(any());
+			inOrder.verify(serviceOrderService).save(order);
+			inOrder.verify(customerNotificationService).notifyServiceOrderFinished(customer, vehicle, order);
+		}
+
+		@Test
+		void shouldKeepTheOrderFinishedWhenTheCustomerCannotBeNotified() {
+			ServiceOrder inProgress = givenAnOrderInProgress(
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).inventoryItems(List.of()));
+			givenTheCustomerAndTheVehicleOfTheOrder();
+			givenTheSavesSucceed();
+			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(false);
+
+			FinishExecutionResult result = application
+				.finishExecution(new FinishExecutionCommand(inProgress.getId()));
+
+			assertThat(result.serviceOrder().getStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
+			assertThat(result.customerNotified()).isFalse();
+		}
+
+		@ParameterizedTest
+		@EnumSource(value = ServiceOrderStatus.class, names = { "RECEIVED", "IN_DIAGNOSIS", "AWAITING_APPROVAL" })
+		void shouldNotFinishAnOrderWhoseExecutionHasNotStarted(ServiceOrderStatus status) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
+			givenTheOrder(order);
+
+			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(order.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A execução da OS ainda não foi iniciada.");
+			verifyNoInteractions(transactionService, customerNotificationService);
+		}
+
+		@ParameterizedTest
+		@CsvSource({ "FINISHED, APPROVED", "FINISHED, REJECTED", "DELIVERED, APPROVED" })
+		void shouldNotFinishAnOrderTwice(ServiceOrderStatus status, QuoteStatus decision) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status, decision).build();
+			givenTheOrder(order);
+
+			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(order.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A OS já foi finalizada.");
+			verifyNoInteractions(transactionService, customerNotificationService);
+		}
+
+		@Test
+		void shouldNotFinishWhenAReservedPartIsMissingFromTheStock() {
+			ServiceOrder inProgress = givenAnOrderInProgress(
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS));
+			when(inventoryItemService.findInventoryItem(any())).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(inProgress.getId())))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Peça/insumo não encontrada.");
+			verifyNoInteractions(transactionService, customerNotificationService);
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@Test
+		void shouldNotFinishWhenTheCustomerOfTheOrderIsMissing() {
+			ServiceOrder inProgress = givenAnOrderInProgress(
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).inventoryItems(List.of()));
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(inProgress.getId())))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Cliente da OS não encontrado.");
+			verifyNoInteractions(transactionService, customerNotificationService);
+		}
+
+	}
+
+	@Nested
+	class DeliverVehicle {
+
+		@BeforeEach
+		void setUp() {
+			givenTheClockIsAfterEveryMilestone();
+		}
+
+		@ParameterizedTest
+		@EnumSource(value = QuoteStatus.class, names = { "APPROVED", "REJECTED" })
+		void shouldDeliverTheVehicleOfAFinishedOrder(QuoteStatus decision) {
+			ServiceOrder finished = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED, decision)
+				.version(8L)
+				.build();
+			givenTheOrder(finished);
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+			ServiceOrder order = application.deliverVehicle(new DeliverVehicleCommand(finished.getId()));
+
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.DELIVERED);
+			assertThat(order.getDeliveredAt()).isEqualTo(LATER);
+			assertThat(order.getFinishedAt()).isEqualTo(finished.getFinishedAt());
+			assertThat(order.getExecutionStartedAt()).isEqualTo(finished.getExecutionStartedAt());
+			assertThat(order.getExecutionFinishedAt()).isEqualTo(finished.getExecutionFinishedAt());
+			assertThat(order.getInventoryItems()).isEqualTo(finished.getInventoryItems());
+			assertThat(order.getVersion()).isEqualTo(8L);
+			verify(serviceOrderService).save(order);
+			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
+		}
+
+		@ParameterizedTest
+		@EnumSource(value = ServiceOrderStatus.class, names = { "RECEIVED", "IN_DIAGNOSIS", "AWAITING_APPROVAL",
+				"IN_PROGRESS" })
+		void shouldNotDeliverTheVehicleBeforeTheOrderIsFinished(ServiceOrderStatus status) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
+			givenTheOrder(order);
+
+			assertThatThrownBy(() -> application.deliverVehicle(new DeliverVehicleCommand(order.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O veículo só pode ser entregue depois de a OS ser finalizada.");
+			verify(serviceOrderService, never()).save(any());
+		}
+
+		@Test
+		void shouldNotDeliverTheVehicleTwice() {
+			ServiceOrder delivered = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.DELIVERED).build();
+			givenTheOrder(delivered);
+
+			assertThatThrownBy(() -> application.deliverVehicle(new DeliverVehicleCommand(delivered.getId())))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O veículo desta OS já foi entregue.");
 			verify(serviceOrderService, never()).save(any());
 		}
 
