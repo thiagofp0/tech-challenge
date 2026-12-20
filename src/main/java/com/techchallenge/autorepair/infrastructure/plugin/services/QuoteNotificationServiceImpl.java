@@ -1,9 +1,9 @@
 package com.techchallenge.autorepair.infrastructure.plugin.services;
 
-import java.math.BigDecimal;
-import java.text.NumberFormat;
+import static com.techchallenge.autorepair.infrastructure.mappers.BrazilianFormat.money;
+import static com.techchallenge.autorepair.infrastructure.mappers.BrazilianFormat.quantity;
+
 import java.util.List;
-import java.util.Locale;
 
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -12,9 +12,9 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
-import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.QuoteNotificationService;
+import com.techchallenge.autorepair.infrastructure.controllers.QuoteDecisionController;
 import com.techchallenge.autorepair.infrastructure.plugin.clients.EmailClient;
 import com.techchallenge.autorepair.infrastructure.plugin.config.notification.QuoteNotificationProperties;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
@@ -31,7 +31,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  * não solicitados), as peças/insumos, os totais e os links de aprovar e reprovar;</li>
  * <li>entrega ao provedor pelo {@link EmailClient}.</li>
  * </ol>
- * Os links abrem a confirmação da decisão ({@value #DECISION_PATH}, com
+ * Os links abrem a confirmação da decisão ({@link QuoteDecisionController}, com
  * {@code decision=APPROVED|REJECTED}): abrir o link não decide nada, para que um leitor de
  * e-mail que visita os links sozinho não aprove o orçamento (issue #31).
  * <p>
@@ -41,10 +41,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Slf4j
 @Component
 public class QuoteNotificationServiceImpl implements QuoteNotificationService {
-
-	static final String DECISION_PATH = "/quote-decisions/{token}";
-	static final String DECISION_PARAM = "decision";
-	private static final Locale PT_BR = Locale.of("pt", "BR");
 
 	private final ServiceOrderRepository serviceOrderRepository;
 	private final QuoteDecisionTokens decisionTokens;
@@ -136,7 +132,7 @@ public class QuoteNotificationServiceImpl implements QuoteNotificationService {
 			text.append("- ")
 				.append(item.getName())
 				.append(": ")
-				.append(quantity(item.getReservedQuantity().value()))
+				.append(quantity(item.getReservedQuantity()))
 				.append(" × ")
 				.append(money(item.getUnitPrice()))
 				.append(" = ")
@@ -149,26 +145,10 @@ public class QuoteNotificationServiceImpl implements QuoteNotificationService {
 	/** Link de decisão: {@code <APP_PUBLIC_URL>/quote-decisions/<token>?decision=APPROVED|REJECTED}. */
 	String decisionLink(String token, QuoteStatus decision) {
 		return UriComponentsBuilder.fromUri(properties.publicUrl())
-			.path(DECISION_PATH)
-			.queryParam(DECISION_PARAM, decision.name())
+			.path(QuoteDecisionController.PATH)
+			.queryParam(QuoteDecisionController.DECISION_PARAM, decision.name())
 			.buildAndExpand(token)
 			.toUriString();
-	}
-
-	/** Valor em reais no formato brasileiro, como "R$ 1.234,50" (até 3 casas, ADR-0015). */
-	private static String money(Money money) {
-		NumberFormat format = NumberFormat.getCurrencyInstance(PT_BR);
-		format.setCurrency(money.currency());
-		format.setMinimumFractionDigits(2);
-		format.setMaximumFractionDigits(3);
-		return format.format(money.amount());
-	}
-
-	/** Quantidade no formato brasileiro, sem zeros à direita, como "4,5". */
-	private static String quantity(BigDecimal value) {
-		NumberFormat format = NumberFormat.getNumberInstance(PT_BR);
-		format.setMaximumFractionDigits(3);
-		return format.format(value);
 	}
 
 }

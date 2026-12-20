@@ -24,4 +24,10 @@ public interface ServiceOrderService {
 	/** Grava a OS inteira, nova ou alterada, e devolve a OS com a versão nova. */
 	ServiceOrder save(ServiceOrder serviceOrder);
 
+	/**
+	 * Id da OS cujo orçamento foi enviado com este token de decisão, se houver (ADR-0026).
+	 * Como o token é guardado como uma senha, a busca é feita pelo hash dele.
+	 */
+	Optional<UUID> findServiceOrderIdByQuoteDecisionToken(String decisionToken);
+
 }

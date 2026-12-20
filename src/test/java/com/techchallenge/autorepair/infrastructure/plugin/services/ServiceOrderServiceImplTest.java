@@ -3,15 +3,17 @@ package com.techchallenge.autorepair.infrastructure.plugin.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
+import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -24,8 +26,14 @@ class ServiceOrderServiceImplTest {
 	@Mock
 	private ServiceOrderRepository repository;
 
-	@InjectMocks
+	private final QuoteDecisionTokens quoteDecisionTokens = new QuoteDecisionTokens(new SecureRandom());
+
 	private ServiceOrderServiceImpl service;
+
+	@BeforeEach
+	void setUp() {
+		service = new ServiceOrderServiceImpl(repository, quoteDecisionTokens);
+	}
 
 	@Test
 	void shouldFindTheWholeOrderThroughTheRepository() {
@@ -51,6 +59,15 @@ class ServiceOrderServiceImplTest {
 		when(repository.save(opened)).thenReturn(saved);
 
 		assertThat(service.save(opened)).isSameAs(saved);
+	}
+
+	@Test
+	void shouldFindTheOrderByTheHashOfTheDecisionToken() {
+		UUID orderId = UUID.randomUUID();
+		String token = quoteDecisionTokens.generate();
+		when(repository.findIdByQuoteDecisionTokenHash(quoteDecisionTokens.hash(token))).thenReturn(Optional.of(orderId));
+
+		assertThat(service.findServiceOrderIdByQuoteDecisionToken(token)).contains(orderId);
 	}
 
 }

@@ -43,3 +43,4 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0024](0024-transacao-entre-agregados-pela-application.md) | Transação entre agregados coordenada pela Application | Aceita | 2026-12-20 |
 | [0025](0025-preco-congelado-na-inclusao-do-item.md) | Orçamento com o preço congelado na inclusão do item na OS | Aceita | 2026-12-20 |
 | [0026](0026-envio-do-orcamento-por-email.md) | Envio do orçamento por e-mail após a gravação, com SMTP e token só como hash | Aceita | 2026-12-20 |
+| [0027](0027-decisao-do-orcamento-e-reprovacao-finaliza-a-os.md) | Decisão do orçamento em páginas públicas, com a reprovação finalizando a OS | Aceita | 2026-12-20 |

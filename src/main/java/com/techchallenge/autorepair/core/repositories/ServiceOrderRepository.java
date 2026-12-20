@@ -33,4 +33,10 @@ public interface ServiceOrderRepository {
 	 */
 	void saveQuoteDecisionTokenHash(UUID serviceOrderId, String tokenHash);
 
+	/**
+	 * Id da OS cujo orçamento tem este hash de token de decisão, se houver. O hash continua
+	 * gravado depois da decisão, para o link usado mostrar que o orçamento já foi decidido.
+	 */
+	Optional<UUID> findIdByQuoteDecisionTokenHash(String tokenHash);
+
 }

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Orçamento do seu veículo</title>
+<style th:replace="~{quote-decision/fragments :: style}"></style>
+</head>
+<body>
+<main>
+	<h1>Orçamento do seu veículo</h1>
+	<p>
+		Olá, <span th:text="${quote.customerName}">Maria Silva</span>. Este é o orçamento do veículo
+		<strong th:text="${quote.vehicle}">Fiat Argo</strong>
+		(placa <strong th:text="${quote.licensePlate}">ABC1D23</strong>),
+		ordem de serviço <span class="muted" th:text="${quote.serviceOrderId}">id</span>.
+	</p>
+
+	<section th:if="${!quote.requestedRepairJobs.isEmpty()}">
+		<h2>Serviços solicitados</h2>
+		<table th:replace="~{quote-decision/fragments :: lines(${quote.requestedRepairJobs})}"></table>
+	</section>
+	<section th:if="${!quote.unrequestedRepairJobs.isEmpty()}">
+		<h2>Serviços recomendados pelo mecânico (não solicitados)</h2>
+		<table th:replace="~{quote-decision/fragments :: lines(${quote.unrequestedRepairJobs})}"></table>
+	</section>
+	<section th:if="${!quote.inventoryItems.isEmpty()}">
+		<h2>Peças e insumos</h2>
+		<table th:replace="~{quote-decision/fragments :: lines(${quote.inventoryItems})}"></table>
+	</section>
+
+	<dl class="totals">
+		<dt>Total dos serviços</dt><dd th:text="${quote.servicesTotal}">R$ 0,00</dd>
+		<dt>Total das peças e insumos</dt><dd th:text="${quote.partsTotal}">R$ 0,00</dd>
+		<dt>Valor total</dt><dd class="total" th:text="${quote.totalAmount}">R$ 0,00</dd>
+	</dl>
+
+	<div th:if="${quote.pending}">
+		<p th:if="${quote.requestedDecision == null}">Escolha a sua decisão sobre o orçamento.</p>
+		<p th:if="${quote.requestedDecision != null}">
+			Confira o orçamento e confirme a sua decisão. Ela só é registrada quando você clica no botão.
+		</p>
+		<form method="post" th:action="@{/quote-decisions/{token}(token=${token})}">
+			<button type="submit" name="decision" value="APPROVED" class="approve"
+				th:if="${quote.requestedDecision == null or quote.requestedDecision.name() == 'APPROVED'}">
+				Confirmar aprovação do orçamento
+			</button>
+			<button type="submit" name="decision" value="REJECTED" class="reject"
+				th:if="${quote.requestedDecision == null or quote.requestedDecision.name() == 'REJECTED'}">
+				Confirmar reprovação do orçamento
+			</button>
+		</form>
+		<p class="muted" th:if="${quote.requestedDecision != null}">
+			Mudou de ideia? Use o outro link do e-mail.
+		</p>
+	</div>
+
+	<div th:unless="${quote.pending}" class="decided">
+		<p th:if="${quote.approved}">
+			Orçamento <strong>aprovado</strong> em <span th:text="${quote.decidedAt}">data</span>.
+			A oficina vai iniciar o serviço.
+		</p>
+		<p th:unless="${quote.approved}">
+			Orçamento <strong>reprovado</strong> em <span th:text="${quote.decidedAt}">data</span>.
+			O serviço não será executado, e o veículo já pode ser retirado na oficina.
+		</p>
+	</div>
+</main>
+</body>
+</html>
