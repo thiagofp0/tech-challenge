@@ -85,7 +85,7 @@
 - [x] Implementar a inclusão de peças e insumos na OS
 - [x] Implementar a geração automática do orçamento (serviços + peças)
 - [x] Implementar o envio ou a disponibilização do orçamento ao cliente
-- [ ] Implementar o registro de aprovação ou rejeição do orçamento
+- [x] Implementar o registro de aprovação ou rejeição do orçamento
 - [ ] Implementar a máquina de estados completa: Recebida → Em diagnóstico → Aguardando aprovação → Em execução → Finalizada → Entregue
 - [ ] Bloquear transições inválidas com erros claros
 - [ ] Fazer as alterações automáticas de status conforme as ações do sistema
