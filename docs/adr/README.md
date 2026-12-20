@@ -41,3 +41,4 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0022](0022-diagnostico-iniciado-pelo-primeiro-item.md) | Diagnóstico iniciado pela inclusão do primeiro item da OS | Aceita | 2026-12-19 |
 | [0023](0023-sufixos-dos-modelos-da-api.md) | Sufixos RequestModel e ResponseModel nos modelos da API | Aceita | 2026-12-20 |
 | [0024](0024-transacao-entre-agregados-pela-application.md) | Transação entre agregados coordenada pela Application | Aceita | 2026-12-20 |
+| [0025](0025-preco-congelado-na-inclusao-do-item.md) | Orçamento com o preço congelado na inclusão do item na OS | Aceita | 2026-12-20 |

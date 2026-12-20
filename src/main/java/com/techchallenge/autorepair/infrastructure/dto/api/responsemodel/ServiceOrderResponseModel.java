@@ -10,7 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * Ordem de serviço: quem foi atendido, em qual veículo, o status, a abertura, o
  * diagnóstico, os serviços incluídos, separados entre solicitados e não solicitados
- * pelo cliente, e as peças/insumos.
+ * pelo cliente, as peças/insumos e o orçamento.
  */
 @Schema(description = "Ordem de serviço.")
 public record ServiceOrderResponseModel(
@@ -24,9 +24,12 @@ public record ServiceOrderResponseModel(
 		@Schema(description = "Data e hora da abertura, em UTC.", example = "2026-12-19T13:00:00Z") Instant openedAt,
 		@Schema(description = "Data e hora do início do diagnóstico, em UTC; nula numa OS recebida.",
 				example = "2026-12-19T14:00:00Z") Instant diagnosisStartedAt,
+		@Schema(description = "Data e hora do fim do diagnóstico, em UTC; nula até o diagnóstico ser finalizado.",
+				example = "2026-12-19T15:00:00Z") Instant diagnosisFinishedAt,
 		@Schema(description = "Serviços que o cliente pediu.") List<ServiceOrderRepairJobResponseModel> requestedRepairJobs,
 		@Schema(description = "Serviços que o mecânico encontrou como necessários, sem o cliente ter pedido.")
 		List<ServiceOrderRepairJobResponseModel> unrequestedRepairJobs,
 		@Schema(description = "Peças e insumos reservados ou usados na OS.")
-		List<ServiceOrderInventoryItemResponseModel> inventoryItems) {
+		List<ServiceOrderInventoryItemResponseModel> inventoryItems,
+		@Schema(description = "Orçamento gerado no fim do diagnóstico; nulo antes dele.") QuoteResponseModel quote) {
 }

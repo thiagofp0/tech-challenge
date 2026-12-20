@@ -9,8 +9,10 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
+import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
@@ -33,7 +35,7 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * Casos de uso da ordem de serviço (fluxo 1 do Event Storming): a abertura ("Inicializa
  * ordem de serviço", que leva a OS ao status {@code RECEIVED}) e a inclusão dos serviços
  * solicitados e não solicitados pelo cliente e das peças/insumos, que inicia o diagnóstico
- * (ADR-0022).
+ * (ADR-0022), e o fim do diagnóstico, que gera o orçamento.
  * <p>
  * Recebe os comandos já válidos (ADR-0017) e confere as regras que dependem dos dados
  * gravados. Cliente, veículo, serviço do catálogo e peça/insumo são outros agregados,
@@ -57,6 +59,9 @@ public class ServiceOrderApplication {
 			+ "à OS até o fim do diagnóstico.";
 	static final String INVENTORY_ITEM_NOT_FOUND_MESSAGE = "Peça/insumo não encontrada.";
 	static final String INSUFFICIENT_STOCK_MESSAGE = "Estoque insuficiente da peça/insumo. Quantidade disponível: ";
+	static final String DIAGNOSIS_NOT_STARTED_MESSAGE = "O diagnóstico da OS ainda não foi iniciado. "
+			+ "Adicione um serviço ou uma peça antes de finalizá-lo.";
+	static final String DIAGNOSIS_ALREADY_FINISHED_MESSAGE = "O diagnóstico da OS já foi finalizado.";
 
 	private final ServiceOrderService serviceOrderService;
 	private final CustomerService customerService;
@@ -188,6 +193,34 @@ public class ServiceOrderApplication {
 			inventoryItemService.save(withReservation);
 			return serviceOrderService.save(withItem);
 		});
+	}
+
+	/**
+	 * "Finaliza o diagnóstico no sistema" (fluxo 1.5) → evento "Diagnóstico finalizado" →
+	 * política "Quando o diagnóstico é finalizado o status muda para Aguardando Aprovação e
+	 * gera o orçamento". Só uma OS em diagnóstico pode ter o diagnóstico finalizado: numa OS
+	 * recebida ele ainda não começou (nenhum item foi incluído), e depois dele já terminou.
+	 * <p>
+	 * O fim do diagnóstico, o status {@code AWAITING_APPROVAL} e o orçamento pendente,
+	 * com os totais das linhas da OS pelo preço congelado na inclusão (ADR-0025), formam
+	 * uma só instância nova da OS. Como o orçamento é entidade interna do agregado, a
+	 * gravação da OS já leva tudo numa transação (ADR-0006); nenhum outro agregado muda. O
+	 * mecânico responsável não muda: qualquer funcionário pode finalizar na fase 1.
+	 */
+	public ServiceOrder finishDiagnosis(FinishDiagnosisCommand command) {
+		ServiceOrder order = findExisting(command.serviceOrderId());
+		if (order.getStatus() == ServiceOrderStatus.RECEIVED) {
+			throw new DomainException(DIAGNOSIS_NOT_STARTED_MESSAGE);
+		}
+		if (order.getStatus() != ServiceOrderStatus.IN_DIAGNOSIS) {
+			throw new DomainException(DIAGNOSIS_ALREADY_FINISHED_MESSAGE);
+		}
+		Instant now = clock.instant();
+		Quote quote = Quote.generate(order.getId(), order.getRepairJobs(), order.getInventoryItems(), now);
+		return serviceOrderService.save(new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(),
+				order.getMechanicId(), ServiceOrderStatus.AWAITING_APPROVAL, order.getNotes(), order.getOpenedAt(),
+				order.getDiagnosisStartedAt(), now, null, null, null, null, order.getRepairJobs(),
+				order.getInventoryItems(), quote, order.getVersion()));
 	}
 
 	/** As linhas de peças/insumos da OS com a reserva nova: somada à linha do item, ou numa linha nova. */

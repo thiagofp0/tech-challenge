@@ -55,12 +55,14 @@
 
 - **Designação de Mecânico:** Atribuição de um profissional responsável pela avaliação técnica. Quem adiciona o primeiro item a uma OS recebida passa a ser o mecânico responsável por ela (ADR-0022).
 - **Diagnóstico:** Avaliação técnica que identifica o que precisa ser feito. Tem início e fim registrados no sistema. Começa com a inclusão do primeiro item (serviço ou peça) na OS, sem um comando próprio (ADR-0022).
+- **Fim do Diagnóstico:** Comando "Finaliza o diagnóstico no sistema", dado por qualquer funcionário numa OS "Em Diagnóstico". Registra a data do fim do diagnóstico, gera o orçamento e coloca a OS em "Aguardando Aprovação", tudo num só passo. Numa OS "Recebida" o diagnóstico ainda não começou, e depois dele já terminou: nos dois casos o comando é recusado.
 - **Identificação de Peça:** Reconhecimento, durante o diagnóstico, dos itens necessários para o serviço.
 
 ## Orçamento
 
 - **Valor Monetário (Dinheiro):** Quantia numa moeda (real por padrão), nunca negativa, com 3 casas decimais e arredondamento bancário. Valores em moedas diferentes não são somados nem subtraídos.
 - **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico. Tem o total dos serviços (preço × quantidade de cada um), o total das peças/insumos (preço × quantidade reservada) e o valor total, a soma dos dois. Cada OS tem no máximo um orçamento.
+- **Preço Congelado:** Preço que cada serviço ou peça/insumo tinha quando entrou na OS, guardado na própria linha da OS. É o preço usado no orçamento, mesmo que o preço de tabela do catálogo ou o do estoque mude durante o diagnóstico (ADR-0025).
 - **Situação do Orçamento:** Pendente (aguardando a decisão do cliente), aprovado ou reprovado. A data da decisão é registrada quando o cliente aprova ou reprova.
 - **Aprovação do Orçamento:** Decisão do cliente que autoriza a execução do serviço.
 - **Reprovação do Orçamento:** Decisão do cliente que recusa o orçamento e impede a execução. O atendente finaliza o atendimento e libera o veículo para entrega, e a OS vai direto para "Finalizada".
@@ -105,7 +107,7 @@
 
 - **Início da OS → Status "Recebida":** Ao abrir a OS, o status passa automaticamente para "Recebida".
 - **Inclusão do Primeiro Item → Início do Diagnóstico e Status "Em Diagnóstico":** Quando o primeiro item (serviço solicitado, serviço não solicitado ou peça) é adicionado a uma OS "Recebida", o diagnóstico é iniciado: o status passa para "Em Diagnóstico", quem adicionou o item passa a ser o mecânico responsável e o momento da inclusão é o início do diagnóstico. Substitui o comando "Inicia o diagnóstico no sistema" do board (ADR-0022).
-- **Fim do Diagnóstico → "Aguardando Aprovação" e Geração do Orçamento:** Encerrar o diagnóstico gera o orçamento e coloca a OS em espera pela decisão do cliente.
+- **Fim do Diagnóstico → "Aguardando Aprovação" e Geração do Orçamento:** Encerrar o diagnóstico gera o orçamento pendente, com o preço congelado de cada item, e coloca a OS em espera pela decisão do cliente. A mudança de status e o orçamento são gravados juntos, na mesma transação.
 - **Orçamento Gerado → Notificação ao Cliente:** O cliente é avisado por e-mail e solicitado a aprovar.
 - **Início do Serviço → Status "Em Execução":** Iniciar a execução atualiza o status.
 - **Fim do Serviço → Status "Finalizada" e Notificação:** Concluir o serviço atualiza o status e avisa o cliente.

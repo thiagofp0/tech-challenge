@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -212,6 +213,45 @@ class ServiceOrderMapperTest {
 		Quote mappedQuote = order.getQuote().orElseThrow();
 		assertThat(mappedQuote.getTotalAmount()).isEqualTo(Money.of(new BigDecimal("364.75")));
 		assertThat(mappedQuote.getGeneratedAt()).isEqualTo(Instant.parse("2026-12-19T12:00:00Z"));
+	}
+
+	@Test
+	void shouldMapTheFinishDiagnosisRequestToTheCommand() {
+		assertThat(ServiceOrderMapper.toFinishDiagnosisCommand(ID)).isEqualTo(new FinishDiagnosisCommand(ID));
+	}
+
+	@Test
+	void shouldShowTheDiagnosisEndAndTheQuoteInTheResponse() {
+		ServiceOrderDbModel row = new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, MECHANIC_ID,
+				ServiceOrderStatus.AWAITING_APPROVAL, null, OPENED_AT, OPENED_AT.plusHours(1), OPENED_AT.plusHours(2),
+				null, null, null, null, 0);
+		ServiceOrderRepairJobDbModel job = new ServiceOrderRepairJobDbModel(UUID.randomUUID(), UUID.randomUUID(),
+				"Alinhamento", new BigDecimal("80.000"), 2, false, OPENED_AT.plusHours(1));
+		QuoteDbModel quote = new QuoteDbModel(ID, new BigDecimal("160.000"), BigDecimal.ZERO, QuoteStatus.PENDING,
+				OPENED_AT.plusHours(2), null);
+
+		ServiceOrderResponseModel response = ServiceOrderMapper
+			.toResponse(ServiceOrderMapper.toDomain(row, List.of(job), List.of(), quote));
+
+		assertThat(response.diagnosisFinishedAt()).isEqualTo(Instant.parse("2026-12-19T12:00:00Z"));
+		assertThat(response.quote()).satisfies(mapped -> {
+			assertThat(mapped.servicesTotal().amount()).isEqualByComparingTo("160");
+			assertThat(mapped.partsTotal().amount()).isEqualByComparingTo("0");
+			assertThat(mapped.totalAmount().amount()).isEqualByComparingTo("160");
+			assertThat(mapped.totalAmount().currency()).isEqualTo("BRL");
+			assertThat(mapped.status()).isEqualTo(QuoteStatus.PENDING);
+			assertThat(mapped.generatedAt()).isEqualTo(Instant.parse("2026-12-19T12:00:00Z"));
+			assertThat(mapped.decidedAt()).isNull();
+		});
+	}
+
+	@Test
+	void shouldLeaveTheQuoteOutOfTheResponseBeforeTheDiagnosisEnds() {
+		ServiceOrderResponseModel response = ServiceOrderMapper
+			.toResponse(ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null));
+
+		assertThat(response.diagnosisFinishedAt()).isNull();
+		assertThat(response.quote()).isNull();
 	}
 
 	@Test

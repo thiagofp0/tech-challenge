@@ -83,7 +83,7 @@
 - [x] Associar o veículo à OS (cadastrando-o se necessário)
 - [x] Implementar a inclusão de serviços na OS
 - [x] Implementar a inclusão de peças e insumos na OS
-- [ ] Implementar a geração automática do orçamento (serviços + peças)
+- [x] Implementar a geração automática do orçamento (serviços + peças)
 - [ ] Implementar o envio ou a disponibilização do orçamento ao cliente
 - [ ] Implementar o registro de aprovação ou rejeição do orçamento
 - [ ] Implementar a máquina de estados completa: Recebida → Em diagnóstico → Aguardando aprovação → Em execução → Finalizada → Entregue
