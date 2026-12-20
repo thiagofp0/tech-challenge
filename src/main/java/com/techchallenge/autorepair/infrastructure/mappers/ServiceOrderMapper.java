@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
@@ -17,9 +18,11 @@ import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderInventoryItemResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderRepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
@@ -28,8 +31,9 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInve
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
 
 /**
- * Conversões da ordem de serviço: os pedidos (abertura, inclusão de serviço) viram os comandos do core, a OS vira
- * a resposta da API, e as linhas de {@code service_order},
+ * Conversões da ordem de serviço: os pedidos (abertura, inclusão de serviço e de
+ * peça/insumo) viram os comandos do core, a OS vira a resposta da API, e as linhas de
+ * {@code service_order},
  * {@code service_order_service}, {@code service_order_inventory_item} e {@code quote}
  * viram o agregado {@link ServiceOrder}, que valida o estado inteiro ao ser construído.
  * As datas são {@link Instant} no domínio e {@code TIMESTAMPTZ} (em UTC) no banco; os
@@ -59,12 +63,27 @@ public final class ServiceOrderMapper {
 				employeeId);
 	}
 
+	/** Converte o pedido no comando "Adiciona peça/insumo à OS"; a quantidade vira o value object. */
+	public static AddInventoryItemCommand toAddInventoryItemCommand(UUID serviceOrderId,
+			AddInventoryItemRequestModel request, UUID employeeId) {
+		return new AddInventoryItemCommand(serviceOrderId, request.inventoryItemId(), Quantity.of(request.quantity()),
+				employeeId);
+	}
+
 	public static ServiceOrderResponseModel toResponse(ServiceOrder order) {
 		return new ServiceOrderResponseModel(order.getId(), order.getCustomerId(), order.getVehicleId(),
 				order.getMechanicId(), order.getStatus(), order.getNotes(), order.getOpenedAt(),
 				order.getDiagnosisStartedAt(),
 				order.getRequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
-				order.getUnrequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList());
+				order.getUnrequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
+				order.getInventoryItems().stream().map(ServiceOrderMapper::toResponse).toList());
+	}
+
+	public static ServiceOrderInventoryItemResponseModel toResponse(ServiceOrderInventoryItem item) {
+		return new ServiceOrderInventoryItemResponseModel(item.getId(), item.getInventoryItemId(), item.getName(),
+				toResponse(item.getUnitPrice()), item.getReservedQuantity().value(),
+				item.getUsedQuantity() == null ? null : item.getUsedQuantity().value(), item.getUsageStatus(),
+				toResponse(item.getReservedTotalPrice()), item.getAddedAt(), item.getResolvedAt());
 	}
 
 	public static ServiceOrderRepairJobResponseModel toResponse(ServiceOrderRepairJob job) {

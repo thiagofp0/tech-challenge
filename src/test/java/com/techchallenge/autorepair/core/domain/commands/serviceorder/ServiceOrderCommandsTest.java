@@ -3,12 +3,14 @@ package com.techchallenge.autorepair.core.domain.commands.serviceorder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
+import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -107,6 +109,49 @@ class ServiceOrderCommandsTest {
 				.isInstanceOf(DomainException.class)
 				.hasMessage("O serviço do catálogo é obrigatório.");
 			assertThatThrownBy(() -> AddRequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, 1, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
+		}
+
+	}
+
+	@Nested
+	class AddInventoryItem {
+
+		private static final UUID INVENTORY_ITEM_ID = UUID.randomUUID();
+
+		@Test
+		void shouldKeepTheOrderTheItemTheQuantityAndTheEmployee() {
+			AddInventoryItemCommand command = new AddInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID,
+					Quantity.of(new BigDecimal("4.5")), EMPLOYEE_ID);
+
+			assertThat(command.serviceOrderId()).isEqualTo(ORDER_ID);
+			assertThat(command.inventoryItemId()).isEqualTo(INVENTORY_ITEM_ID);
+			assertThat(command.quantity()).isEqualTo(Quantity.of(new BigDecimal("4.5")));
+			assertThat(command.employeeId()).isEqualTo(EMPLOYEE_ID);
+		}
+
+		@Test
+		void shouldRequireAQuantityGreaterThanZero() {
+			assertThatThrownBy(() -> new AddInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, null, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade da peça/insumo na OS deve ser maior que zero.");
+			assertThatThrownBy(
+					() -> new AddInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, Quantity.zero(), EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade da peça/insumo na OS deve ser maior que zero.");
+		}
+
+		@Test
+		void shouldRequireTheIds() {
+			Quantity one = Quantity.of(1);
+			assertThatThrownBy(() -> new AddInventoryItemCommand(null, INVENTORY_ITEM_ID, one, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+			assertThatThrownBy(() -> new AddInventoryItemCommand(ORDER_ID, null, one, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A peça/insumo do estoque é obrigatória.");
+			assertThatThrownBy(() -> new AddInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, one, null))
 				.isInstanceOf(DomainException.class)
 				.hasMessage("O funcionário que executa o comando é obrigatório.");
 		}

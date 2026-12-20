@@ -238,9 +238,9 @@ um serviço do catálogo.
 | `id` | `UUID` | **PK** | Identificador da linha de peça ou insumo dentro da OS. |
 | `service_order_id` | `UUID` | `NOT NULL`, **FK** → `service_order(id)` `CASCADE` | OS a que o item pertence. |
 | `inventory_item_id` | `UUID` | `NOT NULL`, **FK** → `inventory_item(id)` `RESTRICT` | Item do estoque reservado. O `RESTRICT` impede excluir um item que aparece em alguma OS. |
-| `item_name` | `VARCHAR(120)` | `NOT NULL` | Cópia do nome do item no momento da reserva. |
+| `item_name` | `VARCHAR(120)` | `NOT NULL` | Cópia do nome do item no momento da primeira reserva (uma nova reserva do mesmo item soma à quantidade e não muda o nome nem o preço). |
 | `unit_price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço unitário no momento da reserva. É o valor usado no orçamento. |
-| `reserved_quantity` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (reserved_quantity > 0)` | Quantidade reservada para a OS durante o diagnóstico, na unidade de medida do item. |
+| `reserved_quantity` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (reserved_quantity > 0)` | Quantidade reservada para a OS durante o diagnóstico, na unidade de medida do item. Reservar de novo o mesmo item soma a esta quantidade. A reserva aumenta também `inventory_item.reserved_quantity`, na mesma transação (ADR-0024). |
 | `used_quantity` | `NUMERIC(10,3)` | nulo | Quantidade de fato usada na execução. É o valor baixado do estoque. |
 | `usage_status` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('RESERVED','USED','RELEASED')` | `RESERVED` = aguardando decisão; `USED` = utilizado; `RELEASED` = não utilizado ou orçamento reprovado. |
 | `added_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da reserva. |

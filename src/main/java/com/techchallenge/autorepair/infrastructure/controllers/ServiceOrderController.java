@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
@@ -38,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(ServiceOrderController.PATH)
 @Tag(name = "Ordens de serviço",
-		description = "Abertura das ordens de serviço (OS) e inclusão dos serviços no diagnóstico.")
+		description = "Abertura das ordens de serviço (OS) e inclusão dos serviços e das peças/insumos no diagnóstico.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 public class ServiceOrderController {
@@ -122,6 +123,34 @@ public class ServiceOrderController {
 			@Valid @RequestBody AddRepairJobRequestModel request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
 		return ServiceOrderMapper.toResponse(serviceOrderApplication.addUnrequestedRepairJob(
 				ServiceOrderMapper.toAddUnrequestedRepairJobCommand(id, request, employeeId(jwt))));
+	}
+
+	@PostMapping("/{id}/inventory-items")
+	@Operation(summary = "Adiciona à OS uma peça ou insumo do estoque, reservando-o",
+			description = "Só até o fim do diagnóstico (OS RECEIVED ou IN_DIAGNOSIS). Apenas reserva o item (ADR-0009): "
+					+ "a quantidade reservada do item aumenta e a quantidade em mãos não muda; é preciso haver "
+					+ "disponível suficiente. Itens com unidade UNIT só aceitam quantidades inteiras. Se o item já está "
+					+ "na OS, a quantidade soma à reserva existente. Numa OS RECEIVED, a inclusão inicia o diagnóstico: "
+					+ "o status muda para IN_DIAGNOSIS e o funcionário do token passa a ser o mecânico responsável "
+					+ "(ADR-0022). A OS e o estoque são gravados na mesma transação (ADR-0024).")
+	@ApiResponse(responseCode = "200", description = "Item reservado; devolve a OS com as peças/insumos.")
+	@ApiResponse(responseCode = "400", description = "Campos ausentes ou inválidos.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = "OS ou peça/insumo não encontrada.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "A OS ou o item foi alterado por outra operação ao mesmo tempo.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422",
+			description = "OS depois do fim do diagnóstico, estoque insuficiente ou quantidade fracionada de um item "
+					+ "controlado por unidade.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel addInventoryItem(@PathVariable UUID id,
+			@Valid @RequestBody AddInventoryItemRequestModel request,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication
+			.addInventoryItem(ServiceOrderMapper.toAddInventoryItemCommand(id, request, employeeId(jwt))));
 	}
 
 	/** O funcionário que executa o comando: o {@code sub} do token é o id dele (ADR-0008). */

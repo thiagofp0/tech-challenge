@@ -184,13 +184,18 @@ public final class ServiceOrderTestFixtures {
 		jdbcClient.sql(DEACTIVATE_REPAIR_JOB_SQL).param("id", id).update();
 	}
 
-	/** Cria uma peça com o id informado e um nome aleatório. */
+	/** Cria uma peça controlada por unidade, com o id informado, um nome aleatório e sem estoque. */
 	public static void insertInventoryItem(JdbcClient jdbcClient, UUID id) {
+		insertInventoryItem(jdbcClient, id, UnitOfMeasure.UNIT);
+	}
+
+	/** Cria um item com o id e a unidade de medida informados, um nome aleatório e sem estoque. */
+	public static void insertInventoryItem(JdbcClient jdbcClient, UUID id, UnitOfMeasure unitOfMeasure) {
 		jdbcClient.sql(INSERT_INVENTORY_ITEM_SQL)
 			.param("id", id)
 			.param("name", "Peça " + id)
 			.param("type", InventoryItemType.PART.name())
-			.param("unitOfMeasure", UnitOfMeasure.UNIT.name())
+			.param("unitOfMeasure", unitOfMeasure.name())
 			.update();
 	}
 

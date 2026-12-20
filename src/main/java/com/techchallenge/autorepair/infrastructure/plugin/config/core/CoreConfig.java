@@ -13,6 +13,7 @@ import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
+import com.techchallenge.autorepair.core.services.TransactionService;
 import com.techchallenge.autorepair.core.services.VehicleService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -48,9 +49,10 @@ public class CoreConfig {
 	/** A data de abertura e dos demais marcos da OS vem do relógio do sistema, em UTC. */
 	@Bean
 	ServiceOrderApplication serviceOrderApplication(ServiceOrderService serviceOrderService,
-			CustomerService customerService, VehicleService vehicleService, RepairJobService repairJobService) {
+			CustomerService customerService, VehicleService vehicleService, RepairJobService repairJobService,
+			InventoryItemService inventoryItemService, TransactionService transactionService) {
 		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, repairJobService,
-				Clock.systemUTC());
+				inventoryItemService, transactionService, Clock.systemUTC());
 	}
 
 	@Bean
