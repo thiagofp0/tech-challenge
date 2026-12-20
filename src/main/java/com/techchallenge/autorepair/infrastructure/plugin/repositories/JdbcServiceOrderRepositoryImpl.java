@@ -10,6 +10,7 @@ import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
@@ -49,6 +50,7 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	private static final String INSERT_INVENTORY_ITEM_SQL = load("insert_service_order_inventory_item.sql");
 	private static final String UPSERT_QUOTE_SQL = load("upsert_quote.sql");
 	private static final String DELETE_QUOTE_SQL = load("delete_quote.sql");
+	private static final String HAS_OPEN_SERVICE_ORDER_SQL = load("exists_open_service_order_by_vehicle.sql");
 
 	private final JdbcClient jdbcClient;
 
@@ -64,6 +66,15 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 			.query(ServiceOrderDbModel.class)
 			.optional()
 			.map(this::loadAggregate);
+	}
+
+	@Override
+	public boolean hasOpenServiceOrder(UUID vehicleId) {
+		return jdbcClient.sql(HAS_OPEN_SERVICE_ORDER_SQL)
+			.param("vehicleId", vehicleId)
+			.param("deliveredStatus", ServiceOrderStatus.DELIVERED.name())
+			.query(Boolean.class)
+			.single();
 	}
 
 	@Override

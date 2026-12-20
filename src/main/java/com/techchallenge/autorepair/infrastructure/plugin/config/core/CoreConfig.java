@@ -1,14 +1,18 @@
 package com.techchallenge.autorepair.infrastructure.plugin.config.core;
 
+import java.time.Clock;
+
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
+import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.application.VehicleApplication;
 import com.techchallenge.autorepair.core.services.AuthService;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
+import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.VehicleService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,6 +43,13 @@ public class CoreConfig {
 	@Bean
 	RepairJobApplication repairJobApplication(RepairJobService repairJobService) {
 		return new RepairJobApplication(repairJobService);
+	}
+
+	/** A data de abertura e dos demais marcos da OS vem do relógio do sistema, em UTC. */
+	@Bean
+	ServiceOrderApplication serviceOrderApplication(ServiceOrderService serviceOrderService,
+			CustomerService customerService, VehicleService vehicleService) {
+		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, Clock.systemUTC());
 	}
 
 	@Bean

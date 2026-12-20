@@ -74,11 +74,16 @@ public final class ServiceOrderTestFixtures {
 
 	/** Cria um cliente com CPF aleatório e devolve o id. */
 	public static UUID insertCustomer(JdbcClient jdbcClient) {
+		return insertCustomer(jdbcClient, randomCpf());
+	}
+
+	/** Cria um cliente com o CPF informado (só dígitos) e devolve o id. */
+	public static UUID insertCustomer(JdbcClient jdbcClient, String cpf) {
 		UUID customerId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_CUSTOMER_SQL)
 			.param("id", customerId)
 			.param("documentType", DocumentType.CPF.name())
-			.param("documentNumber", randomCpf())
+			.param("documentNumber", cpf)
 			.update();
 		return customerId;
 	}
@@ -120,11 +125,16 @@ public final class ServiceOrderTestFixtures {
 
 	/** Cria um veículo do cliente, que já deve existir. */
 	public static UUID insertVehicle(JdbcClient jdbcClient, UUID customerId) {
+		return insertVehicle(jdbcClient, customerId, randomLicensePlate());
+	}
+
+	/** Cria um veículo do cliente, que já deve existir, com a placa informada (maiúsculas, sem hífen). */
+	public static UUID insertVehicle(JdbcClient jdbcClient, UUID customerId, String licensePlate) {
 		UUID vehicleId = UUID.randomUUID();
 		jdbcClient.sql(INSERT_VEHICLE_SQL)
 			.param("id", vehicleId)
 			.param("customerId", customerId)
-			.param("licensePlate", randomLicensePlate())
+			.param("licensePlate", licensePlate)
 			.update();
 		return vehicleId;
 	}

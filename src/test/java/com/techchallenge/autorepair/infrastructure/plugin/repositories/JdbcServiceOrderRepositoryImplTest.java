@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -170,6 +171,40 @@ class JdbcServiceOrderRepositoryImplTest {
 		assertThatThrownBy(() -> repository.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
 
 		assertThat(repository.findById(saved.getId()).orElseThrow().getNotes()).isEqualTo("Primeira alteração");
+	}
+
+	@Test
+	void shouldTellWhetherTheVehicleHasAnOpenOrder() {
+		assertThat(repository.hasOpenServiceOrder(vehicleId)).isFalse();
+
+		repository.save(ServiceOrder.open(customerId, vehicleId, null, at(0)));
+
+		assertThat(repository.hasOpenServiceOrder(vehicleId)).isTrue();
+	}
+
+	@Test
+	void shouldNotCountADeliveredOrderAsOpen() {
+		repository.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
+
+		assertThat(repository.hasOpenServiceOrder(vehicleId)).isFalse();
+	}
+
+	@Test
+	void shouldOpenANewOrderForAVehicleWhoseLastOrderWasDelivered() {
+		repository.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
+
+		repository.save(ServiceOrder.open(customerId, vehicleId, null, at(8)));
+
+		assertThat(repository.hasOpenServiceOrder(vehicleId)).isTrue();
+	}
+
+	@Test
+	void shouldRefuseASecondOpenOrderForTheSameVehicle() {
+		repository.save(ServiceOrder.open(customerId, vehicleId, "Primeira", at(0)));
+
+		assertThatThrownBy(() -> repository.save(ServiceOrder.open(customerId, vehicleId, "Segunda", at(1))))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("uq_service_order_open_vehicle");
 	}
 
 	/**

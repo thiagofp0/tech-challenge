@@ -69,6 +69,14 @@ class ServiceOrderTest {
 	}
 
 	@Test
+	void shouldLimitTheNotesLength() {
+		assertThat(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "n".repeat(2000), at(0)).getNotes()).hasSize(2000);
+		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "n".repeat(2001), at(0)))
+			.isInstanceOf(DomainException.class)
+			.hasMessage("As observações da OS devem ter no máximo 2000 caracteres.");
+	}
+
+	@Test
 	void shouldNotOpenWithoutCustomer() {
 		assertThatThrownBy(() -> ServiceOrder.open(null, VEHICLE_ID, null, at(0)))
 			.isInstanceOf(DomainException.class)

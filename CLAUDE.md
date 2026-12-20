@@ -39,6 +39,8 @@ CI runs on GitHub Actions ([ADR-0014](docs/adr/0014-pipeline-de-ci.md)): `.githu
   | Cliente | `Customer` |
   | Veículo | `Vehicle` |
   | Ordem de Serviço (OS) | `ServiceOrder` (status `ServiceOrderStatus`; opened by `ServiceOrder.open(...)` as `RECEIVED`) |
+  | Inicialização da OS | `ServiceOrderApplication.openServiceOrder(OpenServiceOrderCommand)`: customer by `CustomerDocument` + vehicle by `LicensePlate` (`POST /service-orders`) |
+  | OS em aberto | open service order (`hasOpenServiceOrder`): status other than `DELIVERED`; at most one per vehicle |
   | Serviço na OS (solicitado / não solicitado) | internal entity `ServiceOrderRepairJob` (table `service_order_service`; `requestedByCustomer`) |
   | Peça/Insumo na OS | internal entity `ServiceOrderInventoryItem`, with `InventoryItemUsageStatus` (`RESERVED` / `USED` / `RELEASED`) |
   | Orçamento | `Quote` (internal entity, identity = the order's id), with `QuoteStatus` (`PENDING` / `APPROVED` / `REJECTED`) |
