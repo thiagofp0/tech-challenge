@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Positive;
  * (o endpoint diz qual dos dois).
  */
 @Schema(description = "Serviço do catálogo a adicionar à OS.")
-public record AddRepairJobRequest(
+public record AddRepairJobRequestModel(
 		@Schema(description = "Identificador do serviço do catálogo.") @NotNull UUID repairJobId,
 		@Schema(description = "Quantidade do serviço, maior que zero. Se ausente, vale 1.", example = "1")
 		@Positive Integer quantity) {

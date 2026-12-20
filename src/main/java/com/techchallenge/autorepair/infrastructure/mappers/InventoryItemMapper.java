@@ -13,10 +13,10 @@ import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddStockRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.InventoryItemDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.InventoryItemResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddStockRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.InventoryItemDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.InventoryItemResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.InventoryItemDbModel;
 
 /**
@@ -30,18 +30,18 @@ public final class InventoryItemMapper {
 	private InventoryItemMapper() {
 	}
 
-	public static RegisterInventoryItemCommand toRegisterCommand(InventoryItemDetailsRequest request) {
+	public static RegisterInventoryItemCommand toRegisterCommand(InventoryItemDetailsRequestModel request) {
 		return new RegisterInventoryItemCommand(request.name(), request.description(), request.type(),
 				request.unitOfMeasure(), Money.of(request.unitPrice()));
 	}
 
 	public static ChangeInventoryItemDetailsCommand toChangeDetailsCommand(UUID id,
-			InventoryItemDetailsRequest request) {
+			InventoryItemDetailsRequestModel request) {
 		return new ChangeInventoryItemDetailsCommand(id, request.name(), request.description(), request.type(),
 				request.unitOfMeasure(), Money.of(request.unitPrice()));
 	}
 
-	public static AddStockCommand toAddStockCommand(UUID id, AddStockRequest request) {
+	public static AddStockCommand toAddStockCommand(UUID id, AddStockRequestModel request) {
 		return new AddStockCommand(id, Quantity.of(request.quantity()));
 	}
 
@@ -58,10 +58,10 @@ public final class InventoryItemMapper {
 		return new SearchInventoryItemsCommand(type, name, new Pagination(page, size));
 	}
 
-	public static InventoryItemResponse toResponse(InventoryItem item) {
-		return new InventoryItemResponse(item.getId(), item.getName(), item.getDescription(), item.getType(),
+	public static InventoryItemResponseModel toResponse(InventoryItem item) {
+		return new InventoryItemResponseModel(item.getId(), item.getName(), item.getDescription(), item.getType(),
 				item.getUnitOfMeasure(),
-				new MoneyResponse(item.getUnitPrice().amount(), item.getUnitPrice().currency().getCurrencyCode()),
+				new MoneyResponseModel(item.getUnitPrice().amount(), item.getUnitPrice().currency().getCurrencyCode()),
 				item.getOnHandQuantity().value(), item.getReservedQuantity().value(),
 				item.getAvailableQuantity().value());
 	}

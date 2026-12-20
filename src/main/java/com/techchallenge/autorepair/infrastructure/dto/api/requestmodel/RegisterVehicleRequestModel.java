@@ -13,7 +13,7 @@ import jakarta.validation.constraints.Size;
  * validados pelos value objects do domínio (422).
  */
 @Schema(description = "Veículo a cadastrar.")
-public record RegisterVehicleRequest(
+public record RegisterVehicleRequestModel(
 		@Schema(description = "Identificador do cliente dono do veículo.") @NotNull UUID customerId,
 		@Schema(description = "Placa no padrão antigo ou Mercosul, com ou sem hífen. Única no sistema.",
 				example = "ABC1D23", maxLength = 8)

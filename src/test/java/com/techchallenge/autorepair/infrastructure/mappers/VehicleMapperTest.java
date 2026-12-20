@@ -14,10 +14,10 @@ import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.ModelYear;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RegisterVehicleRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TransferVehicleRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.VehicleDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.VehicleResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RegisterVehicleRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TransferVehicleRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.VehicleDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.VehicleResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.VehicleDbModel;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +30,7 @@ class VehicleMapperTest {
 	@Test
 	void shouldMapTheRegistrationToTheCommand() {
 		RegisterVehicleCommand command = VehicleMapper
-			.toRegisterCommand(new RegisterVehicleRequest(CUSTOMER_ID, "abc-1d23", " Fiat ", " Argo ", 2022));
+			.toRegisterCommand(new RegisterVehicleRequestModel(CUSTOMER_ID, "abc-1d23", " Fiat ", " Argo ", 2022));
 
 		assertThat(command.customerId()).isEqualTo(CUSTOMER_ID);
 		assertThat(command.licensePlate()).isEqualTo(PLATE);
@@ -42,7 +42,7 @@ class VehicleMapperTest {
 	@Test
 	void shouldMapTheDetailsToTheChangeCommand() {
 		ChangeVehicleDetailsCommand command = VehicleMapper
-			.toChangeDetailsCommand(ID, new VehicleDetailsRequest("ABC1D23", "Fiat", "Argo", 2023));
+			.toChangeDetailsCommand(ID, new VehicleDetailsRequestModel("ABC1D23", "Fiat", "Argo", 2023));
 
 		assertThat(command.vehicleId()).isEqualTo(ID);
 		assertThat(command.licensePlate()).isEqualTo(PLATE);
@@ -52,18 +52,18 @@ class VehicleMapperTest {
 	@Test
 	void shouldValidateThePlateAndTheYearOfTheRequest() {
 		assertThatThrownBy(() -> VehicleMapper
-			.toRegisterCommand(new RegisterVehicleRequest(CUSTOMER_ID, "AB12345", "Fiat", "Argo", 2022)))
+			.toRegisterCommand(new RegisterVehicleRequestModel(CUSTOMER_ID, "AB12345", "Fiat", "Argo", 2022)))
 			.isInstanceOf(DomainException.class)
 			.hasMessage("Placa inválida: use o padrão ABC1234 ou o Mercosul ABC1D23.");
 		assertThatThrownBy(() -> VehicleMapper
-			.toChangeDetailsCommand(ID, new VehicleDetailsRequest("ABC1D23", "Fiat", "Argo", 1899)))
+			.toChangeDetailsCommand(ID, new VehicleDetailsRequestModel("ABC1D23", "Fiat", "Argo", 1899)))
 			.isInstanceOf(DomainException.class)
 			.hasMessageStartingWith("Ano do modelo inválido");
 	}
 
 	@Test
 	void shouldMapTheTransferToTheCommand() {
-		TransferVehicleCommand command = VehicleMapper.toTransferCommand(ID, new TransferVehicleRequest(CUSTOMER_ID));
+		TransferVehicleCommand command = VehicleMapper.toTransferCommand(ID, new TransferVehicleRequestModel(CUSTOMER_ID));
 
 		assertThat(command.vehicleId()).isEqualTo(ID);
 		assertThat(command.newCustomerId()).isEqualTo(CUSTOMER_ID);
@@ -98,7 +98,7 @@ class VehicleMapperTest {
 		Vehicle vehicle = new Vehicle(ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022), 1L);
 
 		assertThat(VehicleMapper.toResponse(vehicle))
-			.isEqualTo(new VehicleResponse(ID, CUSTOMER_ID, "ABC1D23", "Fiat", "Argo", 2022));
+			.isEqualTo(new VehicleResponseModel(ID, CUSTOMER_ID, "ABC1D23", "Fiat", "Argo", 2022));
 	}
 
 	@Test

@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
  * objects do domínio (422).
  */
 @Schema(description = "Dados de um veículo.")
-public record VehicleDetailsRequest(
+public record VehicleDetailsRequestModel(
 		@Schema(description = "Placa no padrão antigo ou Mercosul, com ou sem hífen. Não pode ser de outro veículo.",
 				example = "ABC1D23", maxLength = 8)
 		@NotBlank @Size(max = 8) String licensePlate,

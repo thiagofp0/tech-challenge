@@ -26,9 +26,9 @@ import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
@@ -47,7 +47,7 @@ class ServiceOrderMapperTest {
 	@Test
 	void shouldMapTheOpenRequestToTheCommandWithTheValueObjects() {
 		OpenServiceOrderCommand command = ServiceOrderMapper.toOpenCommand(
-				new OpenServiceOrderRequest(DocumentType.CPF, "529.982.247-25", "abc-1d23", " Barulho ao frear "));
+				new OpenServiceOrderRequestModel(DocumentType.CPF, "529.982.247-25", "abc-1d23", " Barulho ao frear "));
 
 		assertThat(command.customerDocument()).isEqualTo(CustomerDocument.of(DocumentType.CPF, "52998224725"));
 		assertThat(command.licensePlate()).isEqualTo(LicensePlate.of("ABC1D23"));
@@ -57,7 +57,7 @@ class ServiceOrderMapperTest {
 	@Test
 	void shouldNotMapAnOpenRequestWithAnInvalidPlate() {
 		assertThatThrownBy(() -> ServiceOrderMapper
-			.toOpenCommand(new OpenServiceOrderRequest(DocumentType.CPF, "52998224725", "1234ABC", null)))
+			.toOpenCommand(new OpenServiceOrderRequestModel(DocumentType.CPF, "52998224725", "1234ABC", null)))
 			.isInstanceOf(DomainException.class);
 	}
 
@@ -65,7 +65,7 @@ class ServiceOrderMapperTest {
 	void shouldMapTheOrderToTheResponse() {
 		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null);
 
-		ServiceOrderResponse response = ServiceOrderMapper.toResponse(order);
+		ServiceOrderResponseModel response = ServiceOrderMapper.toResponse(order);
 
 		assertThat(response.id()).isEqualTo(ID);
 		assertThat(response.customerId()).isEqualTo(CUSTOMER_ID);
@@ -82,12 +82,12 @@ class ServiceOrderMapperTest {
 	@Test
 	void shouldMapTheAddRepairJobRequestToTheRequestedAndUnrequestedCommands() {
 		UUID repairJobId = UUID.randomUUID();
-		AddRepairJobRequest request = new AddRepairJobRequest(repairJobId, null);
+		AddRepairJobRequestModel request = new AddRepairJobRequestModel(repairJobId, null);
 
 		AddRequestedRepairJobCommand requested = ServiceOrderMapper.toAddRequestedRepairJobCommand(ID, request,
 				MECHANIC_ID);
 		AddUnrequestedRepairJobCommand unrequested = ServiceOrderMapper.toAddUnrequestedRepairJobCommand(ID,
-				new AddRepairJobRequest(repairJobId, 2), MECHANIC_ID);
+				new AddRepairJobRequestModel(repairJobId, 2), MECHANIC_ID);
 
 		assertThat(requested).isEqualTo(new AddRequestedRepairJobCommand(ID, repairJobId, 1, MECHANIC_ID));
 		assertThat(unrequested).isEqualTo(new AddUnrequestedRepairJobCommand(ID, repairJobId, 2, MECHANIC_ID));
@@ -103,7 +103,7 @@ class ServiceOrderMapperTest {
 		ServiceOrderRepairJobDbModel alignment = new ServiceOrderRepairJobDbModel(UUID.randomUUID(),
 				UUID.randomUUID(), "Alinhamento", new BigDecimal("80.000"), 2, false, OPENED_AT.plusHours(1));
 
-		ServiceOrderResponse response = ServiceOrderMapper
+		ServiceOrderResponseModel response = ServiceOrderMapper
 			.toResponse(ServiceOrderMapper.toDomain(row, List.of(oilChange, alignment), List.of(), null));
 
 		assertThat(response.mechanicId()).isEqualTo(MECHANIC_ID);

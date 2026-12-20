@@ -5,9 +5,9 @@ import java.util.UUID;
 
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -81,7 +81,7 @@ public class ServiceOrderController {
 			description = "CPF/CNPJ ou placa inválidos, veículo de outro cliente ou veículo com OS em aberto.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ResponseEntity<ServiceOrderResponse> openServiceOrder(@Valid @RequestBody OpenServiceOrderRequest request) {
+	public ResponseEntity<ServiceOrderResponseModel> openServiceOrder(@Valid @RequestBody OpenServiceOrderRequestModel request) {
 		ServiceOrder order = serviceOrderApplication.openServiceOrder(ServiceOrderMapper.toOpenCommand(request));
 		return ResponseEntity.created(URI.create(PATH + "/" + order.getId()))
 			.body(ServiceOrderMapper.toResponse(order));
@@ -99,8 +99,8 @@ public class ServiceOrderController {
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422", description = ADD_REPAIR_JOB_RULE_VIOLATED, content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public ServiceOrderResponse addRequestedRepairJob(@PathVariable UUID id,
-			@Valid @RequestBody AddRepairJobRequest request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+	public ServiceOrderResponseModel addRequestedRepairJob(@PathVariable UUID id,
+			@Valid @RequestBody AddRepairJobRequestModel request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
 		return ServiceOrderMapper.toResponse(serviceOrderApplication
 			.addRequestedRepairJob(ServiceOrderMapper.toAddRequestedRepairJobCommand(id, request, employeeId(jwt))));
 	}
@@ -118,8 +118,8 @@ public class ServiceOrderController {
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422", description = ADD_REPAIR_JOB_RULE_VIOLATED, content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public ServiceOrderResponse addUnrequestedRepairJob(@PathVariable UUID id,
-			@Valid @RequestBody AddRepairJobRequest request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+	public ServiceOrderResponseModel addUnrequestedRepairJob(@PathVariable UUID id,
+			@Valid @RequestBody AddRepairJobRequestModel request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
 		return ServiceOrderMapper.toResponse(serviceOrderApplication.addUnrequestedRepairJob(
 				ServiceOrderMapper.toAddUnrequestedRepairJobCommand(id, request, employeeId(jwt))));
 	}

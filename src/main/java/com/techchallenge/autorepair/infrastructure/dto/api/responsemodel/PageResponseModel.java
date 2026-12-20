@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Uma página de uma listagem (ADR-0018). */
 @Schema(description = "Página de uma listagem.")
-public record PageResponse<T>(
+public record PageResponseModel<T>(
 		@Schema(description = "Itens desta página.") List<T> items,
 		@Schema(description = "Número da página, a partir de 0.", example = "0") int page,
 		@Schema(description = "Tamanho pedido da página.", example = "20") int size,

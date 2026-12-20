@@ -18,17 +18,17 @@ import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddStockRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.InventoryItemDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.InventoryItemResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddStockRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.InventoryItemDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.InventoryItemResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.InventoryItemDbModel;
 import org.junit.jupiter.api.Test;
 
 class InventoryItemMapperTest {
 
 	private static final UUID ID = UUID.randomUUID();
-	private static final InventoryItemDetailsRequest DETAILS = new InventoryItemDetailsRequest(" Óleo 5W30 ",
+	private static final InventoryItemDetailsRequestModel DETAILS = new InventoryItemDetailsRequestModel(" Óleo 5W30 ",
 			"Sintético", InventoryItemType.SUPPLY, UnitOfMeasure.LITER, new BigDecimal("42.5"));
 
 	@Test
@@ -45,7 +45,7 @@ class InventoryItemMapperTest {
 
 	@Test
 	void shouldMapTheOtherCommands() {
-		assertThat(InventoryItemMapper.toAddStockCommand(ID, new AddStockRequest(new BigDecimal("1.5"))).quantity())
+		assertThat(InventoryItemMapper.toAddStockCommand(ID, new AddStockRequestModel(new BigDecimal("1.5"))).quantity())
 			.isEqualTo(Quantity.of(new BigDecimal("1.5")));
 		assertThat(InventoryItemMapper.toViewDetailsCommand(ID).inventoryItemId()).isEqualTo(ID);
 		assertThat(InventoryItemMapper.toDeleteCommand(ID).inventoryItemId()).isEqualTo(ID);
@@ -57,7 +57,7 @@ class InventoryItemMapperTest {
 
 	@Test
 	void shouldLetTheCommandRejectInvalidValues() {
-		assertThatThrownBy(() -> InventoryItemMapper.toAddStockCommand(ID, new AddStockRequest(BigDecimal.ZERO)))
+		assertThatThrownBy(() -> InventoryItemMapper.toAddStockCommand(ID, new AddStockRequestModel(BigDecimal.ZERO)))
 			.isInstanceOf(DomainException.class);
 	}
 
@@ -66,7 +66,7 @@ class InventoryItemMapperTest {
 		InventoryItem item = new InventoryItem(ID, "Óleo 5W30", null, InventoryItemType.SUPPLY, UnitOfMeasure.LITER,
 				Money.of(new BigDecimal("42.5")), Quantity.of(10), Quantity.of(new BigDecimal("2.5")), 4L);
 
-		InventoryItemResponse response = InventoryItemMapper.toResponse(item);
+		InventoryItemResponseModel response = InventoryItemMapper.toResponse(item);
 
 		assertThat(response.id()).isEqualTo(ID);
 		assertThat(response.unitPrice().amount()).isEqualByComparingTo("42.5");
@@ -91,7 +91,7 @@ class InventoryItemMapperTest {
 	void shouldMapAPage() {
 		Page<String> page = new Page<>(List.of("a", "bb"), new Pagination(1, 2), 5);
 
-		PageResponse<Integer> response = PageMapper.toResponse(page, String::length);
+		PageResponseModel<Integer> response = PageMapper.toResponse(page, String::length);
 
 		assertThat(response.items()).containsExactly(1, 2);
 		assertThat(response.page()).isEqualTo(1);

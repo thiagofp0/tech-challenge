@@ -6,11 +6,11 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.application.VehicleApplication;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RegisterVehicleRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TransferVehicleRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.VehicleDetailsRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.VehicleResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RegisterVehicleRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.TransferVehicleRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.VehicleDetailsRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.VehicleResponseModel;
 import com.techchallenge.autorepair.infrastructure.mappers.PageMapper;
 import com.techchallenge.autorepair.infrastructure.mappers.VehicleMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -81,7 +81,7 @@ public class VehicleController {
 			description = "Placa ou ano do modelo inválidos, ou já existe um veículo com esta placa.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ResponseEntity<VehicleResponse> registerVehicle(@Valid @RequestBody RegisterVehicleRequest request) {
+	public ResponseEntity<VehicleResponseModel> registerVehicle(@Valid @RequestBody RegisterVehicleRequestModel request) {
 		Vehicle vehicle = vehicleApplication.registerVehicle(VehicleMapper.toRegisterCommand(request));
 		return ResponseEntity.created(URI.create(PATH + "/" + vehicle.getId())).body(VehicleMapper.toResponse(vehicle));
 	}
@@ -98,7 +98,7 @@ public class VehicleController {
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422", description = "Placa inválida.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public PageResponse<VehicleResponse> searchVehicles(
+	public PageResponseModel<VehicleResponseModel> searchVehicles(
 			@Parameter(description = "Identificador do cliente dono.") @RequestParam(required = false) UUID customerId,
 			@Parameter(description = "Placa exata, com ou sem hífen.")
 			@RequestParam(required = false) @Size(max = 8) String licensePlate,
@@ -115,7 +115,7 @@ public class VehicleController {
 	@ApiResponse(responseCode = "200", description = "Dados do veículo.")
 	@ApiResponse(responseCode = "404", description = "Veículo não encontrado.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public VehicleResponse viewVehicleDetails(@PathVariable UUID id) {
+	public VehicleResponseModel viewVehicleDetails(@PathVariable UUID id) {
 		return VehicleMapper.toResponse(vehicleApplication.viewVehicleDetails(VehicleMapper.toViewDetailsCommand(id)));
 	}
 
@@ -138,8 +138,8 @@ public class VehicleController {
 			description = "Placa ou ano do modelo inválidos, ou placa de outro veículo.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public VehicleResponse changeVehicleDetails(@PathVariable UUID id,
-			@Valid @RequestBody VehicleDetailsRequest request) {
+	public VehicleResponseModel changeVehicleDetails(@PathVariable UUID id,
+			@Valid @RequestBody VehicleDetailsRequestModel request) {
 		return VehicleMapper
 			.toResponse(vehicleApplication.changeVehicleDetails(VehicleMapper.toChangeDetailsCommand(id, request)));
 	}
@@ -160,7 +160,7 @@ public class VehicleController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422", description = "O veículo já pertence a este cliente.", content = @Content(
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-	public VehicleResponse transferVehicle(@PathVariable UUID id, @Valid @RequestBody TransferVehicleRequest request) {
+	public VehicleResponseModel transferVehicle(@PathVariable UUID id, @Valid @RequestBody TransferVehicleRequestModel request) {
 		return VehicleMapper
 			.toResponse(vehicleApplication.transferVehicle(VehicleMapper.toTransferCommand(id, request)));
 	}

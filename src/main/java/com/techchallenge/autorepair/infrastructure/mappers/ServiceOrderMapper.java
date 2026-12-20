@@ -17,11 +17,11 @@ import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequest;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderRepairJobResponse;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderRepairJobResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
@@ -41,39 +41,39 @@ public final class ServiceOrderMapper {
 	}
 
 	/** Converte o pedido no comando; o documento e a placa são validados pelos value objects. */
-	public static OpenServiceOrderCommand toOpenCommand(OpenServiceOrderRequest request) {
+	public static OpenServiceOrderCommand toOpenCommand(OpenServiceOrderRequestModel request) {
 		return new OpenServiceOrderCommand(CustomerDocument.of(request.documentType(), request.documentNumber()),
 				LicensePlate.of(request.licensePlate()), request.notes());
 	}
 
 	/** Converte o pedido no comando "Adiciona serviço solicitado pelo cliente à OS". */
 	public static AddRequestedRepairJobCommand toAddRequestedRepairJobCommand(UUID serviceOrderId,
-			AddRepairJobRequest request, UUID employeeId) {
+			AddRepairJobRequestModel request, UUID employeeId) {
 		return AddRequestedRepairJobCommand.of(serviceOrderId, request.repairJobId(), request.quantity(), employeeId);
 	}
 
 	/** Converte o pedido no comando "Adiciona serviço não solicitado pelo cliente à OS". */
 	public static AddUnrequestedRepairJobCommand toAddUnrequestedRepairJobCommand(UUID serviceOrderId,
-			AddRepairJobRequest request, UUID employeeId) {
+			AddRepairJobRequestModel request, UUID employeeId) {
 		return AddUnrequestedRepairJobCommand.of(serviceOrderId, request.repairJobId(), request.quantity(),
 				employeeId);
 	}
 
-	public static ServiceOrderResponse toResponse(ServiceOrder order) {
-		return new ServiceOrderResponse(order.getId(), order.getCustomerId(), order.getVehicleId(),
+	public static ServiceOrderResponseModel toResponse(ServiceOrder order) {
+		return new ServiceOrderResponseModel(order.getId(), order.getCustomerId(), order.getVehicleId(),
 				order.getMechanicId(), order.getStatus(), order.getNotes(), order.getOpenedAt(),
 				order.getDiagnosisStartedAt(),
 				order.getRequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
 				order.getUnrequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList());
 	}
 
-	public static ServiceOrderRepairJobResponse toResponse(ServiceOrderRepairJob job) {
-		return new ServiceOrderRepairJobResponse(job.getId(), job.getRepairJobId(), job.getName(),
+	public static ServiceOrderRepairJobResponseModel toResponse(ServiceOrderRepairJob job) {
+		return new ServiceOrderRepairJobResponseModel(job.getId(), job.getRepairJobId(), job.getName(),
 				toResponse(job.getUnitPrice()), job.getQuantity(), toResponse(job.getTotalPrice()), job.getAddedAt());
 	}
 
-	private static MoneyResponse toResponse(Money money) {
-		return new MoneyResponse(money.amount(), money.currency().getCurrencyCode());
+	private static MoneyResponseModel toResponse(Money money) {
+		return new MoneyResponseModel(money.amount(), money.currency().getCurrencyCode());
 	}
 
 	public static ServiceOrder toDomain(ServiceOrderDbModel row, List<ServiceOrderRepairJobDbModel> repairJobs,

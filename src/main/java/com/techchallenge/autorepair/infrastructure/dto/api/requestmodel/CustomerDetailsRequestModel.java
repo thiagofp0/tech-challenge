@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
  * o e-mail e o telefone são validados pelos value objects do domínio (422).
  */
 @Schema(description = "Dados de um cliente.")
-public record CustomerDetailsRequest(
+public record CustomerDetailsRequestModel(
 		@Schema(description = "Nome completo (pessoa física) ou razão social (pessoa jurídica).",
 				example = "Maria da Silva", maxLength = 150)
 		@NotBlank @Size(max = 150) String name,

@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * pelo cliente.
  */
 @Schema(description = "Ordem de serviço.")
-public record ServiceOrderResponse(
+public record ServiceOrderResponseModel(
 		@Schema(description = "Identificador da OS.") UUID id,
 		@Schema(description = "Identificador do cliente atendido na OS.") UUID customerId,
 		@Schema(description = "Identificador do veículo da OS.") UUID vehicleId,
@@ -24,7 +24,7 @@ public record ServiceOrderResponse(
 		@Schema(description = "Data e hora da abertura, em UTC.", example = "2026-12-19T13:00:00Z") Instant openedAt,
 		@Schema(description = "Data e hora do início do diagnóstico, em UTC; nula numa OS recebida.",
 				example = "2026-12-19T14:00:00Z") Instant diagnosisStartedAt,
-		@Schema(description = "Serviços que o cliente pediu.") List<ServiceOrderRepairJobResponse> requestedRepairJobs,
+		@Schema(description = "Serviços que o cliente pediu.") List<ServiceOrderRepairJobResponseModel> requestedRepairJobs,
 		@Schema(description = "Serviços que o mecânico encontrou como necessários, sem o cliente ter pedido.")
-		List<ServiceOrderRepairJobResponse> unrequestedRepairJobs) {
+		List<ServiceOrderRepairJobResponseModel> unrequestedRepairJobs) {
 }
