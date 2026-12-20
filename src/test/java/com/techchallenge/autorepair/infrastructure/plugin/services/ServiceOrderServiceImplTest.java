@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -25,6 +26,14 @@ class ServiceOrderServiceImplTest {
 
 	@InjectMocks
 	private ServiceOrderServiceImpl service;
+
+	@Test
+	void shouldFindTheWholeOrderThroughTheRepository() {
+		ServiceOrder order = ServiceOrder.open(UUID.randomUUID(), VEHICLE_ID, null, Instant.now());
+		when(repository.findById(order.getId())).thenReturn(Optional.of(order));
+
+		assertThat(service.findServiceOrder(order.getId())).containsSame(order);
+	}
 
 	@Test
 	void shouldTellWhetherTheVehicleHasAnOpenOrder() {

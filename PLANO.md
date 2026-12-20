@@ -81,7 +81,7 @@
 - [x] Implementar o agregado OS com status inicial "Recebida"
 - [x] Implementar a criação da OS identificando o cliente por CPF/CNPJ
 - [x] Associar o veículo à OS (cadastrando-o se necessário)
-- [ ] Implementar a inclusão de serviços na OS
+- [x] Implementar a inclusão de serviços na OS
 - [ ] Implementar a inclusão de peças e insumos na OS
 - [ ] Implementar a geração automática do orçamento (serviços + peças)
 - [ ] Implementar o envio ou a disponibilização do orçamento ao cliente

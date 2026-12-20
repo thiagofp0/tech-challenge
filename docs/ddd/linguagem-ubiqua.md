@@ -53,8 +53,8 @@
 
 ## Diagnóstico
 
-- **Designação de Mecânico:** Atribuição de um profissional responsável pela avaliação técnica.
-- **Diagnóstico:** Avaliação técnica que identifica o que precisa ser feito. Tem início e fim registrados no sistema.
+- **Designação de Mecânico:** Atribuição de um profissional responsável pela avaliação técnica. Quem adiciona o primeiro item a uma OS recebida passa a ser o mecânico responsável por ela (ADR-0022).
+- **Diagnóstico:** Avaliação técnica que identifica o que precisa ser feito. Tem início e fim registrados no sistema. Começa com a inclusão do primeiro item (serviço ou peça) na OS, sem um comando próprio (ADR-0022).
 - **Identificação de Peça:** Reconhecimento, durante o diagnóstico, dos itens necessários para o serviço.
 
 ## Orçamento
@@ -104,7 +104,7 @@
 ## Políticas (Regras de Negócio)
 
 - **Início da OS → Status "Recebida":** Ao abrir a OS, o status passa automaticamente para "Recebida".
-- **Início do Diagnóstico → Status "Em Diagnóstico":** O diagnóstico iniciado atualiza o status da OS.
+- **Inclusão do Primeiro Item → Início do Diagnóstico e Status "Em Diagnóstico":** Quando o primeiro item (serviço solicitado, serviço não solicitado ou peça) é adicionado a uma OS "Recebida", o diagnóstico é iniciado: o status passa para "Em Diagnóstico", quem adicionou o item passa a ser o mecânico responsável e o momento da inclusão é o início do diagnóstico. Substitui o comando "Inicia o diagnóstico no sistema" do board (ADR-0022).
 - **Fim do Diagnóstico → "Aguardando Aprovação" e Geração do Orçamento:** Encerrar o diagnóstico gera o orçamento e coloca a OS em espera pela decisão do cliente.
 - **Orçamento Gerado → Notificação ao Cliente:** O cliente é avisado por e-mail e solicitado a aprovar.
 - **Início do Serviço → Status "Em Execução":** Iniciar a execução atualiza o status.
@@ -128,7 +128,7 @@
 - **Exclusão de Serviço Usado em OS → Inativação:** Um serviço que nunca foi usado em OS é excluído. Um que já aparece em alguma OS não é apagado, porque as OS continuam apontando para ele: pedir a exclusão o inativa.
 - **Serviço Inativo Não Entra em Novas OS:** Só serviços ativos podem ser adicionados a uma OS. As OS que já têm um serviço inativado não mudam.
 - **OS Aberta Somente com Cliente e Veículo Identificados:** A OS só é iniciada depois que o cliente é identificado (ou cadastrado) pelo CPF/CNPJ e o veículo é identificado (ou cadastrado) na lista de veículos desse cliente.
-- **Itens da OS Somente no Diagnóstico:** Serviços solicitados, serviços não solicitados e peças são adicionados à OS pelo mecânico enquanto ela está "Em Diagnóstico".
+- **Itens da OS Somente até o Fim do Diagnóstico:** Serviços solicitados, serviços não solicitados e peças são adicionados à OS pelo mecânico enquanto ela está "Recebida" (o primeiro item inicia o diagnóstico) ou "Em Diagnóstico". Depois do fim do diagnóstico o orçamento já foi gerado com os itens da OS, e nenhum item entra mais.
 - **Validação de Documento e Identificador:** CPF/CNPJ e placa são validados antes de concluir os cadastros.
 - **Consulta de Status:** Uma requisição de consulta retorna o status atual da OS.
 - **Consulta de Status Somente com CPF/CNPJ e Placa Correspondentes:** O cliente informa o CPF/CNPJ e a placa do veículo, ambos validados com as mesmas regras do cadastro. A consulta só é atendida se a placa pertencer a um veículo daquele cliente. Qualquer divergência (documento inexistente, placa inexistente ou placa de outro cliente) recebe a mesma resposta de "não encontrado", para não revelar quais clientes ou placas estão cadastrados.

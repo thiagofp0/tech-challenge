@@ -1,7 +1,9 @@
 package com.techchallenge.autorepair.infrastructure.controllers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,10 +14,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 import com.jayway.jsonpath.JsonPath;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.repositories.ServiceOrderTestFixtures;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,7 +36,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * Abertura da OS de ponta a ponta (issue #25): API, Application e banco real
+ * Abertura da OS (issue #25) e inclusão dos serviços (issue #27) de ponta a ponta: API, Application e banco real
  * (Testcontainers). O token é simulado com {@code jwt()} do spring-security-test. Cada
  * teste cria o próprio cliente (CPF aleatório) e veículo (placa aleatória), porque o banco
  * é compartilhado entre os testes e as gravações não são desfeitas.
@@ -46,6 +53,9 @@ class ServiceOrderControllerIntegrationTest {
 
 	@Autowired
 	private JdbcClient jdbcClient;
+
+	@Autowired
+	private ServiceOrderRepository serviceOrderRepository;
 
 	private String cpf;
 	private String plate;
@@ -137,6 +147,133 @@ class ServiceOrderControllerIntegrationTest {
 			.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(opening("CPF", cpf, plate, null)))
 			.andExpect(status().isUnauthorized())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+	}
+
+	@Nested
+	class AddRepairJob {
+
+		private UUID mechanicId;
+		private UUID oilChangeId;
+		private UUID alignmentId;
+
+		@BeforeEach
+		void mechanicAndCatalog() {
+			mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
+			oilChangeId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertRepairJob(jdbcClient, oilChangeId);
+			alignmentId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertRepairJob(jdbcClient, alignmentId);
+		}
+
+		@Test
+		void shouldStartTheDiagnosisWithTheFirstRepairJobAndKeepRequestedAndUnrequestedApart() throws Exception {
+			String orderId = openOrder();
+
+			add(orderId, "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(orderId))
+				.andExpect(jsonPath("$.status").value("IN_DIAGNOSIS"))
+				.andExpect(jsonPath("$.mechanicId").value(mechanicId.toString()))
+				.andExpect(jsonPath("$.diagnosisStartedAt", notNullValue()))
+				.andExpect(jsonPath("$.requestedRepairJobs[0].repairJobId").value(oilChangeId.toString()))
+				.andExpect(jsonPath("$.requestedRepairJobs[0].name").value("Serviço " + oilChangeId))
+				.andExpect(jsonPath("$.requestedRepairJobs[0].quantity").value(1))
+				.andExpect(jsonPath("$.requestedRepairJobs[0].unitPrice.amount").value(10))
+				.andExpect(jsonPath("$.unrequestedRepairJobs", hasSize(0)));
+
+			// A segunda inclusão lê a OS gravada: o serviço solicitado continua lá, separado do novo.
+			add(orderId, "unrequested-repair-jobs", "{\"repairJobId\": \"%s\", \"quantity\": 2}".formatted(alignmentId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("IN_DIAGNOSIS"))
+				.andExpect(jsonPath("$.requestedRepairJobs[*].repairJobId").value(contains(oilChangeId.toString())))
+				.andExpect(jsonPath("$.unrequestedRepairJobs[0].repairJobId").value(alignmentId.toString()))
+				.andExpect(jsonPath("$.unrequestedRepairJobs[0].quantity").value(2))
+				.andExpect(jsonPath("$.unrequestedRepairJobs[0].totalPrice.amount").value(20));
+		}
+
+		@Test
+		void shouldNotAddTheSameRepairJobTwice() throws Exception {
+			String orderId = openOrder();
+			add(orderId, "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId))
+				.andExpect(status().isOk());
+
+			expectBusinessRuleViolation(
+					add(orderId, "unrequested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId)),
+					"O serviço já está na OS.");
+		}
+
+		@Test
+		void shouldNotAddAnInactiveRepairJob() throws Exception {
+			UUID inactiveId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertInactiveRepairJob(jdbcClient, inactiveId);
+
+			expectBusinessRuleViolation(
+					add(openOrder(), "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(inactiveId)),
+					"O serviço está inativo e não pode ser adicionado a novas OS.");
+		}
+
+		@Test
+		void shouldNotAddRepairJobAfterTheDiagnosisIsFinished() throws Exception {
+			ServiceOrderTestBuilder awaiting = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
+				.customerId(customerId)
+				.vehicleId(vehicleId)
+				.mechanicId(mechanicId);
+			awaiting.repairJobs().forEach(job -> ServiceOrderTestFixtures.insertRepairJob(jdbcClient, job.getRepairJobId()));
+			awaiting.inventoryItems()
+				.forEach(item -> ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, item.getInventoryItemId()));
+			ServiceOrder order = serviceOrderRepository.save(awaiting.build());
+
+			expectBusinessRuleViolation(
+					add(order.getId().toString(), "requested-repair-jobs",
+							"{\"repairJobId\": \"%s\"}".formatted(oilChangeId)),
+					"Serviços e peças só podem ser adicionados à OS até o fim do diagnóstico.");
+		}
+
+		@Test
+		void shouldAnswerNotFoundForAnUnknownOrderOrRepairJob() throws Exception {
+			add(UUID.randomUUID().toString(), "requested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(oilChangeId))
+				.andExpect(status().isNotFound())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("Ordem de serviço não encontrada."));
+			add(openOrder(), "unrequested-repair-jobs", "{\"repairJobId\": \"%s\"}".formatted(UUID.randomUUID()))
+				.andExpect(status().isNotFound())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("Serviço não encontrado."));
+		}
+
+		@Test
+		void shouldListTheInvalidFieldsOfTheBody() throws Exception {
+			add(openOrder(), "requested-repair-jobs", "{\"quantity\": 0}").andExpect(status().isBadRequest())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.errors[*].field").value(containsInAnyOrder("repairJobId", "quantity")));
+		}
+
+		@Test
+		void shouldRequireAToken() throws Exception {
+			mockMvc
+				.perform(post(PATH + "/" + UUID.randomUUID() + "/requested-repair-jobs")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"repairJobId\": \"%s\"}".formatted(oilChangeId)))
+				.andExpect(status().isUnauthorized())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+		}
+
+		private String openOrder() throws Exception {
+			String body = open(opening("CPF", cpf, plate, null)).andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			return JsonPath.read(body, "$.id");
+		}
+
+		private ResultActions add(String orderId, String endpoint, String body) throws Exception {
+			return mockMvc.perform(post(PATH + "/" + orderId + "/" + endpoint)
+				.with(jwt().jwt(token -> token.subject(mechanicId.toString())
+					.claim("role", EmployeeRole.MECHANIC.name())))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body));
+		}
+
 	}
 
 	private ResultActions open(String body) throws Exception {

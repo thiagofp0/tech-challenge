@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -14,7 +17,10 @@ import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequest;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequest;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponse;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderRepairJobResponse;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponse;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
@@ -22,7 +28,7 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInve
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
 
 /**
- * Conversões da ordem de serviço: o pedido de abertura vira o comando do core, a OS vira
+ * Conversões da ordem de serviço: os pedidos (abertura, inclusão de serviço) viram os comandos do core, a OS vira
  * a resposta da API, e as linhas de {@code service_order},
  * {@code service_order_service}, {@code service_order_inventory_item} e {@code quote}
  * viram o agregado {@link ServiceOrder}, que valida o estado inteiro ao ser construído.
@@ -40,9 +46,34 @@ public final class ServiceOrderMapper {
 				LicensePlate.of(request.licensePlate()), request.notes());
 	}
 
+	/** Converte o pedido no comando "Adiciona serviço solicitado pelo cliente à OS". */
+	public static AddRequestedRepairJobCommand toAddRequestedRepairJobCommand(UUID serviceOrderId,
+			AddRepairJobRequest request, UUID employeeId) {
+		return AddRequestedRepairJobCommand.of(serviceOrderId, request.repairJobId(), request.quantity(), employeeId);
+	}
+
+	/** Converte o pedido no comando "Adiciona serviço não solicitado pelo cliente à OS". */
+	public static AddUnrequestedRepairJobCommand toAddUnrequestedRepairJobCommand(UUID serviceOrderId,
+			AddRepairJobRequest request, UUID employeeId) {
+		return AddUnrequestedRepairJobCommand.of(serviceOrderId, request.repairJobId(), request.quantity(),
+				employeeId);
+	}
+
 	public static ServiceOrderResponse toResponse(ServiceOrder order) {
-		return new ServiceOrderResponse(order.getId(), order.getCustomerId(), order.getVehicleId(), order.getStatus(),
-				order.getNotes(), order.getOpenedAt());
+		return new ServiceOrderResponse(order.getId(), order.getCustomerId(), order.getVehicleId(),
+				order.getMechanicId(), order.getStatus(), order.getNotes(), order.getOpenedAt(),
+				order.getDiagnosisStartedAt(),
+				order.getRequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
+				order.getUnrequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList());
+	}
+
+	public static ServiceOrderRepairJobResponse toResponse(ServiceOrderRepairJob job) {
+		return new ServiceOrderRepairJobResponse(job.getId(), job.getRepairJobId(), job.getName(),
+				toResponse(job.getUnitPrice()), job.getQuantity(), toResponse(job.getTotalPrice()), job.getAddedAt());
+	}
+
+	private static MoneyResponse toResponse(Money money) {
+		return new MoneyResponse(money.amount(), money.currency().getCurrencyCode());
 	}
 
 	public static ServiceOrder toDomain(ServiceOrderDbModel row, List<ServiceOrderRepairJobDbModel> repairJobs,

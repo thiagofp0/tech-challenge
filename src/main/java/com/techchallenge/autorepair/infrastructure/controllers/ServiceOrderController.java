@@ -1,13 +1,16 @@
 package com.techchallenge.autorepair.infrastructure.controllers;
 
 import java.net.URI;
+import java.util.UUID;
 
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequest;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequest;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponse;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -15,6 +18,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,12 +37,22 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping(ServiceOrderController.PATH)
-@Tag(name = "Ordens de serviço", description = "Abertura e acompanhamento das ordens de serviço (OS).")
+@Tag(name = "Ordens de serviço",
+		description = "Abertura das ordens de serviço (OS) e inclusão dos serviços no diagnóstico.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 public class ServiceOrderController {
 
 	public static final String PATH = "/service-orders";
+
+	private static final String ADD_REPAIR_JOB_DESCRIPTION = "Só até o fim do diagnóstico (OS RECEIVED ou "
+			+ "IN_DIAGNOSIS). O serviço precisa estar ativo e ainda não estar na OS; a OS guarda o nome e o preço do "
+			+ "catálogo neste momento. Numa OS RECEIVED, a inclusão inicia o diagnóstico: o status muda para "
+			+ "IN_DIAGNOSIS e o funcionário do token passa a ser o mecânico responsável (ADR-0022).";
+	private static final String ADD_REPAIR_JOB_NOT_FOUND = "OS ou serviço do catálogo não encontrado.";
+	private static final String ADD_REPAIR_JOB_CONFLICT = "A OS foi alterada por outra operação ao mesmo tempo.";
+	private static final String ADD_REPAIR_JOB_RULE_VIOLATED = "OS depois do fim do diagnóstico, serviço inativo "
+			+ "ou serviço que já está na OS.";
 
 	private final ServiceOrderApplication serviceOrderApplication;
 
@@ -69,6 +85,48 @@ public class ServiceOrderController {
 		ServiceOrder order = serviceOrderApplication.openServiceOrder(ServiceOrderMapper.toOpenCommand(request));
 		return ResponseEntity.created(URI.create(PATH + "/" + order.getId()))
 			.body(ServiceOrderMapper.toResponse(order));
+	}
+
+	@PostMapping("/{id}/requested-repair-jobs")
+	@Operation(summary = "Adiciona à OS um serviço solicitado pelo cliente",
+			description = ADD_REPAIR_JOB_DESCRIPTION + " O serviço fica marcado como pedido pelo cliente.")
+	@ApiResponse(responseCode = "200", description = "Serviço adicionado; devolve a OS com os serviços.")
+	@ApiResponse(responseCode = "400", description = "Campos ausentes ou inválidos.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = ADD_REPAIR_JOB_NOT_FOUND, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = ADD_REPAIR_JOB_CONFLICT, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422", description = ADD_REPAIR_JOB_RULE_VIOLATED, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponse addRequestedRepairJob(@PathVariable UUID id,
+			@Valid @RequestBody AddRepairJobRequest request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication
+			.addRequestedRepairJob(ServiceOrderMapper.toAddRequestedRepairJobCommand(id, request, employeeId(jwt))));
+	}
+
+	@PostMapping("/{id}/unrequested-repair-jobs")
+	@Operation(summary = "Adiciona à OS um serviço não solicitado pelo cliente",
+			description = ADD_REPAIR_JOB_DESCRIPTION
+					+ " O serviço fica marcado como encontrado pelo mecânico, sem o cliente ter pedido.")
+	@ApiResponse(responseCode = "200", description = "Serviço adicionado; devolve a OS com os serviços.")
+	@ApiResponse(responseCode = "400", description = "Campos ausentes ou inválidos.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = ADD_REPAIR_JOB_NOT_FOUND, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = ADD_REPAIR_JOB_CONFLICT, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422", description = ADD_REPAIR_JOB_RULE_VIOLATED, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponse addUnrequestedRepairJob(@PathVariable UUID id,
+			@Valid @RequestBody AddRepairJobRequest request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication.addUnrequestedRepairJob(
+				ServiceOrderMapper.toAddUnrequestedRepairJobCommand(id, request, employeeId(jwt))));
+	}
+
+	/** O funcionário que executa o comando: o {@code sub} do token é o id dele (ADR-0008). */
+	private static UUID employeeId(Jwt jwt) {
+		return UUID.fromString(jwt.getSubject());
 	}
 
 }

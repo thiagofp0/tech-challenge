@@ -1,5 +1,6 @@
 package com.techchallenge.autorepair.core.services;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -13,6 +14,9 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
  * {@link VehicleService}.
  */
 public interface ServiceOrderService {
+
+	/** A OS inteira, com os serviços, as peças/insumos e o orçamento, se existir. */
+	Optional<ServiceOrder> findServiceOrder(UUID id);
 
 	/** O veículo tem alguma OS em aberto, isto é, ainda não entregue. */
 	boolean hasOpenServiceOrder(UUID vehicleId);
