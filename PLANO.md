@@ -91,7 +91,7 @@
 - [x] Bloquear transições inválidas com erros claros
 - [x] Fazer as alterações automáticas de status conforme as ações do sistema
 - [x] Registrar o histórico de transições com timestamps
-- [ ] Implementar a listagem e o detalhamento de OS (admin)
+- [x] Implementar a listagem e o detalhamento de OS (admin)
 - [ ] Implementar a consulta de andamento pelo cliente via API
 - [ ] Garantir o tratamento transacional dos fluxos principais
 - [ ] Implementar os eventos de domínio da OS

@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
@@ -306,6 +309,95 @@ class ServiceOrderCommandsTest {
 			assertThatThrownBy(() -> AddUnrequestedRepairJobCommand.of(ORDER_ID, REPAIR_JOB_ID, 1, null))
 				.isInstanceOf(DomainException.class)
 				.hasMessage("O funcionário que executa o comando é obrigatório.");
+		}
+
+	}
+
+	@Nested
+	class SearchServiceOrders {
+
+		private final Pagination firstPage = new Pagination(0, 20);
+
+		@Test
+		void shouldKeepTheFiltersAndThePage() {
+			UUID customerId = UUID.randomUUID();
+			UUID vehicleId = UUID.randomUUID();
+
+			SearchServiceOrdersCommand command = new SearchServiceOrdersCommand(Set.of(" RECEIVED ", "IN_DIAGNOSIS"),
+					customerId, vehicleId, firstPage);
+
+			assertThat(command.statuses()).containsExactlyInAnyOrder("RECEIVED", "IN_DIAGNOSIS");
+			assertThat(command.customerId()).isEqualTo(customerId);
+			assertThat(command.vehicleId()).isEqualTo(vehicleId);
+			assertThat(command.pagination()).isEqualTo(firstPage);
+		}
+
+		@Test
+		void shouldSearchEveryStatusWithoutAStatusFilter() {
+			assertThat(new SearchServiceOrdersCommand(null, null, null, firstPage).statuses()).isEmpty();
+			assertThat(new SearchServiceOrdersCommand(Set.of(), null, null, firstPage).statuses()).isEmpty();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = { "", "  " })
+		void shouldDisregardABlankStatus(String status) {
+			assertThat(new SearchServiceOrdersCommand(Set.of(status), null, null, firstPage).statuses()).isEmpty();
+			assertThat(new SearchServiceOrdersCommand(Set.of(status, "RECEIVED"), null, null, firstPage).statuses())
+				.containsExactly("RECEIVED");
+		}
+
+		@Test
+		void shouldDisregardANullStatus() {
+			Set<String> withNull = new HashSet<>();
+			withNull.add(null);
+			withNull.add("RECEIVED");
+
+			assertThat(new SearchServiceOrdersCommand(withNull, null, null, firstPage).statuses())
+				.containsExactly("RECEIVED");
+		}
+
+		@Test
+		void shouldSearchEveryOrderWithoutAnyFilter() {
+			SearchServiceOrdersCommand command = new SearchServiceOrdersCommand(null, null, null, firstPage);
+
+			assertThat(command.statuses()).isEmpty();
+			assertThat(command.customerId()).isNull();
+			assertThat(command.vehicleId()).isNull();
+			assertThat(command.pagination()).isEqualTo(firstPage);
+		}
+
+		@Test
+		void shouldNotExposeTheStatusesForChange() {
+			Set<String> statuses = new HashSet<>(Set.of("RECEIVED"));
+			SearchServiceOrdersCommand command = new SearchServiceOrdersCommand(statuses, null, null, firstPage);
+			statuses.add("DELIVERED");
+
+			assertThat(command.statuses()).containsExactly("RECEIVED");
+			assertThatThrownBy(() -> command.statuses().add("DELIVERED"))
+				.isInstanceOf(UnsupportedOperationException.class);
+		}
+
+		@Test
+		void shouldRequireThePage() {
+			assertThatThrownBy(() -> new SearchServiceOrdersCommand(Set.of(), null, null, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A paginação é obrigatória.");
+		}
+
+	}
+
+	@Nested
+	class ViewServiceOrderDetails {
+
+		@Test
+		void shouldKeepTheOrder() {
+			assertThat(new ViewServiceOrderDetailsCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
+		}
+
+		@Test
+		void shouldRequireTheOrder() {
+			assertThatThrownBy(() -> new ViewServiceOrderDetailsCommand(null)).isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
 		}
 
 	}

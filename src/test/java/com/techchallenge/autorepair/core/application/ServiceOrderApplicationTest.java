@@ -16,9 +16,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
@@ -28,7 +31,9 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiag
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
@@ -1406,6 +1411,107 @@ class ServiceOrderApplicationTest {
 				.hasMessage("Não é possível entregar o veículo: a OS está com status \"Entregue\". "
 						+ "O veículo já foi entregue.");
 			verify(serviceOrderService, never()).save(any());
+		}
+
+	}
+
+	@Nested
+	class SearchServiceOrders {
+
+		private final Pagination firstPage = new Pagination(0, 20);
+		private final Page<ServiceOrderSummary> onePage = new Page<>(
+				List.of(new ServiceOrderSummary(UUID.randomUUID(), ServiceOrderStatus.RECEIVED, CUSTOMER_ID,
+						"Maria Silva", VEHICLE_ID, PLATE, null, NOW, null)),
+				firstPage, 1);
+
+		@Test
+		void shouldListTheQueueOfReceivedOrdersForTheMechanic() {
+			when(serviceOrderService.search(Set.of(ServiceOrderStatus.RECEIVED), null, null, firstPage))
+				.thenReturn(onePage);
+
+			Page<ServiceOrderSummary> page = application
+				.searchServiceOrders(new SearchServiceOrdersCommand(Set.of("RECEIVED"), null, null, firstPage));
+
+			assertThat(page).isEqualTo(onePage);
+			verifyNoInteractions(customerService, vehicleService);
+		}
+
+		@Test
+		void shouldListEveryStatusWhenNoStatusIsGiven() {
+			when(serviceOrderService.search(Set.of(), null, null, firstPage)).thenReturn(onePage);
+
+			assertThat(application.searchServiceOrders(new SearchServiceOrdersCommand(null, null, null, firstPage)))
+				.isEqualTo(onePage);
+		}
+
+		@Test
+		void shouldCombineSeveralStatusesTheCustomerAndTheVehicle() {
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(new Customer(CUSTOMER_ID,
+					"Maria Silva", DOCUMENT, Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L)));
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional
+				.of(new Vehicle(VEHICLE_ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022), 0L)));
+			when(serviceOrderService.search(Set.of(ServiceOrderStatus.IN_DIAGNOSIS, ServiceOrderStatus.AWAITING_APPROVAL),
+					CUSTOMER_ID, VEHICLE_ID, firstPage))
+				.thenReturn(onePage);
+
+			assertThat(application.searchServiceOrders(new SearchServiceOrdersCommand(
+					Set.of("IN_DIAGNOSIS", "AWAITING_APPROVAL"), CUSTOMER_ID, VEHICLE_ID, firstPage)))
+				.isEqualTo(onePage);
+		}
+
+		@Test
+		void shouldNotSearchByAnUnknownStatus() {
+			assertThatThrownBy(() -> application
+				.searchServiceOrders(new SearchServiceOrdersCommand(Set.of("CANCELLED"), null, null, firstPage)))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("Status da OS desconhecido: CANCELLED.");
+			verifyNoInteractions(serviceOrderService);
+		}
+
+		@Test
+		void shouldNotSearchByACustomerThatDoesNotExist() {
+			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application
+				.searchServiceOrders(new SearchServiceOrdersCommand(null, CUSTOMER_ID, null, firstPage)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Cliente não encontrado.");
+			verifyNoInteractions(serviceOrderService);
+		}
+
+		@Test
+		void shouldNotSearchByAVehicleThatDoesNotExist() {
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application
+				.searchServiceOrders(new SearchServiceOrdersCommand(null, null, VEHICLE_ID, firstPage)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Veículo não encontrado.");
+			verifyNoInteractions(serviceOrderService);
+		}
+
+	}
+
+	@Nested
+	class ViewServiceOrderDetails {
+
+		@Test
+		void shouldShowTheWholeOrder() {
+			ServiceOrder delivered = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.DELIVERED).build();
+			when(serviceOrderService.findServiceOrder(delivered.getId())).thenReturn(Optional.of(delivered));
+
+			assertThat(application.viewServiceOrderDetails(new ViewServiceOrderDetailsCommand(delivered.getId())))
+				.isSameAs(delivered);
+		}
+
+		@Test
+		void shouldNotShowAnOrderThatDoesNotExist() {
+			UUID orderId = UUID.randomUUID();
+			when(serviceOrderService.findServiceOrder(orderId)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.viewServiceOrderDetails(new ViewServiceOrderDetailsCommand(orderId)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Ordem de serviço não encontrada.");
 		}
 
 	}

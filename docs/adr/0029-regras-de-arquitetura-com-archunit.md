@@ -54,6 +54,12 @@ mesmo teste.
   precise filtrar por status (ex.: a fila de "OS Recebidas", issue #36) deve receber o
   filtro como parâmetro de consulta, fora dos `*RequestModel` e dos Command Objects. Se
   isso não servir, a regra precisa ser revista numa ADR.
+  **Atualização (issue #36):** a listagem de OS recebe o filtro como parâmetro de
+  consulta (`?status=`, já tipado como `ServiceOrderStatus` no controller, então um
+  status desconhecido dá 400). O `SearchServiceOrdersCommand` carrega os **nomes** dos
+  status (`Set<String>`) e a `ServiceOrderApplication` os converte com
+  `ServiceOrderStatus.fromName`. Assim a regra continua valendo sem exceções: nenhum
+  Command Object carrega o enum, e um comando de consulta não tem como mudar o status.
 - **Ações decorrentes:** registrar no `CLAUDE.md` onde ficam as regras.
 
 ## Referências

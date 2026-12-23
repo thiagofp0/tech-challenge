@@ -2,10 +2,15 @@ package com.techchallenge.autorepair.infrastructure.plugin.repositories;
 
 import static com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper.toTimestamp;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
@@ -18,6 +23,7 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbMo
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -59,6 +65,8 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	private static final String DELETE_QUOTE_SQL = load("delete_quote.sql");
 	private static final String UPDATE_QUOTE_DECISION_TOKEN_HASH_SQL = load("update_quote_decision_token_hash.sql");
 	private static final String HAS_OPEN_SERVICE_ORDER_SQL = load("exists_open_service_order_by_vehicle.sql");
+	private static final String SEARCH_SQL = load("search_service_orders.sql");
+	private static final String COUNT_SQL = load("count_service_orders.sql");
 	private static final String FIND_ID_BY_QUOTE_DECISION_TOKEN_HASH_SQL = load(
 			"find_service_order_id_by_quote_decision_token_hash.sql");
 
@@ -132,6 +140,33 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 			.param("tokenHash", tokenHash)
 			.query(UUID.class)
 			.optional();
+	}
+
+	@Override
+	public Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
+			Pagination pagination) {
+		// Sem filtro de status, todos: assim o IN da consulta nunca fica vazio
+		List<String> statusNames = (statuses.isEmpty() ? EnumSet.allOf(ServiceOrderStatus.class) : statuses).stream()
+			.map(ServiceOrderStatus::name)
+			.toList();
+		List<ServiceOrderSummary> orders = jdbcClient.sql(SEARCH_SQL)
+			.param("statuses", statusNames)
+			.param("customerId", customerId)
+			.param("vehicleId", vehicleId)
+			.param("limit", pagination.size())
+			.param("offset", pagination.offset())
+			.query(ServiceOrderSummaryDbModel.class)
+			.list()
+			.stream()
+			.map(ServiceOrderMapper::toDomain)
+			.toList();
+		long total = jdbcClient.sql(COUNT_SQL)
+			.param("statuses", statusNames)
+			.param("customerId", customerId)
+			.param("vehicleId", vehicleId)
+			.query(Long.class)
+			.single();
+		return new Page<>(orders, pagination, total);
 	}
 
 	private ServiceOrder loadAggregate(ServiceOrderDbModel row) {

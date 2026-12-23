@@ -1,7 +1,9 @@
 package com.techchallenge.autorepair.core.domain.enums;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import org.junit.jupiter.api.Test;
 
 class ServiceOrderStatusTest {
@@ -21,6 +23,20 @@ class ServiceOrderStatusTest {
 		assertThat(ServiceOrderStatus.values()).extracting(ServiceOrderStatus::getDescription)
 			.containsExactly("Recebida", "Em diagnóstico", "Aguardando aprovação", "Em execução", "Finalizada",
 					"Entregue");
+	}
+
+	@Test
+	void shouldFindTheStatusByItsName() {
+		assertThat(ServiceOrderStatus.fromName("RECEIVED")).isEqualTo(ServiceOrderStatus.RECEIVED);
+		assertThat(ServiceOrderStatus.fromName("AWAITING_APPROVAL")).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
+	}
+
+	@Test
+	void shouldRefuseAnUnknownStatusName() {
+		assertThatThrownBy(() -> ServiceOrderStatus.fromName("received")).isInstanceOf(DomainException.class)
+			.hasMessage("Status da OS desconhecido: received.");
+		assertThatThrownBy(() -> ServiceOrderStatus.fromName("CANCELLED")).isInstanceOf(DomainException.class)
+			.hasMessage("Status da OS desconhecido: CANCELLED.");
 	}
 
 }

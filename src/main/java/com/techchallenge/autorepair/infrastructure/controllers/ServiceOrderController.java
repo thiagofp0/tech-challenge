@@ -1,16 +1,22 @@
 package com.techchallenge.autorepair.infrastructure.controllers;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
+import com.techchallenge.autorepair.infrastructure.mappers.PageMapper;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -19,14 +25,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -42,8 +52,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(ServiceOrderController.PATH)
 @Tag(name = "Ordens de serviço",
-		description = "Abertura das ordens de serviço (OS), inclusão dos serviços e das peças/insumos no diagnóstico "
-				+ "e fim do diagnóstico com a geração do orçamento.")
+		description = "Abertura, listagem e detalhe das ordens de serviço (OS), inclusão dos serviços e das "
+				+ "peças/insumos no diagnóstico, fim do diagnóstico com a geração do orçamento, execução e entrega.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 public class ServiceOrderController {
@@ -96,6 +106,43 @@ public class ServiceOrderController {
 			.openServiceOrder(ServiceOrderMapper.toOpenCommand(request, employeeId(jwt)));
 		return ResponseEntity.created(URI.create(PATH + "/" + order.getId()))
 			.body(ServiceOrderMapper.toResponse(order));
+	}
+
+	@GetMapping
+	@Operation(summary = "Lista as ordens de serviço",
+			description = "Das mais antigas para as mais recentes pela abertura, com filtros opcionais que podem ser "
+					+ "combinados: um ou mais status (repita o parâmetro), o cliente atendido e o veículo. A fila de OS "
+					+ "recebidas do mecânico é status=RECEIVED. Cada OS vem resumida, com o nome do cliente, a placa e o "
+					+ "total do orçamento; os itens e o histórico estão no detalhe da OS.")
+	@ApiResponse(responseCode = "200", description = "Página da listagem.")
+	@ApiResponse(responseCode = "400", description = "Status, filtro ou paginação inválidos.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = "Cliente ou veículo do filtro não encontrado.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	public PageResponseModel<ServiceOrderSummaryResponseModel> searchServiceOrders(
+			@Parameter(description = "Status da OS; repita o parâmetro para mais de um.")
+			@RequestParam(name = "status", required = false) List<ServiceOrderStatus> statuses,
+			@Parameter(description = "Identificador do cliente atendido na OS.")
+			@RequestParam(required = false) UUID customerId,
+			@Parameter(description = "Identificador do veículo.") @RequestParam(required = false) UUID vehicleId,
+			@Parameter(description = "Página, a partir de 0.") @RequestParam(defaultValue = "0") @Min(0) int page,
+			@Parameter(description = "Itens por página (1 a 100).")
+			@RequestParam(defaultValue = "" + Pagination.DEFAULT_SIZE) @Min(1) @Max(Pagination.MAX_SIZE) int size) {
+		return PageMapper.toResponse(serviceOrderApplication.searchServiceOrders(
+				ServiceOrderMapper.toSearchCommand(statuses, customerId, vehicleId, page, size)),
+				ServiceOrderMapper::toResponse);
+	}
+
+	@GetMapping("/{id}")
+	@Operation(summary = "Mostra o detalhe de uma OS",
+			description = "A OS inteira: os serviços solicitados e não solicitados, as peças/insumos, o orçamento e o "
+					+ "histórico de status.")
+	@ApiResponse(responseCode = "200", description = "Detalhe da OS.")
+	@ApiResponse(responseCode = "404", description = "OS não encontrada.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel viewServiceOrderDetails(@PathVariable UUID id) {
+		return ServiceOrderMapper.toResponse(
+				serviceOrderApplication.viewServiceOrderDetails(ServiceOrderMapper.toViewDetailsCommand(id)));
 	}
 
 	@PostMapping("/{id}/requested-repair-jobs")

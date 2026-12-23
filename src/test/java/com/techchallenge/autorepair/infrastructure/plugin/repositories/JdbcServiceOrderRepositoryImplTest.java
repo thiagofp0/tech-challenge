@@ -9,8 +9,12 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
@@ -310,6 +314,67 @@ class JdbcServiceOrderRepositoryImplTest {
 		assertThatThrownBy(() -> repository.save(ServiceOrder.open(customerId, vehicleId, "Segunda", at(1), mechanicId)))
 			.isInstanceOf(DataIntegrityViolationException.class)
 			.hasMessageContaining("uq_service_order_open_vehicle");
+	}
+
+	@Test
+	void shouldListTheOrdersOfTheCustomerFromTheOldestToTheNewest() {
+		UUID secondVehicle = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId);
+		UUID thirdVehicle = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId);
+		ServiceOrder newest = repository.save(ServiceOrder.open(customerId, vehicleId, null, at(2), mechanicId));
+		ServiceOrder oldest = repository.save(ServiceOrder.open(customerId, secondVehicle, null, at(0), mechanicId));
+		ServiceOrder middle = repository.save(ServiceOrder.open(customerId, thirdVehicle, null, at(1), mechanicId));
+
+		Page<ServiceOrderSummary> page = repository.search(Set.of(), customerId, null, new Pagination(0, 20));
+
+		assertThat(page.items()).extracting(ServiceOrderSummary::id)
+			.containsExactly(oldest.getId(), middle.getId(), newest.getId());
+		assertThat(page.totalItems()).isEqualTo(3);
+		assertThat(page.items().getFirst()).satisfies(summary -> {
+			assertThat(summary.status()).isEqualTo(ServiceOrderStatus.RECEIVED);
+			assertThat(summary.customerId()).isEqualTo(customerId);
+			assertThat(summary.customerName()).isEqualTo("Cliente de Teste");
+			assertThat(summary.vehicleId()).isEqualTo(secondVehicle);
+			assertThat(summary.licensePlate()).isNotNull();
+			assertThat(summary.mechanicId()).isNull();
+			assertThat(summary.openedAt()).isEqualTo(at(0));
+			assertThat(summary.quoteTotalAmount()).isNull();
+		});
+	}
+
+	@Test
+	void shouldFilterTheListingByStatusAndVehicle() {
+		repository.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
+		ServiceOrder received = repository.save(ServiceOrder.open(customerId, vehicleId, null, at(8), mechanicId));
+		Pagination firstPage = new Pagination(0, 20);
+
+		assertThat(repository.search(Set.of(ServiceOrderStatus.RECEIVED), null, vehicleId, firstPage).items())
+			.extracting(ServiceOrderSummary::id)
+			.containsExactly(received.getId());
+		assertThat(repository.search(Set.of(ServiceOrderStatus.DELIVERED, ServiceOrderStatus.FINISHED), customerId,
+				vehicleId, firstPage)
+			.items()).singleElement().satisfies(delivered -> {
+				assertThat(delivered.id()).isEqualTo(orderId);
+				assertThat(delivered.mechanicId()).isEqualTo(mechanicId);
+				assertThat(delivered.quoteTotalAmount().amount()).isEqualByComparingTo("484.75");
+			});
+		assertThat(repository.search(Set.of(), null, vehicleId, firstPage).totalItems()).isEqualTo(2);
+		assertThat(repository.search(Set.of(ServiceOrderStatus.IN_PROGRESS), null, vehicleId, firstPage).items())
+			.isEmpty();
+	}
+
+	@Test
+	void shouldPageTheListingAndCountEveryOrder() {
+		for (int hour = 0; hour < 3; hour++) {
+			UUID vehicle = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId);
+			repository.save(ServiceOrder.open(customerId, vehicle, null, at(hour), mechanicId));
+		}
+
+		Page<ServiceOrderSummary> secondPage = repository.search(Set.of(), customerId, null, new Pagination(1, 2));
+
+		assertThat(secondPage.items()).singleElement()
+			.satisfies(summary -> assertThat(summary.openedAt()).isEqualTo(at(2)));
+		assertThat(secondPage.totalItems()).isEqualTo(3);
+		assertThat(secondPage.totalPages()).isEqualTo(2);
 	}
 
 	/**

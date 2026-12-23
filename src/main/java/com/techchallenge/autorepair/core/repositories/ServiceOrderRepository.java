@@ -1,9 +1,14 @@
 package com.techchallenge.autorepair.core.repositories;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 
 /**
  * Port de persistência do agregado {@link ServiceOrder}. Carrega e grava a OS inteira,
@@ -38,5 +43,14 @@ public interface ServiceOrderRepository {
 	 * gravado depois da decisão, para o link usado mostrar que o orçamento já foi decidido.
 	 */
 	Optional<UUID> findIdByQuoteDecisionTokenHash(String tokenHash);
+
+	/**
+	 * Página da "Listagem de OS" (issue #36), uma projeção que não carrega o agregado. Os
+	 * filtros são opcionais: status vazio traz todos, e cliente ou veículo nulo não
+	 * filtra. A ordem é a de abertura, das mais antigas para as mais recentes, e depois o
+	 * id, para a mesma página trazer as mesmas OS (ADR-0018).
+	 */
+	Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
+			Pagination pagination);
 
 }

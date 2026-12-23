@@ -9,18 +9,23 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
 import com.techchallenge.autorepair.core.application.FinishExecutionResult;
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -44,11 +49,13 @@ import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishD
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderStatusChangeResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import org.junit.jupiter.api.Test;
 
 class ServiceOrderMapperTest {
@@ -373,6 +380,71 @@ class ServiceOrderMapperTest {
 		assertThatThrownBy(() -> ServiceOrderMapper.toDomain(inDiagnosisWithoutMechanic, List.of(), List.of(), null,
 				historyOf(inDiagnosisWithoutMechanic)))
 			.isInstanceOf(DomainException.class);
+	}
+
+	@Test
+	void shouldMapTheListingFiltersToTheQueryWithTheStatusNames() {
+		UUID vehicleId = UUID.randomUUID();
+
+		SearchServiceOrdersCommand command = ServiceOrderMapper.toSearchCommand(
+				List.of(ServiceOrderStatus.RECEIVED, ServiceOrderStatus.IN_DIAGNOSIS), CUSTOMER_ID, vehicleId, 2, 10);
+
+		assertThat(command.statuses()).containsExactlyInAnyOrder("RECEIVED", "IN_DIAGNOSIS");
+		assertThat(command.customerId()).isEqualTo(CUSTOMER_ID);
+		assertThat(command.vehicleId()).isEqualTo(vehicleId);
+		assertThat(command.pagination()).isEqualTo(new Pagination(2, 10));
+		assertThat(ServiceOrderMapper.toSearchCommand(null, null, null, 0, 20).statuses()).isEmpty();
+	}
+
+	@Test
+	void shouldDisregardABlankStatusInTheListingFilters() {
+		List<ServiceOrderStatus> withBlank = new ArrayList<>();
+		withBlank.add(null);
+		withBlank.add(ServiceOrderStatus.RECEIVED);
+
+		assertThat(ServiceOrderMapper.toSearchCommand(withBlank, null, null, 0, 20).statuses())
+			.containsExactly("RECEIVED");
+		assertThat(ServiceOrderMapper.toSearchCommand(Collections.singletonList(null), null, null, 0, 20)
+			.statuses()).isEmpty();
+	}
+
+	@Test
+	void shouldMapTheDetailRequestToTheQuery() {
+		assertThat(ServiceOrderMapper.toViewDetailsCommand(ID)).isEqualTo(new ViewServiceOrderDetailsCommand(ID));
+	}
+
+	@Test
+	void shouldMapAListingRowToTheSummaryAndTheResponse() {
+		ServiceOrderSummaryDbModel row = new ServiceOrderSummaryDbModel(ID, ServiceOrderStatus.AWAITING_APPROVAL,
+				CUSTOMER_ID, "Maria Silva", VEHICLE_ID, "ABC1D23", MECHANIC_ID, OPENED_AT, new BigDecimal("484.750"));
+
+		ServiceOrderSummary summary = ServiceOrderMapper.toDomain(row);
+		ServiceOrderSummaryResponseModel response = ServiceOrderMapper.toResponse(summary);
+
+		assertThat(summary.licensePlate()).isEqualTo(LicensePlate.of("ABC1D23"));
+		assertThat(summary.openedAt()).isEqualTo(Instant.parse("2026-12-19T10:00:00Z"));
+		assertThat(summary.quoteTotalAmount()).isEqualTo(Money.of(new BigDecimal("484.75")));
+		assertThat(response.id()).isEqualTo(ID);
+		assertThat(response.status()).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
+		assertThat(response.customerId()).isEqualTo(CUSTOMER_ID);
+		assertThat(response.customerName()).isEqualTo("Maria Silva");
+		assertThat(response.vehicleId()).isEqualTo(VEHICLE_ID);
+		assertThat(response.licensePlate()).isEqualTo("ABC1D23");
+		assertThat(response.mechanicId()).isEqualTo(MECHANIC_ID);
+		assertThat(response.openedAt()).isEqualTo(Instant.parse("2026-12-19T10:00:00Z"));
+		assertThat(response.quoteTotalAmount().amount()).isEqualByComparingTo("484.75");
+		assertThat(response.quoteTotalAmount().currency()).isEqualTo("BRL");
+	}
+
+	@Test
+	void shouldLeaveTheQuoteTotalAndTheMechanicOutOfAReceivedOrderInTheListing() {
+		ServiceOrderSummaryDbModel row = new ServiceOrderSummaryDbModel(ID, ServiceOrderStatus.RECEIVED, CUSTOMER_ID,
+				"Maria Silva", VEHICLE_ID, "ABC1D23", null, OPENED_AT, null);
+
+		ServiceOrderSummaryResponseModel response = ServiceOrderMapper.toResponse(ServiceOrderMapper.toDomain(row));
+
+		assertThat(response.mechanicId()).isNull();
+		assertThat(response.quoteTotalAmount()).isNull();
 	}
 
 	@Test
