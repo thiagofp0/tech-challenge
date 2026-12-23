@@ -1,5 +1,6 @@
 package com.techchallenge.autorepair.core.repositories;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -52,5 +53,11 @@ public interface ServiceOrderRepository {
 	 */
 	Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
 			Pagination pagination);
+
+	/**
+	 * As OS do veículo atendidas para o cliente, inteiras, das mais recentes para as mais
+	 * antigas ("Consulta de Status", ADR-0007, issue #37).
+	 */
+	List<ServiceOrder> findByCustomerAndVehicle(UUID customerId, UUID vehicleId);
 
 }

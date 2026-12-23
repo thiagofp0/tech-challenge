@@ -23,6 +23,7 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnreque
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
@@ -45,11 +46,14 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.ServiceOrderStatusQueryRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderStatusChangeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingStatusChangeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
@@ -85,6 +89,70 @@ class ServiceOrderMapperTest {
 		assertThatThrownBy(() -> ServiceOrderMapper.toOpenCommand(
 				new OpenServiceOrderRequestModel(DocumentType.CPF, "52998224725", "1234ABC", null), OPENED_BY))
 			.isInstanceOf(DomainException.class);
+	}
+
+	@Test
+	void shouldMapTheStatusQueryToTheCommandWithTheValueObjects() {
+		CheckServiceOrderStatusCommand command = ServiceOrderMapper
+			.toCheckStatusCommand(new ServiceOrderStatusQueryRequestModel(DocumentType.CPF, "529.982.247-25", "abc-1d23"));
+
+		assertThat(command.customerDocument()).isEqualTo(CustomerDocument.of(DocumentType.CPF, "52998224725"));
+		assertThat(command.licensePlate()).isEqualTo(LicensePlate.of("ABC1D23"));
+	}
+
+	@Test
+	void shouldNotMapAStatusQueryWithAnInvalidDocument() {
+		assertThatThrownBy(() -> ServiceOrderMapper
+			.toCheckStatusCommand(new ServiceOrderStatusQueryRequestModel(DocumentType.CPF, "11111111111", "ABC1D23")))
+			.isInstanceOf(DomainException.class);
+	}
+
+	@Test
+	void shouldShowTheCustomerTheProgressOfTheOrderWithoutTheWorkshopData() {
+		ServiceOrder inProgress = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).build();
+
+		ServiceOrderTrackingResponseModel response = ServiceOrderMapper.toTrackingResponse(inProgress);
+
+		assertThat(response.id()).isEqualTo(inProgress.getId());
+		assertThat(response.status()).isEqualTo(ServiceOrderStatus.IN_PROGRESS);
+		assertThat(response.statusDescription()).isEqualTo(ServiceOrderStatus.IN_PROGRESS.getDescription());
+		assertThat(response.openedAt()).isEqualTo(inProgress.getOpenedAt());
+		assertThat(response.diagnosisStartedAt()).isEqualTo(inProgress.getDiagnosisStartedAt());
+		assertThat(response.diagnosisFinishedAt()).isEqualTo(inProgress.getDiagnosisFinishedAt());
+		assertThat(response.executionStartedAt()).isEqualTo(inProgress.getExecutionStartedAt());
+		assertThat(response.executionFinishedAt()).isNull();
+		assertThat(response.finishedAt()).isNull();
+		assertThat(response.deliveredAt()).isNull();
+		assertThat(response.quote().status()).isEqualTo(QuoteStatus.APPROVED);
+		assertThat(response.quote().totalAmount().amount())
+			.isEqualByComparingTo(inProgress.getQuote().orElseThrow().getTotalAmount().amount());
+		assertThat(response.statusHistory())
+			.extracting(ServiceOrderTrackingStatusChangeResponseModel::fromStatus,
+					ServiceOrderTrackingStatusChangeResponseModel::toStatus,
+					ServiceOrderTrackingStatusChangeResponseModel::changedAt)
+			.containsExactlyElementsOf(inProgress.getStatusHistory()
+				.stream()
+				.map(change -> tuple(change.getFromStatus(), change.getToStatus(), change.getChangedAt()))
+				.toList());
+		// Nada interno da oficina: nem o mecânico, nem quem executou cada transição
+		assertThat(ServiceOrderTrackingResponseModel.class.getRecordComponents())
+			.extracting(component -> component.getName())
+			.doesNotContain("mechanicId", "customerId", "vehicleId", "notes", "inventoryItems");
+		assertThat(ServiceOrderTrackingStatusChangeResponseModel.class.getRecordComponents())
+			.extracting(component -> component.getName())
+			.doesNotContain("changedBy");
+	}
+
+	@Test
+	void shouldShowTheCustomerAReceivedOrderWithoutQuote() {
+		ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+
+		ServiceOrderTrackingResponseModel response = ServiceOrderMapper.toTrackingResponse(received);
+
+		assertThat(response.quote()).isNull();
+		assertThat(response.diagnosisStartedAt()).isNull();
+		assertThat(response.statusHistory()).singleElement()
+			.satisfies(change -> assertThat(change.toStatus()).isEqualTo(ServiceOrderStatus.RECEIVED));
 	}
 
 	@Test

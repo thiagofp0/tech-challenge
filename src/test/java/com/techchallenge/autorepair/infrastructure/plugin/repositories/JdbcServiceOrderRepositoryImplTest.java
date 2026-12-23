@@ -342,6 +342,36 @@ class JdbcServiceOrderRepositoryImplTest {
 	}
 
 	@Test
+	void shouldFindTheWholeOrdersOfTheCustomerVehicleFromTheNewestToTheOldest() {
+		ServiceOrder delivered = repository.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
+		ServiceOrder received = repository.save(ServiceOrder.open(customerId, vehicleId, null, at(20), mechanicId));
+		UUID otherVehicle = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId);
+		repository.save(ServiceOrder.open(customerId, otherVehicle, null, at(21), mechanicId));
+
+		List<ServiceOrder> orders = repository.findByCustomerAndVehicle(customerId, vehicleId);
+
+		assertThat(orders).extracting(ServiceOrder::getId).containsExactly(received.getId(), delivered.getId());
+		assertThat(orders.getLast()).usingRecursiveComparison().isEqualTo(repository.findById(delivered.getId()).orElseThrow());
+		assertThat(orders.getLast().getQuote()).isPresent();
+		assertThat(orders.getLast().getStatusHistory()).isNotEmpty();
+	}
+
+	@Test
+	void shouldNotFindTheOrdersOfAnotherOwnerOfTheVehicle() {
+		// Depois de uma transferência, a OS continua com o cliente atendido nela
+		ServiceOrder ofThePreviousOwner = repository
+			.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
+		UUID newOwner = ServiceOrderTestFixtures.insertCustomer(jdbcClient);
+		ServiceOrder ofTheNewOwner = repository.save(ServiceOrder.open(newOwner, vehicleId, null, at(20), mechanicId));
+
+		assertThat(repository.findByCustomerAndVehicle(newOwner, vehicleId)).extracting(ServiceOrder::getId)
+			.containsExactly(ofTheNewOwner.getId());
+		assertThat(repository.findByCustomerAndVehicle(customerId, vehicleId)).extracting(ServiceOrder::getId)
+			.containsExactly(ofThePreviousOwner.getId());
+		assertThat(repository.findByCustomerAndVehicle(newOwner, UUID.randomUUID())).isEmpty();
+	}
+
+	@Test
 	void shouldFilterTheListingByStatusAndVehicle() {
 		repository.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
 		ServiceOrder received = repository.save(ServiceOrder.open(customerId, vehicleId, null, at(8), mechanicId));

@@ -402,4 +402,30 @@ class ServiceOrderCommandsTest {
 
 	}
 
+	@Nested
+	class CheckServiceOrderStatus {
+
+		@Test
+		void shouldKeepTheDocumentAndThePlate() {
+			CheckServiceOrderStatusCommand command = new CheckServiceOrderStatusCommand(DOCUMENT, PLATE);
+
+			assertThat(command.customerDocument()).isEqualTo(DOCUMENT);
+			assertThat(command.licensePlate()).isEqualTo(PLATE);
+		}
+
+		@Test
+		void shouldRequireTheCustomerDocument() {
+			assertThatThrownBy(() -> new CheckServiceOrderStatusCommand(null, PLATE)).isInstanceOf(DomainException.class)
+				.hasMessage("O documento do cliente é obrigatório.");
+		}
+
+		@Test
+		void shouldRequireTheLicensePlate() {
+			assertThatThrownBy(() -> new CheckServiceOrderStatusCommand(DOCUMENT, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A placa do veículo é obrigatória.");
+		}
+
+	}
+
 }

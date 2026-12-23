@@ -25,6 +25,7 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
@@ -1512,6 +1513,80 @@ class ServiceOrderApplicationTest {
 			assertThatThrownBy(() -> application.viewServiceOrderDetails(new ViewServiceOrderDetailsCommand(orderId)))
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Ordem de serviço não encontrada.");
+		}
+
+	}
+
+	/** "Consulta pelo status da OS realizada na API" pelo cliente (ADR-0007, issue #37). */
+	@Nested
+	class CheckServiceOrderStatus {
+
+		private static final String SAME_NOT_FOUND_MESSAGE = "Não encontramos um veículo com esta placa para este "
+				+ "documento. Confira os dados informados.";
+
+		private final CheckServiceOrderStatusCommand command = new CheckServiceOrderStatusCommand(DOCUMENT, PLATE);
+
+		@Test
+		void shouldShowTheOrdersOfTheCustomerVehicle() {
+			givenCustomerIsRegistered();
+			givenVehicleIsRegisteredFor(CUSTOMER_ID);
+			List<ServiceOrder> orders = List.of(ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).build(),
+					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.DELIVERED).build());
+			when(serviceOrderService.findServiceOrdersOfCustomerVehicle(CUSTOMER_ID, VEHICLE_ID)).thenReturn(orders);
+
+			assertThat(application.checkServiceOrderStatus(command)).isEqualTo(orders);
+		}
+
+		@Test
+		void shouldShowNoOrderWhenTheCustomerVehicleHasNone() {
+			givenCustomerIsRegistered();
+			givenVehicleIsRegisteredFor(CUSTOMER_ID);
+			when(serviceOrderService.findServiceOrdersOfCustomerVehicle(CUSTOMER_ID, VEHICLE_ID)).thenReturn(List.of());
+
+			assertThat(application.checkServiceOrderStatus(command)).isEmpty();
+		}
+
+		@Test
+		void shouldNotRevealTheOrdersWhenTheDocumentIsNotRegistered() {
+			when(customerService.findCustomerIdByDocument(DOCUMENT)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.checkServiceOrderStatus(command))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage(SAME_NOT_FOUND_MESSAGE);
+			verify(serviceOrderService, never()).findServiceOrdersOfCustomerVehicle(any(), any());
+		}
+
+		@Test
+		void shouldNotRevealTheOrdersWhenThePlateIsNotRegistered() {
+			givenCustomerIsRegistered();
+			when(vehicleService.findVehicleIdByLicensePlate(PLATE)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.checkServiceOrderStatus(command))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage(SAME_NOT_FOUND_MESSAGE);
+			verify(serviceOrderService, never()).findServiceOrdersOfCustomerVehicle(any(), any());
+		}
+
+		@Test
+		void shouldNotRevealTheOrdersWhenTheVehicleIsDeletedAfterThePlateSearch() {
+			givenCustomerIsRegistered();
+			when(vehicleService.findVehicleIdByLicensePlate(PLATE)).thenReturn(Optional.of(VEHICLE_ID));
+			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.checkServiceOrderStatus(command))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage(SAME_NOT_FOUND_MESSAGE);
+		}
+
+		@Test
+		void shouldNotRevealTheOrdersWhenThePlateBelongsToAnotherCustomer() {
+			givenCustomerIsRegistered();
+			givenVehicleIsRegisteredFor(UUID.randomUUID());
+
+			assertThatThrownBy(() -> application.checkServiceOrderStatus(command))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage(SAME_NOT_FOUND_MESSAGE);
+			verify(serviceOrderService, never()).findServiceOrdersOfCustomerVehicle(any(), any());
 		}
 
 	}

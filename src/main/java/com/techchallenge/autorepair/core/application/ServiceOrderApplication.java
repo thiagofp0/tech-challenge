@@ -13,6 +13,7 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
@@ -88,6 +89,8 @@ public class ServiceOrderApplication {
 	static final String QUOTE_ALREADY_REJECTED_MESSAGE = "O orçamento desta OS já foi reprovado.";
 	static final String FILTER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente não encontrado.";
 	static final String FILTER_VEHICLE_NOT_FOUND_MESSAGE = "Veículo não encontrado.";
+	static final String STATUS_QUERY_NOT_FOUND_MESSAGE = "Não encontramos um veículo com esta placa para este documento. "
+			+ "Confira os dados informados.";
 
 	// Dicas que completam a mensagem de transição inválida (InvalidServiceOrderTransitionException)
 	static final String ITEMS_ONLY_UNTIL_DIAGNOSIS_FINISHED_HINT = "Serviços e peças só podem ser adicionados "
@@ -556,6 +559,25 @@ public class ServiceOrderApplication {
 	/** "Detalhe da OS": a OS inteira, com os itens, o orçamento e o histórico (issue #36). */
 	public ServiceOrder viewServiceOrderDetails(ViewServiceOrderDetailsCommand command) {
 		return findExisting(command.serviceOrderId());
+	}
+
+	/**
+	 * "Consulta pelo status da OS realizada na API" (fluxo 2.3, ADR-0007, issue #37): o
+	 * cliente, sem login, informa o documento e a placa, e o par é a credencial. A consulta
+	 * só é atendida se o veículo com aquela placa for do cliente com aquele documento, e
+	 * devolve as OS desse veículo atendidas para esse cliente, das mais recentes para as
+	 * mais antigas: depois de uma transferência, um dono não vê as OS do outro. Documento
+	 * desconhecido, placa desconhecida e placa de outro cliente recebem a mesma resposta,
+	 * para não revelar quais clientes ou placas estão cadastrados.
+	 */
+	public List<ServiceOrder> checkServiceOrderStatus(CheckServiceOrderStatusCommand command) {
+		UUID customerId = customerService.findCustomerIdByDocument(command.customerDocument())
+			.orElseThrow(() -> new NotFoundException(STATUS_QUERY_NOT_FOUND_MESSAGE));
+		Vehicle vehicle = vehicleService.findVehicleIdByLicensePlate(command.licensePlate())
+			.flatMap(vehicleService::findVehicle)
+			.filter(found -> found.getCustomerId().equals(customerId))
+			.orElseThrow(() -> new NotFoundException(STATUS_QUERY_NOT_FOUND_MESSAGE));
+		return serviceOrderService.findServiceOrdersOfCustomerVehicle(customerId, vehicle.getId());
 	}
 
 	private ServiceOrder findExisting(UUID serviceOrderId) {

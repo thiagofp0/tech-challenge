@@ -54,7 +54,7 @@
 - **Marcos da OS:** Datas registradas ao longo do fluxo: abertura, início e fim do diagnóstico, início e fim da execução, finalização e entrega. Cada uma só existe a partir do status em que é registrada, e elas seguem a ordem do fluxo. Uma OS com orçamento reprovado não tem datas de execução.
 - **Transição de Status:** Registro de uma mudança de status da OS: o status anterior (nenhum, na abertura), o status novo, a data e hora e quem executou o comando. Quem executa é o funcionário do comando (o atendente que abriu a OS, o mecânico que adicionou o primeiro item, quem finalizou o diagnóstico, e assim por diante); só a finalização pela reprovação do orçamento não tem funcionário, porque vem do cliente pelo link do e-mail (ADR-0027). A data da transição é a do marco do status alcançado.
 - **Histórico de Status da OS:** Sequência das transições de status da OS, na ordem do fluxo, com uma transição para cada status alcançado. Serve de auditoria (quem fez o quê e quando) e para os cálculos de tempo, como o tempo médio de execução. Só cresce: uma transição registrada não muda nem sai do histórico, e uma ação que não muda o status (uma inclusão numa OS já em diagnóstico, a aprovação do orçamento) não gera transição (ADR-0030).
-- **Consulta de Status:** Solicitação (via API) do estado atual da OS, feita pelo cliente com CPF/CNPJ e placa do veículo. Retorna as OS daquele veículo com o status vigente de cada uma.
+- **Consulta de Status:** Solicitação (via API) do estado atual da OS, feita pelo cliente com CPF/CNPJ e placa do veículo. Retorna as OS daquele veículo atendidas para aquele cliente, das mais recentes para as mais antigas, com o status vigente de cada uma.
 
 ## Diagnóstico
 
@@ -146,7 +146,7 @@
 - **Itens da OS Somente até o Fim do Diagnóstico:** Serviços solicitados, serviços não solicitados e peças são adicionados à OS pelo mecânico enquanto ela está "Recebida" (o primeiro item inicia o diagnóstico) ou "Em Diagnóstico". Depois do fim do diagnóstico o orçamento já foi gerado com os itens da OS, e nenhum item entra mais.
 - **Validação de Documento e Identificador:** CPF/CNPJ e placa são validados antes de concluir os cadastros.
 - **Consulta de Status:** Uma requisição de consulta retorna o status atual da OS.
-- **Consulta de Status Somente com CPF/CNPJ e Placa Correspondentes:** O cliente informa o CPF/CNPJ e a placa do veículo, ambos validados com as mesmas regras do cadastro. A consulta só é atendida se a placa pertencer a um veículo daquele cliente. Qualquer divergência (documento inexistente, placa inexistente ou placa de outro cliente) recebe a mesma resposta de "não encontrado", para não revelar quais clientes ou placas estão cadastrados.
+- **Consulta de Status Somente com CPF/CNPJ e Placa Correspondentes:** O cliente informa o CPF/CNPJ e a placa do veículo, ambos validados com as mesmas regras do cadastro. A consulta só é atendida se a placa pertencer a um veículo daquele cliente. Qualquer divergência (documento inexistente, placa inexistente ou placa de outro cliente) recebe a mesma resposta de "não encontrado", para não revelar quais clientes ou placas estão cadastrados. Só aparecem as OS atendidas para aquele cliente: depois de uma transferência do veículo, o novo dono não vê as OS do dono anterior, e o dono anterior, que já não é dono do veículo, não consegue mais consultar.
 
 ## Modelos de Leitura (Visões de Consulta)
 
@@ -158,5 +158,5 @@
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque, ordenada pelo nome, com filtros opcionais por tipo e por trecho do nome.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
 - **Listagem do Catálogo de Serviços:** Visão dos serviços do catálogo, ordenada pelo nome, com filtros opcionais por trecho do nome e por situação (ativos ou inativos).
-- **Status das OS do Veículo:** Visão do cliente, obtida com CPF/CNPJ e placa, com as OS daquele veículo e o status atual de cada uma.
+- **Status das OS do Veículo:** Visão do cliente, obtida com CPF/CNPJ e placa, com as OS daquele veículo atendidas para aquele cliente, das mais recentes para as mais antigas: o status atual (com a descrição), as datas de cada etapa, o orçamento com a decisão e o histórico de status, sem dados internos da oficina (funcionários, relato, linhas da OS).
 

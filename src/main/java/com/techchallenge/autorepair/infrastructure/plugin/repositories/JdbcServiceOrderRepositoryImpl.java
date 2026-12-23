@@ -67,6 +67,7 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	private static final String HAS_OPEN_SERVICE_ORDER_SQL = load("exists_open_service_order_by_vehicle.sql");
 	private static final String SEARCH_SQL = load("search_service_orders.sql");
 	private static final String COUNT_SQL = load("count_service_orders.sql");
+	private static final String FIND_BY_CUSTOMER_AND_VEHICLE_SQL = load("find_service_orders_by_customer_and_vehicle.sql");
 	private static final String FIND_ID_BY_QUOTE_DECISION_TOKEN_HASH_SQL = load(
 			"find_service_order_id_by_quote_decision_token_hash.sql");
 
@@ -167,6 +168,19 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 			.query(Long.class)
 			.single();
 		return new Page<>(orders, pagination, total);
+	}
+
+	@Override
+	public List<ServiceOrder> findByCustomerAndVehicle(UUID customerId, UUID vehicleId) {
+		// Um veículo tem poucas OS: cada uma é carregada inteira, com as linhas e o histórico
+		return jdbcClient.sql(FIND_BY_CUSTOMER_AND_VEHICLE_SQL)
+			.param("customerId", customerId)
+			.param("vehicleId", vehicleId)
+			.query(ServiceOrderDbModel.class)
+			.list()
+			.stream()
+			.map(this::loadAggregate)
+			.toList();
 	}
 
 	private ServiceOrder loadAggregate(ServiceOrderDbModel row) {
