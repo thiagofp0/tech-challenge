@@ -93,7 +93,7 @@
 - [x] Registrar o histórico de transições com timestamps
 - [x] Implementar a listagem e o detalhamento de OS (admin)
 - [x] Implementar a consulta de andamento pelo cliente via API
-- [ ] Garantir o tratamento transacional dos fluxos principais
+- [x] Garantir o tratamento transacional dos fluxos principais
 - [ ] Implementar os eventos de domínio da OS
 - [ ] Escrever os testes unitários do agregado (transições, orçamento, regras)
 

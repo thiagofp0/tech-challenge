@@ -63,6 +63,26 @@ Adotaremos a opção 1.
 - **Ações decorrentes:** `ServiceOrderApplication.addInventoryItem` grava a OS e o item
   dentro de `inTransaction`. O `CLAUDE.md` aponta para esta ADR na regra de transações.
 
+## Atualizações
+
+- **Fronteiras dos fluxos principais (issue #38, 2026-12-23):** cada fluxo grava tudo ou
+  nada. Os testes de `ServiceOrderTransactionsIntegrationTest` (banco real) provam isso:
+  derrubam o comando no meio da gravação e conferem que a OS, o estoque e o orçamento
+  continuam como antes e que nenhum e-mail saiu.
+
+  | Fluxo | O que muda junto | Fronteira | Falha simulada no teste |
+  |---|---|---|---|
+  | Fim do diagnóstico | status `AWAITING_APPROVAL`, orçamento e histórico (um agregado) | `save` do repositório (`@Transactional`) | o banco recusa o histórico depois de gravar a OS e o orçamento |
+  | Inclusão de peça/insumo | reserva no `InventoryItem` e linha na OS (e o início do diagnóstico, se for o primeiro item) | `TransactionService.inTransaction` | falha logo depois de gravar a OS; outra operação muda a OS antes (409) |
+  | Reprovação do orçamento | reservas liberadas no estoque e OS `FINISHED` com o orçamento `REJECTED` | `inTransaction` | idem |
+  | Fim da execução | reservas pendentes liberadas no estoque e OS `FINISHED` | `inTransaction` | idem |
+
+  Os e-mails ao cliente ficam fora da transação e só saem depois dela (ADR-0026): se a
+  gravação falha, nenhum e-mail sai. Quando o teste retira a transação, ele quebra.
+- **Uso da peça com baixa de estoque:** o comando "Utiliza peça/insumo na OS" ainda não
+  existe; é a issue #42, que vai gravar a linha utilizada e a baixa no estoque pelo mesmo
+  `inTransaction`, com um teste no mesmo padrão.
+
 ## Referências
 
 - [CLAUDE.md](../../CLAUDE.md): seção "Domain-Driven Design", item "Transactions".
