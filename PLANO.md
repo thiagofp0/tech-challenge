@@ -89,7 +89,7 @@
 - [x] Implementar a notificação ao cliente quando a OS for finalizada
 - [x] Implementar a máquina de estados completa: Recebida → Em diagnóstico → Aguardando aprovação → Em execução → Finalizada → Entregue
 - [x] Bloquear transições inválidas com erros claros
-- [ ] Fazer as alterações automáticas de status conforme as ações do sistema
+- [x] Fazer as alterações automáticas de status conforme as ações do sistema
 - [ ] Registrar o histórico de transições com timestamps
 - [ ] Implementar a listagem e o detalhamento de OS (admin)
 - [ ] Implementar a consulta de andamento pelo cliente via API

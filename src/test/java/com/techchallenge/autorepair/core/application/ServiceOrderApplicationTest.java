@@ -256,6 +256,23 @@ class ServiceOrderApplicationTest {
 		}
 
 		@Test
+		void shouldStartTheDiagnosisWhenTheFirstItemIsAnUnrequestedRepairJob() {
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+			givenRepairJob(oilChange);
+			givenSaveReturnsTheOrder();
+
+			ServiceOrder order = application.addUnrequestedRepairJob(
+					new AddUnrequestedRepairJobCommand(received.getId(), oilChange.getId(), 1, EMPLOYEE_ID));
+
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.IN_DIAGNOSIS);
+			assertThat(order.getMechanicId()).isEqualTo(EMPLOYEE_ID);
+			assertThat(order.getDiagnosisStartedAt()).isEqualTo(NOW);
+			assertThat(order.getUnrequestedRepairJobs()).singleElement()
+				.satisfies(job -> assertThat(job.getRepairJobId()).isEqualTo(oilChange.getId()));
+		}
+
+		@Test
 		void shouldKeepTheMechanicAndTheDiagnosisStartWhenTheOrderIsAlreadyInDiagnosis() {
 			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS).build();
 			givenOrder(inDiagnosis);
