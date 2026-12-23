@@ -46,3 +46,4 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0027](0027-decisao-do-orcamento-e-reprovacao-finaliza-a-os.md) | Decisão do orçamento em páginas públicas, com a reprovação finalizando a OS | Aceita | 2026-12-20 |
 | [0028](0028-fim-da-execucao-libera-reservas-nao-utilizadas.md) | Fim da execução libera as reservas não utilizadas | Aceita | 2026-12-20 |
 | [0029](0029-regras-de-arquitetura-com-archunit.md) | Regras de arquitetura verificadas com ArchUnit | Aceita | 2026-12-22 |
+| [0030](0030-historico-de-status-conferido-com-os-marcos.md) | Histórico de status como entidade interna conferida com os marcos | Aceita | 2026-12-22 |

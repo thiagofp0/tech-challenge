@@ -10,12 +10,14 @@ import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -25,16 +27,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Ordens de serviço nas tabelas {@code service_order}, {@code service_order_service},
- * {@code service_order_inventory_item} e {@code quote}. Os SQL ficam em {@code sql/}, no
- * mesmo pacote desta classe, em {@code src/main/resources}.
+ * {@code service_order_inventory_item}, {@code quote} e {@code service_order_status_history}.
+ * Os SQL ficam em {@code sql/}, no mesmo pacote desta classe, em {@code src/main/resources}.
  * <p>
  * O agregado é lido e gravado inteiro (ADR-0003). Ao gravar, a raiz é inserida ou
  * atualizada conferindo a versão lida (lock otimista): se outra operação mudou a OS nesse
  * meio-tempo, nada é gravado e sai uma {@link OptimisticLockingFailureException} (409 na
  * API). Depois, os serviços e as peças/insumos são apagados e regravados, como o Spring
- * Data JDBC faz com os filhos de um agregado, e o orçamento é inserido ou atualizado.
- * Tudo numa transação só. O hash do token de decisão do orçamento não faz parte do
- * domínio: é gravado à parte e preservado quando o orçamento é atualizado (ADR-0026).
+ * Data JDBC faz com os filhos de um agregado, o orçamento é inserido ou atualizado e as
+ * transições novas do histórico de status são inseridas: o histórico só cresce, e as
+ * linhas já gravadas ficam como estão (issue #35). Tudo numa transação só. O hash do token
+ * de decisão do orçamento não faz parte do domínio: é gravado à parte e preservado quando
+ * o orçamento é atualizado (ADR-0026).
  */
 @Repository
 public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
@@ -43,6 +47,8 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	private static final String FIND_REPAIR_JOBS_SQL = load("find_service_order_repair_jobs.sql");
 	private static final String FIND_INVENTORY_ITEMS_SQL = load("find_service_order_inventory_items.sql");
 	private static final String FIND_QUOTE_SQL = load("find_quote_by_service_order.sql");
+	private static final String FIND_STATUS_HISTORY_SQL = load("find_service_order_status_history.sql");
+	private static final String INSERT_STATUS_CHANGE_SQL = load("insert_service_order_status_change.sql");
 	private static final String INSERT_SQL = load("insert_service_order.sql");
 	private static final String UPDATE_SQL = load("update_service_order.sql");
 	private static final String DELETE_REPAIR_JOBS_SQL = load("delete_service_order_repair_jobs.sql");
@@ -104,6 +110,7 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 		saveRepairJobs(serviceOrder);
 		saveInventoryItems(serviceOrder);
 		saveQuote(serviceOrder);
+		saveStatusHistory(serviceOrder);
 		return withVersion(serviceOrder, newVersion);
 	}
 
@@ -141,7 +148,25 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 			.query(QuoteDbModel.class)
 			.optional()
 			.orElse(null);
-		return ServiceOrderMapper.toDomain(row, repairJobs, inventoryItems, quote);
+		List<ServiceOrderStatusChangeDbModel> statusHistory = jdbcClient.sql(FIND_STATUS_HISTORY_SQL)
+			.param("serviceOrderId", row.id())
+			.query(ServiceOrderStatusChangeDbModel.class)
+			.list();
+		return ServiceOrderMapper.toDomain(row, repairJobs, inventoryItems, quote, statusHistory);
+	}
+
+	/** Insere as transições que ainda não estão gravadas; as gravadas não mudam. */
+	private void saveStatusHistory(ServiceOrder serviceOrder) {
+		for (ServiceOrderStatusChange change : serviceOrder.getStatusHistory()) {
+			jdbcClient.sql(INSERT_STATUS_CHANGE_SQL)
+				.param("id", change.getId())
+				.param("serviceOrderId", serviceOrder.getId())
+				.param("fromStatus", change.getFromStatus() == null ? null : change.getFromStatus().name())
+				.param("toStatus", change.getToStatus().name())
+				.param("changedAt", toTimestamp(change.getChangedAt()))
+				.param("changedBy", change.getChangedBy())
+				.update();
+		}
 	}
 
 	private void saveRepairJobs(ServiceOrder serviceOrder) {
@@ -215,7 +240,7 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 				order.getStatus(), order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(),
 				order.getDiagnosisFinishedAt(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
 				order.getFinishedAt(), order.getDeliveredAt(), order.getRepairJobs(), order.getInventoryItems(),
-				order.getQuote().orElse(null), version);
+				order.getQuote().orElse(null), order.getStatusHistory(), version);
 	}
 
 	private static OptimisticLockingFailureException conflict(ServiceOrder serviceOrder) {

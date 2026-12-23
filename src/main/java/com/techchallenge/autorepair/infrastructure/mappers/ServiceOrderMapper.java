@@ -20,6 +20,7 @@ import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
@@ -34,18 +35,20 @@ import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteRe
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderInventoryItemResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderRepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderStatusChangeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
 
 /**
  * Conversões da ordem de serviço: os pedidos (abertura, inclusão de serviço e de
  * peça/insumo, fim do diagnóstico) viram os comandos do core, a OS (com o orçamento) vira
  * a resposta da API, e as linhas de
  * {@code service_order},
- * {@code service_order_service}, {@code service_order_inventory_item} e {@code quote}
- * viram o agregado {@link ServiceOrder}, que valida o estado inteiro ao ser construído.
+ * {@code service_order_service}, {@code service_order_inventory_item}, {@code quote} e
+ * {@code service_order_status_history} viram o agregado {@link ServiceOrder}, que valida o estado inteiro ao ser construído.
  * As datas são {@link Instant} no domínio e {@code TIMESTAMPTZ} (em UTC) no banco; os
  * valores são sempre em reais por enquanto (ADR-0015).
  */
@@ -54,10 +57,13 @@ public final class ServiceOrderMapper {
 	private ServiceOrderMapper() {
 	}
 
-	/** Converte o pedido no comando; o documento e a placa são validados pelos value objects. */
-	public static OpenServiceOrderCommand toOpenCommand(OpenServiceOrderRequestModel request) {
+	/**
+	 * Converte o pedido no comando, com o funcionário que abre a OS; o documento e a placa
+	 * são validados pelos value objects.
+	 */
+	public static OpenServiceOrderCommand toOpenCommand(OpenServiceOrderRequestModel request, UUID employeeId) {
 		return new OpenServiceOrderCommand(CustomerDocument.of(request.documentType(), request.documentNumber()),
-				LicensePlate.of(request.licensePlate()), request.notes());
+				LicensePlate.of(request.licensePlate()), request.notes(), employeeId);
 	}
 
 	/** Converte o pedido no comando "Adiciona serviço solicitado pelo cliente à OS". */
@@ -81,8 +87,8 @@ public final class ServiceOrderMapper {
 	}
 
 	/** Converte o pedido no comando "Finaliza o diagnóstico no sistema", que não tem corpo. */
-	public static FinishDiagnosisCommand toFinishDiagnosisCommand(UUID serviceOrderId) {
-		return new FinishDiagnosisCommand(serviceOrderId);
+	public static FinishDiagnosisCommand toFinishDiagnosisCommand(UUID serviceOrderId, UUID employeeId) {
+		return new FinishDiagnosisCommand(serviceOrderId, employeeId);
 	}
 
 	public static FinishDiagnosisResponseModel toResponse(FinishDiagnosisResult result) {
@@ -90,18 +96,18 @@ public final class ServiceOrderMapper {
 	}
 
 	/** Converte o pedido no comando "Inicia serviço no sistema", que não tem corpo. */
-	public static StartExecutionCommand toStartExecutionCommand(UUID serviceOrderId) {
-		return new StartExecutionCommand(serviceOrderId);
+	public static StartExecutionCommand toStartExecutionCommand(UUID serviceOrderId, UUID employeeId) {
+		return new StartExecutionCommand(serviceOrderId, employeeId);
 	}
 
 	/** Converte o pedido no comando "Finaliza o serviço no veículo", que não tem corpo. */
-	public static FinishExecutionCommand toFinishExecutionCommand(UUID serviceOrderId) {
-		return new FinishExecutionCommand(serviceOrderId);
+	public static FinishExecutionCommand toFinishExecutionCommand(UUID serviceOrderId, UUID employeeId) {
+		return new FinishExecutionCommand(serviceOrderId, employeeId);
 	}
 
 	/** Converte o pedido no comando "Sinaliza que veículo foi entregue no sistema", que não tem corpo. */
-	public static DeliverVehicleCommand toDeliverVehicleCommand(UUID serviceOrderId) {
-		return new DeliverVehicleCommand(serviceOrderId);
+	public static DeliverVehicleCommand toDeliverVehicleCommand(UUID serviceOrderId, UUID employeeId) {
+		return new DeliverVehicleCommand(serviceOrderId, employeeId);
 	}
 
 	public static FinishExecutionResponseModel toResponse(FinishExecutionResult result) {
@@ -116,7 +122,13 @@ public final class ServiceOrderMapper {
 				order.getRequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
 				order.getUnrequestedRepairJobs().stream().map(ServiceOrderMapper::toResponse).toList(),
 				order.getInventoryItems().stream().map(ServiceOrderMapper::toResponse).toList(),
-				order.getQuote().map(ServiceOrderMapper::toResponse).orElse(null));
+				order.getQuote().map(ServiceOrderMapper::toResponse).orElse(null),
+				order.getStatusHistory().stream().map(ServiceOrderMapper::toResponse).toList());
+	}
+
+	public static ServiceOrderStatusChangeResponseModel toResponse(ServiceOrderStatusChange change) {
+		return new ServiceOrderStatusChangeResponseModel(change.getFromStatus(), change.getToStatus(),
+				change.getChangedAt(), change.getChangedBy());
 	}
 
 	public static QuoteResponseModel toResponse(Quote quote) {
@@ -141,14 +153,21 @@ public final class ServiceOrderMapper {
 	}
 
 	public static ServiceOrder toDomain(ServiceOrderDbModel row, List<ServiceOrderRepairJobDbModel> repairJobs,
-			List<ServiceOrderInventoryItemDbModel> inventoryItems, QuoteDbModel quote) {
+			List<ServiceOrderInventoryItemDbModel> inventoryItems, QuoteDbModel quote,
+			List<ServiceOrderStatusChangeDbModel> statusHistory) {
 		return new ServiceOrder(row.id(), row.customerId(), row.vehicleId(), row.mechanicId(), row.status(),
 				row.notes(), toInstant(row.openedAt()), toInstant(row.diagnosisStartedAt()),
 				toInstant(row.diagnosisFinishedAt()), toInstant(row.executionStartedAt()),
 				toInstant(row.executionFinishedAt()), toInstant(row.finishedAt()), toInstant(row.deliveredAt()),
 				repairJobs.stream().map(ServiceOrderMapper::toDomain).toList(),
 				inventoryItems.stream().map(ServiceOrderMapper::toDomain).toList(),
-				quote == null ? null : toDomain(quote), row.version());
+				quote == null ? null : toDomain(quote),
+				statusHistory.stream().map(ServiceOrderMapper::toDomain).toList(), row.version());
+	}
+
+	public static ServiceOrderStatusChange toDomain(ServiceOrderStatusChangeDbModel row) {
+		return new ServiceOrderStatusChange(row.id(), row.fromStatus(), row.toStatus(), toInstant(row.changedAt()),
+				row.changedBy());
 	}
 
 	public static ServiceOrderRepairJob toDomain(ServiceOrderRepairJobDbModel row) {

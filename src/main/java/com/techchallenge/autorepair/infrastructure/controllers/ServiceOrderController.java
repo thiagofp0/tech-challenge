@@ -32,7 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Ordens de serviço (fluxo 1 do Event Storming). Exige o JWT das APIs administrativas
  * (ADR-0008). O status nunca é definido pela API: cada endpoint é um comando de negócio,
- * e o status muda como consequência dele (ADR-0006).
+ * e o status muda como consequência dele (ADR-0006). O funcionário do token ({@code sub})
+ * fica registrado em cada transição do histórico de status da OS (issue #35).
  * <p>
  * Cada endpoint converte a requisição no comando do core pelo {@link ServiceOrderMapper}
  * antes de chamar a {@link ServiceOrderApplication} (ADR-0017). Os erros saem como
@@ -88,8 +89,11 @@ public class ServiceOrderController {
 			description = "CPF/CNPJ ou placa inválidos, veículo de outro cliente ou veículo com OS em aberto.",
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ResponseEntity<ServiceOrderResponseModel> openServiceOrder(@Valid @RequestBody OpenServiceOrderRequestModel request) {
-		ServiceOrder order = serviceOrderApplication.openServiceOrder(ServiceOrderMapper.toOpenCommand(request));
+	public ResponseEntity<ServiceOrderResponseModel> openServiceOrder(
+			@Valid @RequestBody OpenServiceOrderRequestModel request,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		ServiceOrder order = serviceOrderApplication
+			.openServiceOrder(ServiceOrderMapper.toOpenCommand(request, employeeId(jwt)));
 		return ResponseEntity.created(URI.create(PATH + "/" + order.getId()))
 			.body(ServiceOrderMapper.toResponse(order));
 	}
@@ -181,9 +185,10 @@ public class ServiceOrderController {
 					+ INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public FinishDiagnosisResponseModel finishDiagnosis(@PathVariable UUID id) {
-		return ServiceOrderMapper
-			.toResponse(serviceOrderApplication.finishDiagnosis(ServiceOrderMapper.toFinishDiagnosisCommand(id)));
+	public FinishDiagnosisResponseModel finishDiagnosis(@PathVariable UUID id,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication
+			.finishDiagnosis(ServiceOrderMapper.toFinishDiagnosisCommand(id, employeeId(jwt))));
 	}
 
 	@PostMapping("/{id}/execution/start")
@@ -202,9 +207,10 @@ public class ServiceOrderController {
 					+ "já finalizada." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ServiceOrderResponseModel startExecution(@PathVariable UUID id) {
-		return ServiceOrderMapper
-			.toResponse(serviceOrderApplication.startExecution(ServiceOrderMapper.toStartExecutionCommand(id)));
+	public ServiceOrderResponseModel startExecution(@PathVariable UUID id,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication
+			.startExecution(ServiceOrderMapper.toStartExecutionCommand(id, employeeId(jwt))));
 	}
 
 	@PostMapping("/{id}/execution/finish")
@@ -227,9 +233,10 @@ public class ServiceOrderController {
 			description = "Execução ainda não iniciada ou OS já finalizada." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public FinishExecutionResponseModel finishExecution(@PathVariable UUID id) {
-		return ServiceOrderMapper
-			.toResponse(serviceOrderApplication.finishExecution(ServiceOrderMapper.toFinishExecutionCommand(id)));
+	public FinishExecutionResponseModel finishExecution(@PathVariable UUID id,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication
+			.finishExecution(ServiceOrderMapper.toFinishExecutionCommand(id, employeeId(jwt))));
 	}
 
 	@PostMapping("/{id}/delivery")
@@ -247,9 +254,10 @@ public class ServiceOrderController {
 			description = "OS ainda não finalizada ou veículo já entregue." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
-	public ServiceOrderResponseModel deliverVehicle(@PathVariable UUID id) {
-		return ServiceOrderMapper
-			.toResponse(serviceOrderApplication.deliverVehicle(ServiceOrderMapper.toDeliverVehicleCommand(id)));
+	public ServiceOrderResponseModel deliverVehicle(@PathVariable UUID id,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication
+			.deliverVehicle(ServiceOrderMapper.toDeliverVehicleCommand(id, employeeId(jwt))));
 	}
 
 	/** O funcionário que executa o comando: o {@code sub} do token é o id dele (ADR-0008). */

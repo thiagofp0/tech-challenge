@@ -6,10 +6,12 @@ import static com.techchallenge.autorepair.core.domain.entities.ServiceOrderTest
 import static com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder.reservedItem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,12 +31,13 @@ class ServiceOrderTest {
 
 	private static final UUID CUSTOMER_ID = UUID.randomUUID();
 	private static final UUID VEHICLE_ID = UUID.randomUUID();
+	private static final UUID OPENED_BY = UUID.randomUUID();
 
 	// Abertura
 
 	@Test
 	void shouldOpenAsReceivedWithoutMechanicItemsOrQuote() {
-		ServiceOrder order = ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "  Barulho ao frear  ", at(0));
+		ServiceOrder order = ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "  Barulho ao frear  ", at(0), OPENED_BY);
 
 		assertThat(order.getId()).isNotNull();
 		assertThat(order.getCustomerId()).isEqualTo(CUSTOMER_ID);
@@ -53,46 +56,59 @@ class ServiceOrderTest {
 		assertThat(order.getFinishedAt()).isNull();
 		assertThat(order.getDeliveredAt()).isNull();
 		assertThat(order.getVersion()).isNull();
+		assertThat(order.getStatusHistory()).singleElement().satisfies(change -> {
+			assertThat(change.getFromStatus()).isNull();
+			assertThat(change.getToStatus()).isEqualTo(ServiceOrderStatus.RECEIVED);
+			assertThat(change.getChangedAt()).isEqualTo(at(0));
+			assertThat(change.getChangedBy()).isEqualTo(OPENED_BY);
+		});
+	}
+
+	@Test
+	void shouldNotOpenWithoutTheEmployeeWhoOpensIt() {
+		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, null, at(0), null))
+			.isInstanceOf(DomainException.class)
+			.hasMessage("O funcionário que levou a OS ao status Recebida é obrigatório no histórico.");
 	}
 
 	@Test
 	void shouldOpenEachOrderWithItsOwnId() {
-		assertThat(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, null, at(0)).getId())
-			.isNotEqualTo(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, null, at(0)).getId());
+		assertThat(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, null, at(0), OPENED_BY).getId())
+			.isNotEqualTo(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, null, at(0), OPENED_BY).getId());
 	}
 
 	@ParameterizedTest
 	@NullAndEmptySource
 	@ValueSource(strings = "   ")
 	void shouldTreatBlankNotesAsAbsent(String notes) {
-		assertThat(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, notes, at(0)).getNotes()).isNull();
+		assertThat(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, notes, at(0), OPENED_BY).getNotes()).isNull();
 	}
 
 	@Test
 	void shouldLimitTheNotesLength() {
-		assertThat(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "n".repeat(2000), at(0)).getNotes()).hasSize(2000);
-		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "n".repeat(2001), at(0)))
+		assertThat(ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "n".repeat(2000), at(0), OPENED_BY).getNotes()).hasSize(2000);
+		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, "n".repeat(2001), at(0), OPENED_BY))
 			.isInstanceOf(DomainException.class)
 			.hasMessage("As observações da OS devem ter no máximo 2000 caracteres.");
 	}
 
 	@Test
 	void shouldNotOpenWithoutCustomer() {
-		assertThatThrownBy(() -> ServiceOrder.open(null, VEHICLE_ID, null, at(0)))
+		assertThatThrownBy(() -> ServiceOrder.open(null, VEHICLE_ID, null, at(0), OPENED_BY))
 			.isInstanceOf(DomainException.class)
 			.hasMessage("O cliente da OS é obrigatório.");
 	}
 
 	@Test
 	void shouldNotOpenWithoutVehicle() {
-		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, null, null, at(0)))
+		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, null, null, at(0), OPENED_BY))
 			.isInstanceOf(DomainException.class)
 			.hasMessage("O veículo da OS é obrigatório.");
 	}
 
 	@Test
 	void shouldNotOpenWithoutOpeningDate() {
-		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, null, null))
+		assertThatThrownBy(() -> ServiceOrder.open(CUSTOMER_ID, VEHICLE_ID, null, null, OPENED_BY))
 			.isInstanceOf(DomainException.class)
 			.hasMessage("A data de abertura da OS é obrigatória.");
 	}
@@ -517,6 +533,152 @@ class ServiceOrderTest {
 	void shouldAcceptMilestonesAtTheSameInstant() {
 		assertThat(inStatus(ServiceOrderStatus.IN_DIAGNOSIS).diagnosisStartedAt(at(0)).build().getDiagnosisStartedAt())
 			.isEqualTo(at(0));
+	}
+
+	// Histórico de status
+
+	@Test
+	void shouldKeepOneTransitionPerStatusReachedOnTheApprovedPath() {
+		ServiceOrder delivered = inStatus(ServiceOrderStatus.DELIVERED).build();
+
+		assertThat(delivered.getStatusHistory()).extracting(ServiceOrderStatusChange::getFromStatus,
+				ServiceOrderStatusChange::getToStatus, ServiceOrderStatusChange::getChangedAt)
+			.containsExactly(tuple(null, ServiceOrderStatus.RECEIVED, at(0)),
+					tuple(ServiceOrderStatus.RECEIVED, ServiceOrderStatus.IN_DIAGNOSIS, at(1)),
+					tuple(ServiceOrderStatus.IN_DIAGNOSIS, ServiceOrderStatus.AWAITING_APPROVAL, at(2)),
+					tuple(ServiceOrderStatus.AWAITING_APPROVAL, ServiceOrderStatus.IN_PROGRESS, at(4)),
+					tuple(ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.FINISHED, at(6)),
+					tuple(ServiceOrderStatus.FINISHED, ServiceOrderStatus.DELIVERED, at(7)));
+	}
+
+	@Test
+	void shouldSkipTheExecutionInTheHistoryOfARejectedOrderFinishedByTheCustomer() {
+		ServiceOrder delivered = inStatus(ServiceOrderStatus.DELIVERED, QuoteStatus.REJECTED).build();
+
+		assertThat(delivered.getStatusHistory()).extracting(ServiceOrderStatusChange::getFromStatus,
+				ServiceOrderStatusChange::getToStatus, ServiceOrderStatusChange::getChangedBy)
+			.containsExactly(tuple(null, ServiceOrderStatus.RECEIVED, delivered.getStatusHistory().get(0).getChangedBy()),
+					tuple(ServiceOrderStatus.RECEIVED, ServiceOrderStatus.IN_DIAGNOSIS, delivered.getMechanicId()),
+					tuple(ServiceOrderStatus.IN_DIAGNOSIS, ServiceOrderStatus.AWAITING_APPROVAL,
+							delivered.getMechanicId()),
+					tuple(ServiceOrderStatus.AWAITING_APPROVAL, ServiceOrderStatus.FINISHED, null),
+					tuple(ServiceOrderStatus.FINISHED, ServiceOrderStatus.DELIVERED, delivered.getMechanicId()));
+	}
+
+	@Test
+	void shouldKeepTheHistoryInTheOrderOfTheFlowWhateverOrderItComesIn() {
+		ServiceOrderTestBuilder builder = inStatus(ServiceOrderStatus.AWAITING_APPROVAL);
+		List<ServiceOrderStatusChange> reversed = new ArrayList<>(
+				builder.historyFromMilestones(builder.generatedQuote(QuoteStatus.PENDING)));
+		Collections.reverse(reversed);
+
+		assertThat(builder.statusHistory(reversed).build().getStatusHistory())
+			.extracting(ServiceOrderStatusChange::getToStatus)
+			.containsExactly(ServiceOrderStatus.RECEIVED, ServiceOrderStatus.IN_DIAGNOSIS,
+					ServiceOrderStatus.AWAITING_APPROVAL);
+	}
+
+	@Test
+	void shouldNotExposeTheHistoryForChange() {
+		List<ServiceOrderStatusChange> history = inStatus(ServiceOrderStatus.IN_DIAGNOSIS).build().getStatusHistory();
+
+		assertThatThrownBy(() -> history.add(ServiceOrderStatusChange.opening(at(0), OPENED_BY)))
+			.isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	@Test
+	void shouldNotExistWithoutAHistory() {
+		assertThatThrownBy(() -> inStatus(ServiceOrderStatus.RECEIVED).statusHistory(null).build())
+			.isInstanceOf(DomainException.class)
+			.hasMessage("O histórico de status da OS é obrigatório.");
+	}
+
+	@Test
+	void shouldHaveATransitionForEveryStatusReached() {
+		ServiceOrderTestBuilder builder = inStatus(ServiceOrderStatus.AWAITING_APPROVAL);
+		List<ServiceOrderStatusChange> withoutTheLast = builder
+			.historyFromMilestones(builder.generatedQuote(QuoteStatus.PENDING))
+			.subList(0, 2);
+
+		assertThatThrownBy(() -> builder.statusHistory(withoutTheLast).build()).isInstanceOf(DomainException.class)
+			.hasMessage("O histórico de status da OS deve ter uma transição para cada status alcançado.");
+		assertThatThrownBy(() -> inStatus(ServiceOrderStatus.RECEIVED).statusHistory(List.of()).build())
+			.isInstanceOf(DomainException.class)
+			.hasMessage("O histórico de status da OS deve ter uma transição para cada status alcançado.");
+	}
+
+	@Test
+	void shouldNotHaveATransitionToAStatusNotReached() {
+		List<ServiceOrderStatusChange> history = List.of(ServiceOrderStatusChange.opening(at(0), OPENED_BY),
+				new ServiceOrderStatusChange(UUID.randomUUID(), ServiceOrderStatus.RECEIVED,
+						ServiceOrderStatus.IN_DIAGNOSIS, at(1), OPENED_BY));
+
+		assertThatThrownBy(() -> inStatus(ServiceOrderStatus.RECEIVED).statusHistory(history).build())
+			.isInstanceOf(DomainException.class)
+			.hasMessage("O histórico de status da OS deve ter uma transição para cada status alcançado.");
+	}
+
+	@Test
+	void shouldNotRepeatATransition() {
+		ServiceOrderStatusChange opening = ServiceOrderStatusChange.opening(at(0), OPENED_BY);
+
+		assertThatThrownBy(() -> inStatus(ServiceOrderStatus.RECEIVED).statusHistory(List.of(opening, opening)).build())
+			.isInstanceOf(DomainException.class)
+			.hasMessage("A mesma transição aparece mais de uma vez no histórico de status da OS.");
+	}
+
+	@Test
+	void shouldStartEachTransitionFromThePreviousStatus() {
+		UUID mechanicId = UUID.randomUUID();
+		List<ServiceOrderStatusChange> skipping = List.of(ServiceOrderStatusChange.opening(at(0), OPENED_BY),
+				new ServiceOrderStatusChange(UUID.randomUUID(), ServiceOrderStatus.RECEIVED,
+						ServiceOrderStatus.IN_DIAGNOSIS, at(1), mechanicId),
+				new ServiceOrderStatusChange(UUID.randomUUID(), ServiceOrderStatus.RECEIVED,
+						ServiceOrderStatus.AWAITING_APPROVAL, at(2), mechanicId));
+
+		assertThatThrownBy(
+				() -> inStatus(ServiceOrderStatus.AWAITING_APPROVAL).mechanicId(mechanicId).statusHistory(skipping).build())
+			.isInstanceOf(DomainException.class)
+			.hasMessage("Cada transição do histórico deve partir do status anterior da OS.");
+	}
+
+	@Test
+	void shouldDateEachTransitionWithTheMilestoneOfItsStatus() {
+		UUID mechanicId = UUID.randomUUID();
+		List<ServiceOrderStatusChange> otherDate = List.of(ServiceOrderStatusChange.opening(at(0), OPENED_BY),
+				new ServiceOrderStatusChange(UUID.randomUUID(), ServiceOrderStatus.RECEIVED,
+						ServiceOrderStatus.IN_DIAGNOSIS, at(3), mechanicId));
+
+		assertThatThrownBy(
+				() -> inStatus(ServiceOrderStatus.IN_DIAGNOSIS).mechanicId(mechanicId).statusHistory(otherDate).build())
+			.isInstanceOf(DomainException.class)
+			.hasMessage("A transição para Em diagnóstico deve ter a mesma data do marco desse status na OS.");
+	}
+
+	@Test
+	void shouldRequireTheEmployeeOfEveryTransitionMadeByAnEmployee() {
+		List<ServiceOrderStatusChange> withoutEmployee = List.of(ServiceOrderStatusChange.opening(at(0), OPENED_BY),
+				new ServiceOrderStatusChange(UUID.randomUUID(), ServiceOrderStatus.RECEIVED,
+						ServiceOrderStatus.IN_DIAGNOSIS, at(1), null));
+
+		assertThatThrownBy(() -> inStatus(ServiceOrderStatus.IN_DIAGNOSIS).statusHistory(withoutEmployee).build())
+			.isInstanceOf(DomainException.class)
+			.hasMessage("O funcionário que levou a OS ao status Em diagnóstico é obrigatório no histórico.");
+	}
+
+	@Test
+	void shouldNotHaveAnEmployeeOnTheRejectionMadeByTheCustomer() {
+		ServiceOrderTestBuilder builder = inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.REJECTED);
+		List<ServiceOrderStatusChange> history = builder
+			.historyFromMilestones(builder.generatedQuote(QuoteStatus.REJECTED))
+			.stream()
+			.map(change -> change.getToStatus() != ServiceOrderStatus.FINISHED ? change
+					: new ServiceOrderStatusChange(change.getId(), change.getFromStatus(), change.getToStatus(),
+							change.getChangedAt(), UUID.randomUUID()))
+			.toList();
+
+		assertThatThrownBy(() -> builder.statusHistory(history).build()).isInstanceOf(DomainException.class)
+			.hasMessage("A finalização pela reprovação do orçamento é feita pelo cliente e não tem funcionário.");
 	}
 
 }

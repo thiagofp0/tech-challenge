@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
@@ -15,7 +17,9 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -35,38 +39,48 @@ class ServiceOrderCommandsTest {
 
 		@Test
 		void shouldKeepTheDocumentThePlateAndTheTrimmedNotes() {
-			OpenServiceOrderCommand command = new OpenServiceOrderCommand(DOCUMENT, PLATE, "  Barulho ao frear  ");
+			OpenServiceOrderCommand command = new OpenServiceOrderCommand(DOCUMENT, PLATE, "  Barulho ao frear  ",
+					EMPLOYEE_ID);
 
 			assertThat(command.customerDocument()).isEqualTo(DOCUMENT);
 			assertThat(command.licensePlate()).isEqualTo(PLATE);
 			assertThat(command.notes()).isEqualTo("Barulho ao frear");
+			assertThat(command.employeeId()).isEqualTo(EMPLOYEE_ID);
+		}
+
+		@Test
+		void shouldRequireTheEmployeeWhoOpensTheOrder() {
+			assertThatThrownBy(() -> new OpenServiceOrderCommand(DOCUMENT, PLATE, null, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
 		}
 
 		@ParameterizedTest
 		@NullAndEmptySource
 		@ValueSource(strings = "   ")
 		void shouldTreatBlankNotesAsAbsent(String notes) {
-			assertThat(new OpenServiceOrderCommand(DOCUMENT, PLATE, notes).notes()).isNull();
+			assertThat(new OpenServiceOrderCommand(DOCUMENT, PLATE, notes, EMPLOYEE_ID).notes()).isNull();
 		}
 
 		@Test
 		void shouldRequireTheCustomerDocument() {
-			assertThatThrownBy(() -> new OpenServiceOrderCommand(null, PLATE, null))
+			assertThatThrownBy(() -> new OpenServiceOrderCommand(null, PLATE, null, EMPLOYEE_ID))
 				.isInstanceOf(DomainException.class)
 				.hasMessage("O documento do cliente é obrigatório.");
 		}
 
 		@Test
 		void shouldRequireTheLicensePlate() {
-			assertThatThrownBy(() -> new OpenServiceOrderCommand(DOCUMENT, null, null))
+			assertThatThrownBy(() -> new OpenServiceOrderCommand(DOCUMENT, null, null, EMPLOYEE_ID))
 				.isInstanceOf(DomainException.class)
 				.hasMessage("A placa do veículo é obrigatória.");
 		}
 
 		@Test
 		void shouldLimitTheNotesLength() {
-			assertThat(new OpenServiceOrderCommand(DOCUMENT, PLATE, "n".repeat(2000)).notes()).hasSize(2000);
-			assertThatThrownBy(() -> new OpenServiceOrderCommand(DOCUMENT, PLATE, "n".repeat(2001)))
+			assertThat(new OpenServiceOrderCommand(DOCUMENT, PLATE, "n".repeat(2000), EMPLOYEE_ID).notes())
+				.hasSize(2000);
+			assertThatThrownBy(() -> new OpenServiceOrderCommand(DOCUMENT, PLATE, "n".repeat(2001), EMPLOYEE_ID))
 				.isInstanceOf(DomainException.class)
 				.hasMessage("As observações da OS devem ter no máximo 2000 caracteres.");
 		}
@@ -162,66 +176,40 @@ class ServiceOrderCommandsTest {
 
 	}
 
+	/**
+	 * Os comandos que só movem a OS pelo fluxo: fim do diagnóstico, início e fim da
+	 * execução e entrega. Todos levam a OS e o funcionário que fica no histórico.
+	 */
 	@Nested
-	class FinishDiagnosis {
+	class CommandsThatOnlyMoveTheOrder {
 
-		@Test
-		void shouldKeepTheServiceOrder() {
-			assertThat(new FinishDiagnosisCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
+		static Stream<Arguments> commands() {
+			return Stream.of(
+					Arguments.of("FinishDiagnosis", (BiFunction<UUID, UUID, Object>) FinishDiagnosisCommand::new),
+					Arguments.of("StartExecution", (BiFunction<UUID, UUID, Object>) StartExecutionCommand::new),
+					Arguments.of("FinishExecution", (BiFunction<UUID, UUID, Object>) FinishExecutionCommand::new),
+					Arguments.of("DeliverVehicle", (BiFunction<UUID, UUID, Object>) DeliverVehicleCommand::new));
 		}
 
-		@Test
-		void shouldRequireTheServiceOrder() {
-			assertThatThrownBy(() -> new FinishDiagnosisCommand(null)).isInstanceOf(DomainException.class)
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("commands")
+		void shouldKeepTheServiceOrderAndTheEmployee(String name, BiFunction<UUID, UUID, Object> command) {
+			assertThat(command.apply(ORDER_ID, EMPLOYEE_ID)).hasFieldOrPropertyWithValue("serviceOrderId", ORDER_ID)
+				.hasFieldOrPropertyWithValue("employeeId", EMPLOYEE_ID);
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("commands")
+		void shouldRequireTheServiceOrder(String name, BiFunction<UUID, UUID, Object> command) {
+			assertThatThrownBy(() -> command.apply(null, EMPLOYEE_ID)).isInstanceOf(DomainException.class)
 				.hasMessage("O identificador da OS é obrigatório.");
 		}
 
-	}
-
-	@Nested
-	class StartExecution {
-
-		@Test
-		void shouldKeepTheServiceOrder() {
-			assertThat(new StartExecutionCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
-		}
-
-		@Test
-		void shouldRequireTheServiceOrder() {
-			assertThatThrownBy(() -> new StartExecutionCommand(null)).isInstanceOf(DomainException.class)
-				.hasMessage("O identificador da OS é obrigatório.");
-		}
-
-	}
-
-	@Nested
-	class FinishExecution {
-
-		@Test
-		void shouldKeepTheServiceOrder() {
-			assertThat(new FinishExecutionCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
-		}
-
-		@Test
-		void shouldRequireTheServiceOrder() {
-			assertThatThrownBy(() -> new FinishExecutionCommand(null)).isInstanceOf(DomainException.class)
-				.hasMessage("O identificador da OS é obrigatório.");
-		}
-
-	}
-
-	@Nested
-	class DeliverVehicle {
-
-		@Test
-		void shouldKeepTheServiceOrder() {
-			assertThat(new DeliverVehicleCommand(ORDER_ID).serviceOrderId()).isEqualTo(ORDER_ID);
-		}
-
-		@Test
-		void shouldRequireTheServiceOrder() {
-			assertThatThrownBy(() -> new DeliverVehicleCommand(null)).isInstanceOf(DomainException.class)
-				.hasMessage("O identificador da OS é obrigatório.");
+		@ParameterizedTest(name = "{0}")
+		@MethodSource("commands")
+		void shouldRequireTheEmployee(String name, BiFunction<UUID, UUID, Object> command) {
+			assertThatThrownBy(() -> command.apply(ORDER_ID, null)).isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
 		}
 
 	}

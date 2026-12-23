@@ -1,6 +1,8 @@
 package com.techchallenge.autorepair.core.domain.entities;
 
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -46,7 +48,12 @@ import lombok.Getter;
  * utilizados com o orçamento aprovado e a execução iniciada (ADR-0009); a partir de
  * {@code FINISHED}, nenhuma continua reservada: cada uma foi utilizada ou liberada
  * (ADR-0028);</li>
- * <li>o mesmo serviço do catálogo ou a mesma peça/insumo não aparece duas vezes.</li>
+ * <li>o mesmo serviço do catálogo ou a mesma peça/insumo não aparece duas vezes;</li>
+ * <li>o histórico de status ({@link ServiceOrderStatusChange}, issue #35) tem uma linha
+ * para cada status que a OS já alcançou, na ordem do fluxo, terminando no status atual;
+ * cada linha parte do status da anterior e tem a data do marco do status a que leva; o
+ * funcionário que causou a transição só falta na finalização pela reprovação do
+ * orçamento, que vem do cliente.</li>
  * </ul>
  * As transições entre os status são das políticas, aplicadas pela Application, que cria a
  * nova instância (ADR-0006, ADR-0019).
@@ -79,13 +86,15 @@ public class ServiceOrder {
 	private final List<ServiceOrderInventoryItem> inventoryItems;
 	@Getter(AccessLevel.NONE)
 	private final Quote quote;
+	/** Histórico de status, na ordem do fluxo: da abertura até o status atual. */
+	private final List<ServiceOrderStatusChange> statusHistory;
 	private final Long version;
 
 	public ServiceOrder(UUID id, UUID customerId, UUID vehicleId, UUID mechanicId, ServiceOrderStatus status,
 			String notes, Instant openedAt, Instant diagnosisStartedAt, Instant diagnosisFinishedAt,
 			Instant executionStartedAt, Instant executionFinishedAt, Instant finishedAt, Instant deliveredAt,
 			List<ServiceOrderRepairJob> repairJobs, List<ServiceOrderInventoryItem> inventoryItems, Quote quote,
-			Long version) {
+			List<ServiceOrderStatusChange> statusHistory, Long version) {
 		if (id == null) {
 			throw new DomainException("O identificador da OS é obrigatório.");
 		}
@@ -125,18 +134,22 @@ public class ServiceOrder {
 		this.deliveredAt = requireMilestone(deliveredAt, status == ServiceOrderStatus.DELIVERED, "da entrega");
 		requireChronologicalMilestones();
 		requireUsageConsistentWithQuote();
+		this.statusHistory = requireStatusHistory(statusHistory);
 		this.version = version;
 	}
 
 	/**
 	 * Estado inicial no comando "Inicializa ordem de serviço": id novo, status
 	 * {@code RECEIVED} (política "Quando iniciar a OS alterar o status para Recebida"), sem
-	 * itens nem orçamento e ainda sem versão. Só é chamada depois que o cliente e o veículo
-	 * foram identificados.
+	 * itens nem orçamento e ainda sem versão. O histórico começa com a abertura, feita por
+	 * {@code openedBy}. Só é chamada depois que o cliente e o veículo foram identificados.
 	 */
-	public static ServiceOrder open(UUID customerId, UUID vehicleId, String notes, Instant openedAt) {
+	public static ServiceOrder open(UUID customerId, UUID vehicleId, String notes, Instant openedAt, UUID openedBy) {
+		// Sem data de abertura não há transição a montar: o construtor recusa a OS pela data
+		List<ServiceOrderStatusChange> history = openedAt == null ? List.of()
+				: List.of(ServiceOrderStatusChange.opening(openedAt, openedBy));
 		return new ServiceOrder(UUID.randomUUID(), customerId, vehicleId, null, ServiceOrderStatus.RECEIVED, notes,
-				openedAt, null, null, null, null, null, null, List.of(), List.of(), null, null);
+				openedAt, null, null, null, null, null, null, List.of(), List.of(), null, history, null);
 	}
 
 	/** Orçamento da OS, que só existe a partir de {@code AWAITING_APPROVAL}. */
@@ -284,6 +297,71 @@ public class ServiceOrder {
 				throw new DomainException("As datas da OS devem seguir a ordem do fluxo.");
 			}
 			previous = milestone;
+		}
+	}
+
+	/**
+	 * O histórico confere com o status e os marcos: uma linha por status alcançado (os que
+	 * têm a data do marco), em ordem, cada uma partindo da anterior e com a data do marco.
+	 * As linhas são guardadas na ordem do fluxo, que não depende da ordem recebida.
+	 */
+	private List<ServiceOrderStatusChange> requireStatusHistory(List<ServiceOrderStatusChange> history) {
+		if (history == null) {
+			throw new DomainException("O histórico de status da OS é obrigatório.");
+		}
+		List<ServiceOrderStatusChange> sorted = copyWithoutEmptyItems(history).stream()
+			.sorted(Comparator.comparing(ServiceOrderStatusChange::getToStatus))
+			.toList();
+		requireNoDuplicates(sorted, ServiceOrderStatusChange::getId,
+				"A mesma transição aparece mais de uma vez no histórico de status da OS.");
+		List<ServiceOrderStatus> reached = Arrays.stream(ServiceOrderStatus.values())
+			.filter(reachedStatus -> milestoneOf(reachedStatus) != null)
+			.toList();
+		if (!sorted.stream().map(ServiceOrderStatusChange::getToStatus).toList().equals(reached)) {
+			throw new DomainException("O histórico de status da OS deve ter uma transição para cada status alcançado.");
+		}
+		ServiceOrderStatus previous = null;
+		for (ServiceOrderStatusChange change : sorted) {
+			if (change.getFromStatus() != previous) {
+				throw new DomainException("Cada transição do histórico deve partir do status anterior da OS.");
+			}
+			if (!change.getChangedAt().equals(milestoneOf(change.getToStatus()))) {
+				throw new DomainException("A transição para " + change.getToStatus().getDescription()
+						+ " deve ter a mesma data do marco desse status na OS.");
+			}
+			requireChangedBy(change);
+			previous = change.getToStatus();
+		}
+		return sorted;
+	}
+
+	/** A data em que a OS alcançou o status, ou nula se ainda não o alcançou. */
+	private Instant milestoneOf(ServiceOrderStatus reachedStatus) {
+		return switch (reachedStatus) {
+			case RECEIVED -> openedAt;
+			case IN_DIAGNOSIS -> diagnosisStartedAt;
+			case AWAITING_APPROVAL -> diagnosisFinishedAt;
+			case IN_PROGRESS -> executionStartedAt;
+			case FINISHED -> finishedAt;
+			case DELIVERED -> deliveredAt;
+		};
+	}
+
+	/**
+	 * Só a finalização pela reprovação do orçamento vem do cliente, sem funcionário
+	 * (ADR-0027); todas as outras transições são comandos de um funcionário. Uma OS que
+	 * chegou a Finalizada sempre tem orçamento, já conferido em {@code requireQuote}.
+	 */
+	private void requireChangedBy(ServiceOrderStatusChange change) {
+		boolean byCustomer = change.getToStatus() == ServiceOrderStatus.FINISHED
+				&& quote.getStatus() == QuoteStatus.REJECTED;
+		if (byCustomer && change.getChangedBy() != null) {
+			throw new DomainException(
+					"A finalização pela reprovação do orçamento é feita pelo cliente e não tem funcionário.");
+		}
+		if (!byCustomer && change.getChangedBy() == null) {
+			throw new DomainException("O funcionário que levou a OS ao status "
+					+ change.getToStatus().getDescription() + " é obrigatório no histórico.");
 		}
 	}
 

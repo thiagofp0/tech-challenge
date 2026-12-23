@@ -1,5 +1,7 @@
 package com.techchallenge.autorepair.core.domain.commands.serviceorder;
 
+import java.util.UUID;
+
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
@@ -14,9 +16,12 @@ import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
  * já validados pelos value objects, e as observações (o relato do cliente) são opcionais,
  * com até {@value ServiceOrder#NOTES_MAX_LENGTH} caracteres; em branco viram ausentes.
  * O cliente e o veículo estarem cadastrados, o veículo ser do cliente e não ter outra OS
- * em aberto dependem dos dados gravados e ficam na {@code ServiceOrderApplication}.
+ * em aberto dependem dos dados gravados e ficam na {@code ServiceOrderApplication}. O
+ * funcionário que abre a OS é obrigatório e fica na primeira linha do histórico de status
+ * (issue #35).
  */
-public record OpenServiceOrderCommand(CustomerDocument customerDocument, LicensePlate licensePlate, String notes) {
+public record OpenServiceOrderCommand(CustomerDocument customerDocument, LicensePlate licensePlate, String notes,
+		UUID employeeId) {
 
 	public OpenServiceOrderCommand {
 		if (customerDocument == null) {
@@ -30,6 +35,7 @@ public record OpenServiceOrderCommand(CustomerDocument customerDocument, License
 			throw new DomainException(
 					"As observações da OS devem ter no máximo " + ServiceOrder.NOTES_MAX_LENGTH + " caracteres.");
 		}
+		ServiceOrderCommandRules.requireEmployeeId(employeeId);
 	}
 
 }

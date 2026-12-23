@@ -37,7 +37,7 @@ class ServiceOrderServiceImplTest {
 
 	@Test
 	void shouldFindTheWholeOrderThroughTheRepository() {
-		ServiceOrder order = ServiceOrder.open(UUID.randomUUID(), VEHICLE_ID, null, Instant.now());
+		ServiceOrder order = ServiceOrder.open(UUID.randomUUID(), VEHICLE_ID, null, Instant.now(), UUID.randomUUID());
 		when(repository.findById(order.getId())).thenReturn(Optional.of(order));
 
 		assertThat(service.findServiceOrder(order.getId())).containsSame(order);
@@ -52,10 +52,10 @@ class ServiceOrderServiceImplTest {
 
 	@Test
 	void shouldSaveThroughTheRepository() {
-		ServiceOrder opened = ServiceOrder.open(UUID.randomUUID(), VEHICLE_ID, null, Instant.now());
+		ServiceOrder opened = ServiceOrder.open(UUID.randomUUID(), VEHICLE_ID, null, Instant.now(), UUID.randomUUID());
 		ServiceOrder saved = new ServiceOrder(opened.getId(), opened.getCustomerId(), opened.getVehicleId(), null,
 				opened.getStatus(), null, opened.getOpenedAt(), null, null, null, null, null, null, opened.getRepairJobs(),
-				opened.getInventoryItems(), null, 0L);
+				opened.getInventoryItems(), null, opened.getStatusHistory(), 0L);
 		when(repository.save(opened)).thenReturn(saved);
 
 		assertThat(service.save(opened)).isSameAs(saved);

@@ -7,12 +7,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
@@ -60,7 +63,7 @@ class JdbcServiceOrderRepositoryImplTest {
 
 	@Test
 	void shouldInsertAnOpenedOrderWithVersionZeroAndFindIt() {
-		ServiceOrder opened = ServiceOrder.open(customerId, vehicleId, "Barulho ao frear", at(0));
+		ServiceOrder opened = ServiceOrder.open(customerId, vehicleId, "Barulho ao frear", at(0), mechanicId);
 
 		ServiceOrder saved = repository.save(opened);
 
@@ -128,6 +131,7 @@ class JdbcServiceOrderRepositoryImplTest {
 		ServiceOrderTestBuilder diagnosis = persistable(inStatus(ServiceOrderStatus.IN_DIAGNOSIS));
 		ServiceOrder inDiagnosis = repository.save(diagnosis.build());
 		ServiceOrderTestBuilder rejected = inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.REJECTED).id(orderId)
+			.openedBy(mechanicId)
 			.customerId(customerId)
 			.vehicleId(vehicleId)
 			.mechanicId(mechanicId)
@@ -135,7 +139,7 @@ class JdbcServiceOrderRepositoryImplTest {
 			.inventoryItems(diagnosis.inventoryItems().stream().map(ServiceOrderTestBuilder::releasedItem).toList())
 			.version(inDiagnosis.getVersion());
 
-		ServiceOrder finished = repository.save(rejected.build());
+		ServiceOrder finished = repository.save(keepingRecordedTransitions(inDiagnosis, rejected.build()));
 
 		assertThat(finished.getVersion()).isEqualTo(1L);
 		ServiceOrder found = repository.findById(orderId).orElseThrow();
@@ -152,13 +156,65 @@ class JdbcServiceOrderRepositoryImplTest {
 				awaiting.getMechanicId(), awaiting.getStatus(), awaiting.getNotes(), awaiting.getOpenedAt(),
 				awaiting.getDiagnosisStartedAt(), awaiting.getDiagnosisFinishedAt(), null, null, null, null,
 				awaiting.getRepairJobs(), awaiting.getInventoryItems(), approvedVersionOf(awaiting.getQuote().orElseThrow()),
-				awaiting.getVersion());
+				awaiting.getStatusHistory(), awaiting.getVersion());
 
 		repository.save(approved);
 
-		Quote quote = repository.findById(orderId).orElseThrow().getQuote().orElseThrow();
+		ServiceOrder found = repository.findById(orderId).orElseThrow();
+		Quote quote = found.getQuote().orElseThrow();
 		assertThat(quote.getStatus()).isEqualTo(QuoteStatus.APPROVED);
 		assertThat(quote.getDecidedAt()).isEqualTo(at(3));
+		assertThat(found.getStatusHistory()).isEqualTo(awaiting.getStatusHistory());
+	}
+
+	@Test
+	void shouldKeepTheStatusHistoryWithTheEmployeeOfEachTransitionInTheOrderOfTheFlow() {
+		ServiceOrder saved = repository.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
+
+		ServiceOrder found = repository.findById(orderId).orElseThrow();
+
+		assertThat(found.getStatusHistory())
+			.extracting(ServiceOrderStatusChange::getId, ServiceOrderStatusChange::getFromStatus,
+					ServiceOrderStatusChange::getToStatus, ServiceOrderStatusChange::getChangedAt,
+					ServiceOrderStatusChange::getChangedBy)
+			.containsExactly(
+					tuple(saved.getStatusHistory().get(0).getId(), null, ServiceOrderStatus.RECEIVED, at(0), mechanicId),
+					tuple(saved.getStatusHistory().get(1).getId(), ServiceOrderStatus.RECEIVED,
+							ServiceOrderStatus.IN_DIAGNOSIS, saved.getDiagnosisStartedAt(), mechanicId),
+					tuple(saved.getStatusHistory().get(2).getId(), ServiceOrderStatus.IN_DIAGNOSIS,
+							ServiceOrderStatus.AWAITING_APPROVAL, saved.getDiagnosisFinishedAt(), mechanicId),
+					tuple(saved.getStatusHistory().get(3).getId(), ServiceOrderStatus.AWAITING_APPROVAL,
+							ServiceOrderStatus.IN_PROGRESS, saved.getExecutionStartedAt(), mechanicId),
+					tuple(saved.getStatusHistory().get(4).getId(), ServiceOrderStatus.IN_PROGRESS,
+							ServiceOrderStatus.FINISHED, saved.getFinishedAt(), mechanicId),
+					tuple(saved.getStatusHistory().get(5).getId(), ServiceOrderStatus.FINISHED,
+							ServiceOrderStatus.DELIVERED, saved.getDeliveredAt(), mechanicId));
+	}
+
+	@Test
+	void shouldOnlyAddTheNewTransitionsWhenTheOrderIsSavedAgain() {
+		ServiceOrderTestBuilder diagnosis = persistable(inStatus(ServiceOrderStatus.IN_DIAGNOSIS));
+		ServiceOrder inDiagnosis = repository.save(diagnosis.build());
+		ServiceOrder rejected = keepingRecordedTransitions(inDiagnosis,
+				inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.REJECTED).id(orderId)
+					.openedBy(mechanicId)
+					.customerId(customerId)
+					.vehicleId(vehicleId)
+					.mechanicId(mechanicId)
+					.repairJobs(diagnosis.repairJobs())
+					.inventoryItems(
+							diagnosis.inventoryItems().stream().map(ServiceOrderTestBuilder::releasedItem).toList())
+					.version(inDiagnosis.getVersion())
+					.build());
+
+		repository.save(rejected);
+
+		List<ServiceOrderStatusChange> history = repository.findById(orderId).orElseThrow().getStatusHistory();
+		assertThat(history).extracting(ServiceOrderStatusChange::getToStatus)
+			.containsExactly(ServiceOrderStatus.RECEIVED, ServiceOrderStatus.IN_DIAGNOSIS,
+					ServiceOrderStatus.AWAITING_APPROVAL, ServiceOrderStatus.FINISHED);
+		assertThat(history.subList(0, 2)).isEqualTo(inDiagnosis.getStatusHistory());
+		assertThat(history.getLast().getChangedBy()).as("a reprovação é feita pelo cliente").isNull();
 	}
 
 	@Test
@@ -212,7 +268,7 @@ class JdbcServiceOrderRepositoryImplTest {
 
 	@Test
 	void shouldNotSaveAnOrderChangedByAnotherOperation() {
-		ServiceOrder saved = repository.save(ServiceOrder.open(customerId, vehicleId, "Antes", at(0)));
+		ServiceOrder saved = repository.save(ServiceOrder.open(customerId, vehicleId, "Antes", at(0), mechanicId));
 		ServiceOrder first = withNotes(saved, "Primeira alteração");
 		ServiceOrder stale = withNotes(saved, "Alteração com versão antiga");
 		repository.save(first);
@@ -226,7 +282,7 @@ class JdbcServiceOrderRepositoryImplTest {
 	void shouldTellWhetherTheVehicleHasAnOpenOrder() {
 		assertThat(repository.hasOpenServiceOrder(vehicleId)).isFalse();
 
-		repository.save(ServiceOrder.open(customerId, vehicleId, null, at(0)));
+		repository.save(ServiceOrder.open(customerId, vehicleId, null, at(0), mechanicId));
 
 		assertThat(repository.hasOpenServiceOrder(vehicleId)).isTrue();
 	}
@@ -242,16 +298,16 @@ class JdbcServiceOrderRepositoryImplTest {
 	void shouldOpenANewOrderForAVehicleWhoseLastOrderWasDelivered() {
 		repository.save(persistable(inStatus(ServiceOrderStatus.DELIVERED)).build());
 
-		repository.save(ServiceOrder.open(customerId, vehicleId, null, at(8)));
+		repository.save(ServiceOrder.open(customerId, vehicleId, null, at(8), mechanicId));
 
 		assertThat(repository.hasOpenServiceOrder(vehicleId)).isTrue();
 	}
 
 	@Test
 	void shouldRefuseASecondOpenOrderForTheSameVehicle() {
-		repository.save(ServiceOrder.open(customerId, vehicleId, "Primeira", at(0)));
+		repository.save(ServiceOrder.open(customerId, vehicleId, "Primeira", at(0), mechanicId));
 
-		assertThatThrownBy(() -> repository.save(ServiceOrder.open(customerId, vehicleId, "Segunda", at(1))))
+		assertThatThrownBy(() -> repository.save(ServiceOrder.open(customerId, vehicleId, "Segunda", at(1), mechanicId)))
 			.isInstanceOf(DataIntegrityViolationException.class)
 			.hasMessageContaining("uq_service_order_open_vehicle");
 	}
@@ -261,7 +317,7 @@ class JdbcServiceOrderRepositoryImplTest {
 	 * estoque referenciados pelas linhas da OS.
 	 */
 	private ServiceOrderTestBuilder persistable(ServiceOrderTestBuilder builder) {
-		builder.id(orderId).customerId(customerId).vehicleId(vehicleId);
+		builder.id(orderId).customerId(customerId).vehicleId(vehicleId).openedBy(mechanicId);
 		if (builder.build().getMechanicId() != null) {
 			builder.mechanicId(mechanicId);
 		}
@@ -283,7 +339,26 @@ class JdbcServiceOrderRepositoryImplTest {
 				order.getStatus(), notes, order.getOpenedAt(), order.getDiagnosisStartedAt(),
 				order.getDiagnosisFinishedAt(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
 				order.getFinishedAt(), order.getDeliveredAt(), order.getRepairJobs(), order.getInventoryItems(),
-				order.getQuote().orElse(null), order.getVersion());
+				order.getQuote().orElse(null), order.getStatusHistory(), order.getVersion());
+	}
+
+	/**
+	 * A OS seguinte com as transições já gravadas da anterior, como a Application faz: o
+	 * histórico só ganha linhas, e as que já existem mantêm o id.
+	 */
+	private static ServiceOrder keepingRecordedTransitions(ServiceOrder recorded, ServiceOrder next) {
+		List<ServiceOrderStatusChange> history = new ArrayList<>(recorded.getStatusHistory());
+		next.getStatusHistory()
+			.stream()
+			.filter(change -> recorded.getStatusHistory()
+				.stream()
+				.noneMatch(old -> old.getToStatus() == change.getToStatus()))
+			.forEach(history::add);
+		return new ServiceOrder(next.getId(), next.getCustomerId(), next.getVehicleId(), next.getMechanicId(),
+				next.getStatus(), next.getNotes(), next.getOpenedAt(), next.getDiagnosisStartedAt(),
+				next.getDiagnosisFinishedAt(), next.getExecutionStartedAt(), next.getExecutionFinishedAt(),
+				next.getFinishedAt(), next.getDeliveredAt(), next.getRepairJobs(), next.getInventoryItems(),
+				next.getQuote().orElse(null), history, next.getVersion());
 	}
 
 }
