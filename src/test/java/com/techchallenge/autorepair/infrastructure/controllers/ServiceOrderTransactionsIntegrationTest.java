@@ -28,6 +28,7 @@ import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
+import com.techchallenge.autorepair.infrastructure.plugin.events.PublishedDomainEvent;
 import com.techchallenge.autorepair.infrastructure.plugin.repositories.ServiceOrderTestFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -43,6 +44,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -57,7 +60,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
  * outra operação muda a OS entre a leitura e a gravação (lock otimista). No fim do
  * diagnóstico, que grava um só agregado, a falha vem do próprio banco, no meio da gravação
  * da OS. Em todos os casos o teste confere, depois, que a OS e o estoque continuam como
- * antes do comando e que nenhum e-mail saiu.
+ * antes do comando e que nenhum e-mail saiu nem evento de domínio foi publicado.
  * <p>
  * O fluxo da OS é sempre o mesmo: troca de óleo e 2,5 litros de óleo (de 10 em mãos).
  * Cada teste cria o próprio cliente, veículo, funcionários e itens, porque o banco é
@@ -66,6 +69,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(PostgresTestcontainersConfig.class)
+@RecordApplicationEvents
 class ServiceOrderTransactionsIntegrationTest {
 
 	private static final String PATH = "/service-orders";
@@ -88,6 +92,10 @@ class ServiceOrderTransactionsIntegrationTest {
 	/** O provedor de e-mail é simulado: os testes conferem que nada foi enviado. */
 	@MockitoBean
 	private JavaMailSender mailSender;
+
+	/** Os eventos publicados no teste, para conferir que um comando que falhou não publicou nada. */
+	@Autowired
+	private ApplicationEvents applicationEvents;
 
 	private String cpf;
 	private String plate;
@@ -137,6 +145,7 @@ class ServiceOrderTransactionsIntegrationTest {
 
 			// Nem a reserva, nem a linha, nem o diagnóstico que a primeira peça iniciaria
 			expectStock(10, 0);
+			expectNoEmailAndNoDomainEvent();
 			ServiceOrder order = order();
 			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.RECEIVED);
 			assertThat(order.getInventoryItems()).isEmpty();
@@ -154,6 +163,7 @@ class ServiceOrderTransactionsIntegrationTest {
 
 			expectStock(10, 0);
 			assertThat(order().getInventoryItems()).isEmpty();
+			expectNoEmailAndNoDomainEvent();
 		}
 
 	}
@@ -166,6 +176,7 @@ class ServiceOrderTransactionsIntegrationTest {
 		void orderInDiagnosis() throws Exception {
 			addOilChangeAndReserveOil();
 			clearInvocations(mailSender);
+			applicationEvents.clear();
 		}
 
 		/**
@@ -189,7 +200,7 @@ class ServiceOrderTransactionsIntegrationTest {
 			assertThat(after.getQuote()).isEmpty();
 			assertThat(after.getStatusHistory()).hasSameSizeAs(before.getStatusHistory());
 			assertThat(after.getVersion()).isEqualTo(before.getVersion());
-			verify(mailSender, never()).send(any(SimpleMailMessage.class));
+			expectNoEmailAndNoDomainEvent();
 		}
 
 	}
@@ -204,6 +215,7 @@ class ServiceOrderTransactionsIntegrationTest {
 		void orderAwaitingApproval() throws Exception {
 			decisionToken = finishTheDiagnosis();
 			clearInvocations(mailSender);
+			applicationEvents.clear();
 		}
 
 		@Test
@@ -243,7 +255,7 @@ class ServiceOrderTransactionsIntegrationTest {
 			assertThat(order.getInventoryItems()).singleElement()
 				.satisfies(line -> assertThat(line.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED));
 			assertThat(order.getFinishedAt()).isNull();
-			verify(mailSender, never()).send(any(SimpleMailMessage.class));
+			expectNoEmailAndNoDomainEvent();
 		}
 
 	}
@@ -259,6 +271,7 @@ class ServiceOrderTransactionsIntegrationTest {
 				.andExpect(status().isSeeOther());
 			asMechanic(post(PATH + "/" + orderId + "/execution/start"), null).andExpect(status().isOk());
 			clearInvocations(mailSender);
+			applicationEvents.clear();
 		}
 
 		@Test
@@ -292,13 +305,23 @@ class ServiceOrderTransactionsIntegrationTest {
 			assertThat(order.getExecutionFinishedAt()).isNull();
 			assertThat(order.getInventoryItems()).singleElement()
 				.satisfies(line -> assertThat(line.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED));
-			verify(mailSender, never()).send(any(SimpleMailMessage.class));
+			expectNoEmailAndNoDomainEvent();
 		}
 
 	}
 
+	/**
+	 * O comando não terminou: nenhum e-mail saiu e nenhum evento de domínio foi publicado
+	 * (ADR-0031), porque a publicação só acontece depois da gravação.
+	 */
+	private void expectNoEmailAndNoDomainEvent() {
+		verify(mailSender, never()).send(any(SimpleMailMessage.class));
+		assertThat(applicationEvents.stream(PublishedDomainEvent.class)).isEmpty();
+	}
+
 	/** A gravação da OS termina, e logo depois o comando falha, ainda dentro da transação. */
 	private void failRightAfterSavingTheOrder() {
+		applicationEvents.clear();
 		doAnswer(invocation -> {
 			invocation.callRealMethod();
 			throw new IllegalStateException("Falha simulada depois de gravar a OS.");
@@ -307,6 +330,7 @@ class ServiceOrderTransactionsIntegrationTest {
 
 	/** Outra operação grava a OS entre a leitura e a gravação do comando. */
 	private void changeTheOrderConcurrentlyBeforeSavingIt() {
+		applicationEvents.clear();
 		doAnswer(invocation -> {
 			ServiceOrderTestFixtures.simulateConcurrentChange(jdbcClient, UUID.fromString(orderId));
 			return invocation.callRealMethod();

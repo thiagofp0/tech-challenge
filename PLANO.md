@@ -94,7 +94,7 @@
 - [x] Implementar a listagem e o detalhamento de OS (admin)
 - [x] Implementar a consulta de andamento pelo cliente via API
 - [x] Garantir o tratamento transacional dos fluxos principais
-- [ ] Implementar os eventos de domínio da OS
+- [x] Implementar os eventos de domínio da OS
 - [ ] Escrever os testes unitários do agregado (transições, orçamento, regras)
 
 ## Fase 5: Estoque e tempo médio

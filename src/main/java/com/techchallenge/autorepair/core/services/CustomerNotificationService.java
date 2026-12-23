@@ -7,8 +7,9 @@ import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 /**
  * Ponte entre o core e o provedor de e-mail para as notificações ao cliente (ADR-0016,
  * ADR-0026). O cliente recebe dois e-mails: o orçamento pedindo a aprovação e o aviso de
- * que a OS foi finalizada. A {@code ServiceOrderApplication} decide quando cada um sai (as
- * políticas do Event Storming); a implementação, em {@code infrastructure}, cuida do como:
+ * que a OS foi finalizada. A {@code CustomerNotificationPolicy} decide quando cada um sai (as
+ * políticas do Event Storming, que reagem aos eventos da OS; ADR-0031); a implementação, em
+ * {@code infrastructure}, cuida do como:
  * monta o texto em português e o entrega ao provedor.
  * <p>
  * As notificações saem depois de a OS ser gravada. Nenhum método lança exceção por falha

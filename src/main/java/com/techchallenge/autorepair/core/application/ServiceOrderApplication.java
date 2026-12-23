@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.techchallenge.autorepair.core.domain.base.events.DomainEvent;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
@@ -37,13 +38,26 @@ import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
+import com.techchallenge.autorepair.core.domain.events.DiagnosisFinished;
+import com.techchallenge.autorepair.core.domain.events.ExecutionFinished;
+import com.techchallenge.autorepair.core.domain.events.ExecutionStarted;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemReservationReleased;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemReserved;
+import com.techchallenge.autorepair.core.domain.events.QuoteApproved;
+import com.techchallenge.autorepair.core.domain.events.QuoteGenerated;
+import com.techchallenge.autorepair.core.domain.events.QuoteRejected;
+import com.techchallenge.autorepair.core.domain.events.RequestedRepairJobAdded;
+import com.techchallenge.autorepair.core.domain.events.ServiceOrderOpened;
+import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged;
+import com.techchallenge.autorepair.core.domain.events.UnrequestedRepairJobAdded;
+import com.techchallenge.autorepair.core.domain.events.VehicleDelivered;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
-import com.techchallenge.autorepair.core.services.CustomerNotificationService;
+import com.techchallenge.autorepair.core.services.DomainEventService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -113,20 +127,20 @@ public class ServiceOrderApplication {
 	private final RepairJobService repairJobService;
 	private final InventoryItemService inventoryItemService;
 	private final TransactionService transactionService;
-	private final CustomerNotificationService customerNotificationService;
+	private final DomainEventService domainEventService;
 	private final Clock clock;
 
 	public ServiceOrderApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
 			VehicleService vehicleService, RepairJobService repairJobService,
 			InventoryItemService inventoryItemService, TransactionService transactionService,
-			CustomerNotificationService customerNotificationService, Clock clock) {
+			DomainEventService domainEventService, Clock clock) {
 		this.serviceOrderService = serviceOrderService;
 		this.customerService = customerService;
 		this.vehicleService = vehicleService;
 		this.repairJobService = repairJobService;
 		this.inventoryItemService = inventoryItemService;
 		this.transactionService = transactionService;
-		this.customerNotificationService = customerNotificationService;
+		this.domainEventService = domainEventService;
 		this.clock = clock;
 	}
 
@@ -149,8 +163,14 @@ public class ServiceOrderApplication {
 		if (serviceOrderService.hasOpenServiceOrder(vehicle.getId())) {
 			throw new DomainException(VEHICLE_HAS_OPEN_SERVICE_ORDER_MESSAGE);
 		}
-		return serviceOrderService.save(ServiceOrder.open(customerId, vehicle.getId(), command.notes(), clock.instant(),
-				command.employeeId()));
+		ServiceOrder opened = serviceOrderService.save(ServiceOrder.open(customerId, vehicle.getId(), command.notes(),
+				clock.instant(), command.employeeId()));
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new ServiceOrderOpened(opened.getId(), customerId, vehicle.getId(), command.employeeId(),
+				opened.getOpenedAt()));
+		events.addAll(statusChanges(null, opened));
+		domainEventService.publish(events);
+		return opened;
 	}
 
 	/**
@@ -199,8 +219,14 @@ public class ServiceOrderApplication {
 		List<ServiceOrderRepairJob> repairJobs = new ArrayList<>(order.getRepairJobs());
 		repairJobs.add(new ServiceOrderRepairJob(UUID.randomUUID(), repairJob.getId(), repairJob.getName(),
 				repairJob.getPrice(), quantity, requestedByCustomer, now));
-		return serviceOrderService.save(startDiagnosisOnFirstItem(order, action, repairJobs,
+		ServiceOrder saved = serviceOrderService.save(startDiagnosisOnFirstItem(order, action, repairJobs,
 				order.getInventoryItems(), employeeId, now));
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(requestedByCustomer ? new RequestedRepairJobAdded(order.getId(), repairJob.getId(), quantity,
+				employeeId, now) : new UnrequestedRepairJobAdded(order.getId(), repairJob.getId(), quantity, employeeId, now));
+		events.addAll(statusChanges(order, saved));
+		domainEventService.publish(events);
+		return saved;
 	}
 
 	/**
@@ -238,10 +264,15 @@ public class ServiceOrderApplication {
 		InventoryItem withReservation = new InventoryItem(item.getId(), item.getName(), item.getDescription(),
 				item.getType(), item.getUnitOfMeasure(), item.getUnitPrice(), item.getOnHandQuantity(),
 				item.getReservedQuantity().plus(quantity), item.getVersion());
-		return transactionService.inTransaction(() -> {
+		ServiceOrder saved = transactionService.inTransaction(() -> {
 			inventoryItemService.save(withReservation);
 			return serviceOrderService.save(withItem);
 		});
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new InventoryItemReserved(order.getId(), item.getId(), quantity, command.employeeId(), now));
+		events.addAll(statusChanges(order, saved));
+		domainEventService.publish(events);
+		return saved;
 	}
 
 	/**
@@ -256,18 +287,16 @@ public class ServiceOrderApplication {
 	 * gravação da OS já leva tudo numa transação (ADR-0006); nenhum outro agregado muda. O
 	 * mecânico responsável não muda: qualquer funcionário pode finalizar na fase 1.
 	 * <p>
-	 * Depois de gravada a OS, a política "Quando orçamento da OS é gerado, enviar
-	 * notificação para o email do cliente solicitando aprovação" manda o orçamento ao
-	 * cliente pelo {@link CustomerNotificationService}. O envio fica fora da transação
-	 * (ADR-0006, ADR-0026): uma falha do provedor não desfaz o fim do diagnóstico e só
-	 * aparece no resultado. O cliente e o veículo, que o e-mail cita, são lidos antes da
-	 * gravação.
+	 * Depois de gravada a OS, os eventos "Diagnóstico finalizado", a mudança de status e
+	 * "Orçamento gerado" são publicados (ADR-0031), e a política "Quando orçamento da OS é
+	 * gerado, enviar notificação para o email do cliente solicitando aprovação"
+	 * ({@link CustomerNotificationPolicy}) manda o orçamento ao cliente. O envio fica fora da
+	 * transação (ADR-0006, ADR-0026): uma falha do provedor não desfaz o fim do diagnóstico
+	 * e só aparece no resultado.
 	 */
 	public FinishDiagnosisResult finishDiagnosis(FinishDiagnosisCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
 		requireAllowed(order, ServiceOrderAction.FINISH_DIAGNOSIS);
-		Customer customer = findCustomerOf(order);
-		Vehicle vehicle = findVehicleOf(order);
 		Instant now = clock.instant();
 		Quote quote = Quote.generate(order.getId(), order.getRepairJobs(), order.getInventoryItems(), now);
 		ServiceOrderStatus awaitingApprovalStatus = ServiceOrderAction.FINISH_DIAGNOSIS.getResultingStatus();
@@ -276,7 +305,11 @@ public class ServiceOrderApplication {
 				order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(), now, null, null, null, null,
 				order.getRepairJobs(), order.getInventoryItems(), quote,
 				historyWith(order, awaitingApprovalStatus, now, command.employeeId()), order.getVersion()));
-		boolean sent = customerNotificationService.sendQuoteForApproval(customer, vehicle, awaitingApproval);
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new DiagnosisFinished(order.getId(), command.employeeId(), now));
+		events.addAll(statusChanges(order, awaitingApproval));
+		events.add(new QuoteGenerated(order.getId(), quote.getTotalAmount(), now));
+		boolean sent = domainEventService.publish(events);
 		return new FinishDiagnosisResult(awaitingApproval, sent);
 	}
 
@@ -313,12 +346,14 @@ public class ServiceOrderApplication {
 	 * deixaria o disponível errado. Se outra operação mudou a OS ou um item nesse
 	 * meio-tempo (ex.: dois cliques no botão), o lock otimista recusa a gravação.
 	 * <p>
-	 * Depois da transação, a política "Quando o serviço é Finalizado, o cliente é
-	 * notificado por email" (fluxo 1.9; issue #101) avisa o cliente de que a OS foi
-	 * finalizada sem a execução e de que o veículo pode ser retirado. Como no orçamento
-	 * (ADR-0026), o envio fica fora da transação e uma falha do provedor não desfaz a
-	 * reprovação: fica só no log, sem aparecer para o cliente, que está na página da
-	 * decisão. O cliente e o veículo, que o e-mail cita, são lidos antes da gravação.
+	 * Depois da gravação, os eventos "Orçamento aprovado" ou "Orçamento reprovado" são
+	 * publicados (ADR-0031); na reprovação, também a liberação de cada reserva e a mudança
+	 * de status para {@code FINISHED}, à qual reage a política "Quando o serviço é
+	 * Finalizado, o cliente é notificado por email" (fluxo 1.9; issue #101): o cliente fica
+	 * sabendo que a OS foi finalizada sem a execução e que o veículo pode ser retirado. Como
+	 * no orçamento (ADR-0026), o envio fica fora da transação e uma falha do provedor não
+	 * desfaz a reprovação: fica só no log, sem aparecer para o cliente, que está na página
+	 * da decisão.
 	 */
 	public ServiceOrder decideQuote(DecideQuoteCommand command) {
 		ServiceOrder order = findByDecisionToken(command.decisionToken());
@@ -333,16 +368,20 @@ public class ServiceOrderApplication {
 		Quote decided = new Quote(quote.getServiceOrderId(), quote.getServicesTotal(), quote.getPartsTotal(),
 				command.decision(), quote.getGeneratedAt(), now);
 		if (command.decision() == QuoteStatus.APPROVED) {
-			return serviceOrderService.save(withQuote(order, ServiceOrderStatus.AWAITING_APPROVAL,
+			ServiceOrder approved = serviceOrderService.save(withQuote(order, ServiceOrderStatus.AWAITING_APPROVAL,
 					order.getInventoryItems(), decided, now));
+			domainEventService.publish(List.of(new QuoteApproved(order.getId(), now)));
+			return approved;
 		}
 		List<InventoryItem> stockReleased = stockWithoutPendingReservations(order);
-		Customer customer = findCustomerOf(order);
-		Vehicle vehicle = findVehicleOf(order);
 		ServiceOrder finished = withQuote(order, ServiceOrderStatus.FINISHED, releasePendingReservations(order, now),
 				decided, now);
 		ServiceOrder saved = saveWithStock(finished, stockReleased);
-		customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new QuoteRejected(order.getId(), now));
+		events.addAll(reservationsReleased(order, now));
+		events.addAll(statusChanges(order, saved));
+		domainEventService.publish(events);
 		return saved;
 	}
 
@@ -364,8 +403,14 @@ public class ServiceOrderApplication {
 					QUOTE_NOT_APPROVED_HINT);
 		}
 		Instant now = clock.instant();
-		return serviceOrderService.save(nextState(order, ServiceOrderAction.START_EXECUTION.getResultingStatus(),
-				order.getInventoryItems(), quote, now, null, null, null, now, command.employeeId()));
+		ServiceOrder started = serviceOrderService.save(nextState(order,
+				ServiceOrderAction.START_EXECUTION.getResultingStatus(), order.getInventoryItems(), quote, now, null,
+				null, null, now, command.employeeId()));
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new ExecutionStarted(order.getId(), command.employeeId(), now));
+		events.addAll(statusChanges(order, started));
+		domainEventService.publish(events);
+		return started;
 	}
 
 	/**
@@ -379,22 +424,26 @@ public class ServiceOrderApplication {
 	 * quantidade reservada do estoque diminui, sem mudar a quantidade em mãos. A OS e o
 	 * estoque são gravados na mesma transação (ADR-0024).
 	 * <p>
-	 * Depois da transação, a política "Quando o serviço é Finalizado, o cliente é notificado
-	 * por email" avisa o cliente de que o veículo pode ser retirado (fluxo 1.9). Uma falha
-	 * do provedor não desfaz a finalização (ADR-0026) e só aparece no resultado.
+	 * Depois da transação, os eventos "Serviço finalizado", a liberação de cada reserva e a
+	 * mudança de status são publicados (ADR-0031), e a política "Quando o serviço é
+	 * Finalizado, o cliente é notificado por email" avisa o cliente de que o veículo pode
+	 * ser retirado (fluxo 1.9). Uma falha do provedor não desfaz a finalização (ADR-0026) e
+	 * só aparece no resultado.
 	 */
 	public FinishExecutionResult finishExecution(FinishExecutionCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
 		requireAllowed(order, ServiceOrderAction.FINISH_EXECUTION);
 		List<InventoryItem> stockReleased = stockWithoutPendingReservations(order);
-		Customer customer = findCustomerOf(order);
-		Vehicle vehicle = findVehicleOf(order);
 		Instant now = clock.instant();
 		ServiceOrder finished = nextState(order, ServiceOrderAction.FINISH_EXECUTION.getResultingStatus(),
 				releasePendingReservations(order, now), order.getQuote().orElseThrow(), order.getExecutionStartedAt(),
 				now, now, null, now, command.employeeId());
 		ServiceOrder saved = saveWithStock(finished, stockReleased);
-		boolean notified = customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new ExecutionFinished(order.getId(), command.employeeId(), now));
+		events.addAll(reservationsReleased(order, now));
+		events.addAll(statusChanges(order, saved));
+		boolean notified = domainEventService.publish(events);
 		return new FinishExecutionResult(saved, notified);
 	}
 
@@ -409,9 +458,40 @@ public class ServiceOrderApplication {
 		ServiceOrder order = findExisting(command.serviceOrderId());
 		requireAllowed(order, ServiceOrderAction.DELIVER_VEHICLE);
 		Instant now = clock.instant();
-		return serviceOrderService.save(nextState(order, ServiceOrderAction.DELIVER_VEHICLE.getResultingStatus(),
-				order.getInventoryItems(), order.getQuote().orElseThrow(), order.getExecutionStartedAt(),
-				order.getExecutionFinishedAt(), order.getFinishedAt(), now, now, command.employeeId()));
+		ServiceOrder delivered = serviceOrderService.save(nextState(order,
+				ServiceOrderAction.DELIVER_VEHICLE.getResultingStatus(), order.getInventoryItems(),
+				order.getQuote().orElseThrow(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
+				order.getFinishedAt(), now, now, command.employeeId()));
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new VehicleDelivered(order.getId(), command.employeeId(), now));
+		events.addAll(statusChanges(order, delivered));
+		domainEventService.publish(events);
+		return delivered;
+	}
+
+	/**
+	 * Os eventos "Status da OS alterado" das transições que o comando acrescentou ao
+	 * histórico (ADR-0030): as mudanças de {@code after} além das que {@code before} já
+	 * tinha; todas, na abertura ({@code before} nulo).
+	 */
+	private static List<DomainEvent> statusChanges(ServiceOrder before, ServiceOrder after) {
+		int known = before == null ? 0 : before.getStatusHistory().size();
+		return after.getStatusHistory()
+			.stream()
+			.skip(known)
+			.<DomainEvent>map(change -> new ServiceOrderStatusChanged(after.getId(), change.getFromStatus(),
+					change.getToStatus(), change.getChangedBy(), change.getChangedAt()))
+			.toList();
+	}
+
+	/** Um evento de liberação para cada linha que ainda estava reservada na OS. */
+	private static List<DomainEvent> reservationsReleased(ServiceOrder order, Instant now) {
+		return order.getInventoryItems()
+			.stream()
+			.filter(ServiceOrderInventoryItem::isReserved)
+			.<DomainEvent>map(line -> new InventoryItemReservationReleased(order.getId(), line.getInventoryItemId(),
+					line.getReservedQuantity(), now))
+			.toList();
 	}
 
 	/**

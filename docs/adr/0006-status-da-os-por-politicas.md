@@ -3,7 +3,7 @@
 - **Status:** Aceita
 - **Data:** 2026-12-03
 - **Decisores:** Thiago Ferreira (RM379140)
-- **Relacionadas:** [ADR-0002](0002-arquitetura-hexagonal.md), [ADR-0009](0009-reserva-e-baixa-de-estoque.md), [ADR-0010](0010-decisao-do-orcamento-por-email.md)
+- **Relacionadas:** [ADR-0002](0002-arquitetura-hexagonal.md), [ADR-0009](0009-reserva-e-baixa-de-estoque.md), [ADR-0010](0010-decisao-do-orcamento-por-email.md), [ADR-0031](0031-eventos-de-dominio-da-os.md)
 
 ## Contexto
 
@@ -86,8 +86,10 @@ A decisão continua a mesma. O que mudou depois foi a forma de implementá-la (i
   "Finaliza o atendimento" (atendente, após a reprovação) foi substituído pela própria
   reprovação ([ADR-0027](0027-decisao-do-orcamento-e-reprovacao-finaliza-a-os.md)).
 - **E-mails:** são enviados pela chamada após a gravação
-  ([ADR-0026](0026-envio-do-orcamento-por-email.md)). Os eventos de domínio ficam para a
-  issue #39.
+  ([ADR-0026](0026-envio-do-orcamento-por-email.md)). Desde a issue #39, eles são as
+  políticas que reagem aos eventos de domínio publicados depois da gravação
+  ([ADR-0031](0031-eventos-de-dominio-da-os.md)): "Orçamento gerado" e "Status da OS
+  alterado para Finalizada". As mudanças de status continuam no próprio comando.
 - **Garantia:** o `ArchitectureTest`
   ([ADR-0029](0029-regras-de-arquitetura-com-archunit.md)) proíbe `ServiceOrderStatus`
   nos `*RequestModel` e nos Command Objects.

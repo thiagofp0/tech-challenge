@@ -114,6 +114,11 @@
 - **Inativação de Serviço:** Retirada de um serviço do catálogo ativo sem apagá-lo. O serviço inativo continua nas OS que já o têm, mas não pode ser adicionado a novas OS. Acontece quando se pede a exclusão de um serviço que já aparece em alguma OS.
 - **Reativação de Serviço:** Volta de um serviço inativo ao catálogo ativo, quando ele pode de novo ser adicionado a novas OS.
 
+## Eventos e Políticas
+
+- **Evento de Domínio:** Fato de negócio que já aconteceu numa OS, com nome no passado, como no Event Storming ("EV"): OS iniciada, serviço solicitado ou não solicitado adicionado, peça reservada, reserva liberada, diagnóstico finalizado, orçamento gerado, orçamento aprovado ou reprovado, serviço iniciado, serviço finalizado, veículo entregue e status da OS alterado (uma por transição do histórico). Cada comando da OS publica os seus eventos depois de gravado; um comando que falhou não publica nada (ADR-0031).
+- **Política:** Regra que reage a um evento ("POL" no Event Storming). As mudanças de status, o orçamento e as reservas acontecem no próprio comando, na mesma transação (ADR-0006); as notificações ao cliente reagem aos eventos depois da gravação: "Orçamento gerado" envia o orçamento e "Status da OS alterado para Finalizada" envia o aviso de OS finalizada. Uma política não cumprida (o e-mail que não saiu) não desfaz o comando.
+
 ## Políticas (Regras de Negócio)
 
 - **Início da OS → Status "Recebida":** Ao abrir a OS, o status passa automaticamente para "Recebida".
