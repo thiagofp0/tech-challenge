@@ -88,4 +88,13 @@ class ServiceOrderServiceImplTest {
 			.isSameAs(page);
 	}
 
+	@Test
+	void shouldFindTheOrdersOfTheCustomerVehicleThroughTheRepository() {
+		UUID customerId = UUID.randomUUID();
+		List<ServiceOrder> orders = List.of();
+		when(repository.findByCustomerAndVehicle(customerId, VEHICLE_ID)).thenReturn(orders);
+
+		assertThat(service.findServiceOrdersOfCustomerVehicle(customerId, VEHICLE_ID)).isSameAs(orders);
+	}
+
 }

@@ -13,10 +13,13 @@ import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
 import com.techchallenge.autorepair.core.application.FinishExecutionResult;
 import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingStatusChangeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
@@ -38,6 +41,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.ServiceOrderStatusQueryRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
@@ -164,6 +168,30 @@ public final class ServiceOrderMapper {
 				order.getInventoryItems().stream().map(ServiceOrderMapper::toResponse).toList(),
 				order.getQuote().map(ServiceOrderMapper::toResponse).orElse(null),
 				order.getStatusHistory().stream().map(ServiceOrderMapper::toResponse).toList());
+	}
+
+	/** Converte o pedido do cliente no comando "Consulta pelo status da OS realizada na API". */
+	public static CheckServiceOrderStatusCommand toCheckStatusCommand(ServiceOrderStatusQueryRequestModel request) {
+		return new CheckServiceOrderStatusCommand(
+				CustomerDocument.of(request.documentType(), request.documentNumber()),
+				LicensePlate.of(request.licensePlate()));
+	}
+
+	/**
+	 * A OS na visão do cliente (ADR-0007): status, datas, orçamento e histórico, sem ids de
+	 * funcionários, relato nem linhas da OS.
+	 */
+	public static ServiceOrderTrackingResponseModel toTrackingResponse(ServiceOrder order) {
+		return new ServiceOrderTrackingResponseModel(order.getId(), order.getStatus(),
+				order.getStatus().getDescription(), order.getOpenedAt(), order.getDiagnosisStartedAt(),
+				order.getDiagnosisFinishedAt(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
+				order.getFinishedAt(), order.getDeliveredAt(),
+				order.getQuote().map(ServiceOrderMapper::toResponse).orElse(null),
+				order.getStatusHistory()
+					.stream()
+					.map(change -> new ServiceOrderTrackingStatusChangeResponseModel(change.getFromStatus(),
+							change.getToStatus(), change.getChangedAt()))
+					.toList());
 	}
 
 	public static ServiceOrderStatusChangeResponseModel toResponse(ServiceOrderStatusChange change) {

@@ -92,7 +92,7 @@
 - [x] Fazer as alterações automáticas de status conforme as ações do sistema
 - [x] Registrar o histórico de transições com timestamps
 - [x] Implementar a listagem e o detalhamento de OS (admin)
-- [ ] Implementar a consulta de andamento pelo cliente via API
+- [x] Implementar a consulta de andamento pelo cliente via API
 - [ ] Garantir o tratamento transacional dos fluxos principais
 - [ ] Implementar os eventos de domínio da OS
 - [ ] Escrever os testes unitários do agregado (transições, orçamento, regras)

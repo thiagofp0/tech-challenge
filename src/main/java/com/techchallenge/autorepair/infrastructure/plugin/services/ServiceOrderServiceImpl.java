@@ -1,5 +1,6 @@
 package com.techchallenge.autorepair.infrastructure.plugin.services;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -60,6 +61,11 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 	public Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
 			Pagination pagination) {
 		return serviceOrderRepository.search(statuses, customerId, vehicleId, pagination);
+	}
+
+	@Override
+	public List<ServiceOrder> findServiceOrdersOfCustomerVehicle(UUID customerId, UUID vehicleId) {
+		return serviceOrderRepository.findByCustomerAndVehicle(customerId, vehicleId);
 	}
 
 }

@@ -48,6 +48,29 @@ CPF ou CNPJ e `documentNumber`) e a `LicensePlate` do veículo**, e o par funcio
   aplicação; avaliar limite de requisições (rate limiting) na fase de
   vulnerabilidades.
 
+## Atualizações
+
+- **Implementação (issue #37, 2026-12-22):** `POST /service-order-tracking`, com
+  `documentType`, `documentNumber` e `licensePlate` no corpo. É um recurso próprio,
+  fora de `/service-orders`, liberado sem JWT por uma cadeia de filtros que casa só com
+  esse método e esse caminho (`ServiceOrderTrackingSecurityConfig`): as APIs
+  administrativas continuam exigindo o token, e um `Authorization` vencido não atrapalha
+  o cliente.
+- **Quais OS:** só as do veículo **atendidas para aquele cliente** (o cliente da OS), das
+  mais recentes para as mais antigas, sem paginação, porque um veículo tem poucas OS.
+  Depois de uma transferência do veículo, o novo dono não vê as OS do dono anterior, e o
+  dono anterior, que não é mais dono do veículo, recebe o mesmo "não encontrado". Um
+  veículo do cliente sem OS devolve uma lista vazia.
+- **O que a resposta traz:** o status atual e a descrição em português, as datas de cada
+  etapa, o orçamento com a decisão do cliente e o histórico de status (de, para e quando).
+  Ficam de fora os dados internos da oficina: ids do mecânico e de quem executou cada
+  transição, relato e linhas da OS.
+- **Erros:** documento ou placa com formato inválido recebem o erro de validação do
+  cadastro (422), porque esse erro não revela se o cliente ou a placa existem; campo
+  faltando recebe 400.
+- **Pendente:** o limite de requisições (rate limiting) continua para a fase de
+  vulnerabilidades.
+
 ## Referências
 
 - [CLAUDE.md](../../CLAUDE.md), fluxo 2 "Service order tracking".
