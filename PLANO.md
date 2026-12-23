@@ -95,7 +95,7 @@
 - [x] Implementar a consulta de andamento pelo cliente via API
 - [x] Garantir o tratamento transacional dos fluxos principais
 - [x] Implementar os eventos de domínio da OS
-- [ ] Escrever os testes unitários do agregado (transições, orçamento, regras)
+- [x] Escrever os testes unitários do agregado (transições, orçamento, regras)
 
 ## Fase 5: Estoque e tempo médio
 

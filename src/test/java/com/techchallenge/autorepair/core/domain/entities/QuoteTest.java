@@ -56,6 +56,49 @@ class QuoteTest {
 		assertThat(quote.getDecidedAt()).isNull();
 	}
 
+	/**
+	 * Cada linha é arredondada no próprio total (preço × quantidade, ADR-0015) e o orçamento
+	 * soma as linhas já arredondadas: é o valor que o cliente vê em cada linha do e-mail.
+	 * Arredondar só a soma daria 10,005, não 10,004.
+	 */
+	@Test
+	void shouldSumTheLinesAfterRoundingEachOne() {
+		List<ServiceOrderInventoryItem> items = List.of(ServiceOrderTestBuilder.reservedItem("Aditivo", "10.005", "0.5"),
+				ServiceOrderTestBuilder.reservedItem("Graxa", "10.005", "0.5"));
+
+		Quote quote = Quote.generate(SERVICE_ORDER_ID, List.of(), items, GENERATED_AT);
+
+		assertThat(quote.getPartsTotal()).isEqualTo(Money.of(new BigDecimal("10.004")));
+		assertThat(quote.getServicesTotal()).isEqualTo(Money.zero(Money.DEFAULT_CURRENCY));
+		assertThat(quote.getTotalAmount()).isEqualTo(Money.of(new BigDecimal("10.004")));
+	}
+
+	@Test
+	void shouldAddRequestedAndUnrequestedServicesAndEveryPartOrSupply() {
+		List<ServiceOrderRepairJob> repairJobs = List.of(
+				ServiceOrderTestBuilder.repairJob(true, "Troca de óleo", "120.00", 1),
+				ServiceOrderTestBuilder.repairJob(true, "Balanceamento", "49.90", 4),
+				ServiceOrderTestBuilder.repairJob(false, "Troca das pastilhas", "150.00", 1));
+		List<ServiceOrderInventoryItem> items = List.of(ServiceOrderTestBuilder.reservedItem("Óleo 5W30", "45.50", "4.5"),
+				ServiceOrderTestBuilder.reservedItem("Filtro de óleo", "30.00", "1"),
+				ServiceOrderTestBuilder.reservedItem("Pastilha de freio", "89.99", "4"));
+
+		Quote quote = Quote.generate(SERVICE_ORDER_ID, repairJobs, items, GENERATED_AT);
+
+		// 120 + 49,90 × 4 + 150 = 469,60; 45,50 × 4,5 + 30 + 89,99 × 4 = 594,71
+		assertThat(quote.getServicesTotal()).isEqualTo(Money.of(new BigDecimal("469.60")));
+		assertThat(quote.getPartsTotal()).isEqualTo(Money.of(new BigDecimal("594.71")));
+		assertThat(quote.getTotalAmount()).isEqualTo(Money.of(new BigDecimal("1064.31")));
+	}
+
+	@Test
+	void shouldBeGeneratedWithZeroForAnOrderWithoutItems() {
+		Quote quote = Quote.generate(SERVICE_ORDER_ID, List.of(), List.of(), GENERATED_AT);
+
+		assertThat(quote.getTotalAmount()).isEqualTo(Money.zero(Money.DEFAULT_CURRENCY));
+		assertThat(quote.getStatus()).isEqualTo(QuoteStatus.PENDING);
+	}
+
 	@Test
 	void shouldBeGeneratedWithZeroPartsWhenTheOrderHasOnlyServices() {
 		Quote quote = Quote.generate(SERVICE_ORDER_ID,

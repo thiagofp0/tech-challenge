@@ -183,6 +183,10 @@ class ServiceOrderTest {
 
 		assertThat(order.getRepairJobs()).hasSize(2);
 		assertThatThrownBy(() -> order.getRepairJobs().clear()).isInstanceOf(UnsupportedOperationException.class);
+		assertThatThrownBy(() -> order.getRequestedRepairJobs().clear())
+			.isInstanceOf(UnsupportedOperationException.class);
+		assertThatThrownBy(() -> order.getUnrequestedRepairJobs().clear())
+			.isInstanceOf(UnsupportedOperationException.class);
 		assertThatThrownBy(() -> order.getInventoryItems().clear()).isInstanceOf(UnsupportedOperationException.class);
 	}
 
