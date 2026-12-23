@@ -35,6 +35,7 @@ public final class ServiceOrderTestFixtures {
 	private static final String INSERT_SERVICE_ORDER_INVENTORY_ITEM_SQL = load(
 			"insert_fixture_service_order_inventory_item.sql");
 	private static final String INSERT_SERVICE_ORDER_SERVICE_SQL = load("insert_fixture_service_order_service.sql");
+	private static final String BUMP_SERVICE_ORDER_VERSION_SQL = load("bump_fixture_service_order_version.sql");
 	private static final String FIND_QUOTE_DECISION_TOKEN_HASH_SQL = load(
 			"find_fixture_quote_decision_token_hash.sql");
 
@@ -162,6 +163,14 @@ public final class ServiceOrderTestFixtures {
 	/** Cliente atendido na OS, como ficou gravado nela. */
 	public static UUID serviceOrderCustomerId(JdbcClient jdbcClient, UUID serviceOrderId) {
 		return jdbcClient.sql(FIND_SERVICE_ORDER_CUSTOMER_ID_SQL).param("id", serviceOrderId).query(UUID.class).single();
+	}
+
+	/**
+	 * Simula outra operação que grava a OS entre a leitura e a gravação de um comando: a
+	 * versão avança, e a gravação do comando é recusada pelo lock otimista (ADR-0024).
+	 */
+	public static void simulateConcurrentChange(JdbcClient jdbcClient, UUID serviceOrderId) {
+		jdbcClient.sql(BUMP_SERVICE_ORDER_VERSION_SQL).param("id", serviceOrderId).update();
 	}
 
 	/** Hash do token de decisão gravado no orçamento da OS, que o domínio não carrega; nulo se não há. */
