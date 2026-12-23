@@ -1,9 +1,14 @@
 package com.techchallenge.autorepair.core.services;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 
 /**
  * Ponte entre o core e a infraestrutura para a ordem de serviço (ADR-0016). A
@@ -29,5 +34,12 @@ public interface ServiceOrderService {
 	 * Como o token é guardado como uma senha, a busca é feita pelo hash dele.
 	 */
 	Optional<UUID> findServiceOrderIdByQuoteDecisionToken(String decisionToken);
+
+	/**
+	 * Página da "Listagem de OS" (issue #36), com filtros opcionais (status vazio traz
+	 * todos; cliente ou veículo nulo não filtra), das mais antigas para as mais recentes.
+	 */
+	Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
+			Pagination pagination);
 
 }

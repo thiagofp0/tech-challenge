@@ -3,7 +3,10 @@ package com.techchallenge.autorepair.infrastructure.controllers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -180,6 +183,186 @@ class ServiceOrderControllerIntegrationTest {
 			.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(opening("CPF", cpf, plate, null)))
 			.andExpect(status().isUnauthorized())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+	}
+
+	/**
+	 * Listagem e detalhe da OS (issue #36). Os filtros usam o cliente ou o veículo do teste,
+	 * porque o banco tem as OS de todos os testes.
+	 */
+	@Nested
+	class ListingAndDetails {
+
+		private String secondPlate;
+		private UUID mechanicId;
+		private UUID oilChangeId;
+
+		@BeforeEach
+		void secondVehicleAndCatalog() {
+			secondPlate = ServiceOrderTestFixtures.randomLicensePlate();
+			ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId, secondPlate);
+			mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
+			oilChangeId = UUID.randomUUID();
+			ServiceOrderTestFixtures.insertRepairJob(jdbcClient, oilChangeId);
+		}
+
+		@Test
+		void shouldListTheQueueOfReceivedOrdersFromTheOldestToTheNewest() throws Exception {
+			String first = openOrder(plate);
+			String second = openOrder(secondPlate);
+
+			list("status", "RECEIVED", "customerId", customerId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(first, second)))
+				.andExpect(jsonPath("$.items[0].status").value("RECEIVED"))
+				.andExpect(jsonPath("$.items[0].customerId").value(customerId.toString()))
+				.andExpect(jsonPath("$.items[0].customerName").value("Cliente de Teste"))
+				.andExpect(jsonPath("$.items[0].vehicleId").value(vehicleId.toString()))
+				.andExpect(jsonPath("$.items[0].licensePlate").value(plate))
+				.andExpect(jsonPath("$.items[0].mechanicId").doesNotExist())
+				.andExpect(jsonPath("$.items[0].openedAt", notNullValue()))
+				.andExpect(jsonPath("$.items[0].quoteTotalAmount").doesNotExist())
+				.andExpect(jsonPath("$.page").value(0))
+				.andExpect(jsonPath("$.size").value(20))
+				.andExpect(jsonPath("$.totalItems").value(2))
+				.andExpect(jsonPath("$.totalPages").value(1));
+		}
+
+		@Test
+		void shouldCombineSeveralStatusesAndFilterByVehicle() throws Exception {
+			String received = openOrder(plate);
+			String inDiagnosis = openOrder(secondPlate);
+			mockMvc
+				.perform(post(PATH + "/" + inDiagnosis + "/requested-repair-jobs").with(mechanicToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"repairJobId\": \"%s\"}".formatted(oilChangeId)))
+				.andExpect(status().isOk());
+
+			list("status", "RECEIVED", "customerId", customerId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(received)));
+			list("status", "RECEIVED", "status", "IN_DIAGNOSIS", "customerId", customerId.toString())
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(received, inDiagnosis)))
+				.andExpect(jsonPath("$.items[1].mechanicId").value(mechanicId.toString()));
+			list("vehicleId", vehicleId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(received)));
+		}
+
+		@Test
+		void shouldPageTheListing() throws Exception {
+			openOrder(plate);
+			String second = openOrder(secondPlate);
+
+			list("customerId", customerId.toString(), "page", "1", "size", "1").andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(second)))
+				.andExpect(jsonPath("$.totalItems").value(2))
+				.andExpect(jsonPath("$.totalPages").value(2));
+		}
+
+		@Test
+		void shouldListEveryOrderWhenNoFilterIsInformed() throws Exception {
+			openOrder(plate);
+			openOrder(secondPlate);
+
+			// O banco é compartilhado pelos testes: há pelo menos as duas OS abertas aqui.
+			list().andExpect(status().isOk())
+				.andExpect(jsonPath("$.page").value(0))
+				.andExpect(jsonPath("$.size").value(20))
+				.andExpect(jsonPath("$.totalItems").value(greaterThanOrEqualTo(2)))
+				.andExpect(jsonPath("$.items", not(empty())));
+			list("status", "", "customerId", "", "vehicleId", "").andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalItems").value(greaterThanOrEqualTo(2)));
+			list("status", "  ", "customerId", "  ", "vehicleId", "  ").andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalItems").value(greaterThanOrEqualTo(2)));
+		}
+
+		@Test
+		void shouldDisregardABlankStatusAmongTheInformedOnes() throws Exception {
+			String received = openOrder(plate);
+
+			list("status", "", "customerId", customerId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(received)));
+			list("status", "", "status", "RECEIVED", "customerId", customerId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(received)));
+			list("status", "  ", "customerId", customerId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(received)));
+			list("status", "RECEIVED,", "customerId", customerId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[*].id").value(contains(received)));
+			list("status", "DELIVERED", "status", "", "customerId", customerId.toString()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalItems").value(0));
+		}
+
+		@Test
+		void shouldAnswerNotFoundForAnUnknownCustomerOrVehicleInTheFilter() throws Exception {
+			list("customerId", UUID.randomUUID().toString()).andExpect(status().isNotFound())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("Cliente não encontrado."));
+			list("vehicleId", UUID.randomUUID().toString()).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.detail").value("Veículo não encontrado."));
+		}
+
+		@Test
+		void shouldRefuseAnUnknownStatusOrAnInvalidPage() throws Exception {
+			list("status", "CANCELLED").andExpect(status().isBadRequest())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+			list("size", "0").andExpect(status().isBadRequest())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+			list("size", "101").andExpect(status().isBadRequest());
+			list("page", "-1").andExpect(status().isBadRequest());
+		}
+
+		@Test
+		void shouldShowTheWholeOrderInTheDetail() throws Exception {
+			String orderId = openOrder(plate);
+			mockMvc
+				.perform(post(PATH + "/" + orderId + "/requested-repair-jobs").with(mechanicToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"repairJobId\": \"%s\"}".formatted(oilChangeId)))
+				.andExpect(status().isOk());
+
+			mockMvc.perform(get(PATH + "/" + orderId).with(token()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(orderId))
+				.andExpect(jsonPath("$.status").value("IN_DIAGNOSIS"))
+				.andExpect(jsonPath("$.requestedRepairJobs[0].repairJobId").value(oilChangeId.toString()))
+				.andExpect(jsonPath("$.inventoryItems", hasSize(0)))
+				.andExpect(jsonPath("$.quote").doesNotExist())
+				.andExpect(jsonPath("$.statusHistory[*].toStatus").value(contains("RECEIVED", "IN_DIAGNOSIS")));
+		}
+
+		@Test
+		void shouldAnswerNotFoundForAnUnknownOrderInTheDetail() throws Exception {
+			mockMvc.perform(get(PATH + "/" + UUID.randomUUID()).with(token()))
+				.andExpect(status().isNotFound())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("Ordem de serviço não encontrada."));
+		}
+
+		@Test
+		void shouldRequireAToken() throws Exception {
+			mockMvc.perform(get(PATH)).andExpect(status().isUnauthorized());
+			mockMvc.perform(get(PATH + "/" + UUID.randomUUID())).andExpect(status().isUnauthorized());
+		}
+
+		private String openOrder(String licensePlate) throws Exception {
+			String body = open(opening("CPF", cpf, licensePlate, null)).andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			return JsonPath.read(body, "$.id");
+		}
+
+		/** GET na listagem com os parâmetros em pares nome, valor. */
+		private ResultActions list(String... params) throws Exception {
+			MockHttpServletRequestBuilder request = get(PATH).with(token());
+			for (int i = 0; i < params.length; i += 2) {
+				request.param(params[i], params[i + 1]);
+			}
+			return mockMvc.perform(request);
+		}
+
+		private RequestPostProcessor mechanicToken() {
+			return jwt().jwt(token -> token.subject(mechanicId.toString()).claim("role", EmployeeRole.MECHANIC.name()));
+		}
+
 	}
 
 	@Nested

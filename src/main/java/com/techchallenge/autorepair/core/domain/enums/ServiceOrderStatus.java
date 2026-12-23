@@ -1,5 +1,7 @@
 package com.techchallenge.autorepair.core.domain.enums;
 
+import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+
 /**
  * Status da ordem de serviço, na ordem do fluxo (ADR-0006):
  *
@@ -28,6 +30,20 @@ public enum ServiceOrderStatus {
 
 	public String getDescription() {
 		return description;
+	}
+
+	/**
+	 * O status com este nome (ex.: {@code RECEIVED}), para os filtros das consultas, que
+	 * recebem o status como texto (issue #36): os comandos não carregam o enum, para nenhum
+	 * deles poder definir o status da OS (ADR-0029).
+	 */
+	public static ServiceOrderStatus fromName(String name) {
+		for (ServiceOrderStatus status : values()) {
+			if (status.name().equals(name)) {
+				return status;
+			}
+		}
+		throw new DomainException("Status da OS desconhecido: " + name + ".");
 	}
 
 	/**

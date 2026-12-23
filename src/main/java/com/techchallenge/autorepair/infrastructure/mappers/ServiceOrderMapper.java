@@ -4,10 +4,20 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
 import com.techchallenge.autorepair.core.application.FinishExecutionResult;
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
@@ -108,6 +118,36 @@ public final class ServiceOrderMapper {
 	/** Converte o pedido no comando "Sinaliza que veículo foi entregue no sistema", que não tem corpo. */
 	public static DeliverVehicleCommand toDeliverVehicleCommand(UUID serviceOrderId, UUID employeeId) {
 		return new DeliverVehicleCommand(serviceOrderId, employeeId);
+	}
+
+	/**
+	 * Converte os filtros da listagem no comando de consulta. Os status chegam tipados da
+	 * API (um valor desconhecido já é 400) e entram no comando pelo nome, porque nenhum
+	 * comando carrega o {@link ServiceOrderStatus} (ADR-0029).
+	 */
+	public static SearchServiceOrdersCommand toSearchCommand(List<ServiceOrderStatus> statuses, UUID customerId,
+			UUID vehicleId, int page, int size) {
+		// Um "?status=" em branco chega como null na lista: é filtro não informado.
+		Set<String> statusNames = statuses == null ? Set.of()
+				: statuses.stream().filter(Objects::nonNull).map(ServiceOrderStatus::name).collect(Collectors.toSet());
+		return new SearchServiceOrdersCommand(statusNames, customerId, vehicleId, new Pagination(page, size));
+	}
+
+	public static ViewServiceOrderDetailsCommand toViewDetailsCommand(UUID serviceOrderId) {
+		return new ViewServiceOrderDetailsCommand(serviceOrderId);
+	}
+
+	public static ServiceOrderSummaryResponseModel toResponse(ServiceOrderSummary summary) {
+		return new ServiceOrderSummaryResponseModel(summary.id(), summary.status(), summary.customerId(),
+				summary.customerName(), summary.vehicleId(), summary.licensePlate().value(), summary.mechanicId(),
+				summary.openedAt(), summary.quoteTotalAmount() == null ? null : toResponse(summary.quoteTotalAmount()));
+	}
+
+	/** Uma linha da listagem; a placa e o total são revalidados pelos value objects. */
+	public static ServiceOrderSummary toDomain(ServiceOrderSummaryDbModel row) {
+		return new ServiceOrderSummary(row.id(), row.status(), row.customerId(), row.customerName(), row.vehicleId(),
+				LicensePlate.of(row.licensePlate()), row.mechanicId(), toInstant(row.openedAt()),
+				row.quoteTotalAmount() == null ? null : Money.of(row.quoteTotalAmount()));
 	}
 
 	public static FinishExecutionResponseModel toResponse(FinishExecutionResult result) {

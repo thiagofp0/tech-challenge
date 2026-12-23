@@ -152,7 +152,9 @@
 
 - **Listagem de Clientes:** Visão geral dos clientes cadastrados, ordenada pelo nome, com filtros opcionais por trecho do nome e pelo documento exato (CPF/CNPJ). É onde o atendente identifica o cliente.
 - **Veículos do Cliente:** Visão dos bens vinculados a um cliente, ordenada pela placa, com filtro opcional pela placa exata. É onde o atendente identifica o veículo: se a placa não está entre os veículos do cliente, o veículo não é identificado e é cadastrado (ou, se for de outro cliente, transferido).
-- **Listagem de OS Recebidas:** Visão das ordens abertas e aguardando tratamento. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico.
+- **Listagem de OS:** Visão administrativa das ordens de serviço, das mais antigas para as mais recentes, com filtros opcionais e combináveis por um ou mais status, pelo cliente e pelo veículo. Filtro não informado (ou em branco) é desconsiderado; sem nenhum filtro, a listagem traz todas as OS, paginadas. Cada OS aparece resumida: status, cliente (com o nome), placa do veículo, mecânico, data de abertura e total do orçamento, quando já houver.
+- **Listagem de OS Recebidas:** A Listagem de OS filtrada pelo status Recebida. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico, começando pela que chegou primeiro.
+- **Detalhe da OS:** Visão completa de uma OS: serviços solicitados e não solicitados, peças/insumos, orçamento e histórico de status.
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque, ordenada pelo nome, com filtros opcionais por tipo e por trecho do nome.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
 - **Listagem do Catálogo de Serviços:** Visão dos serviços do catálogo, ordenada pelo nome, com filtros opcionais por trecho do nome e por situação (ativos ou inativos).

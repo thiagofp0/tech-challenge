@@ -5,10 +5,16 @@ import static org.mockito.Mockito.when;
 
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,6 +74,18 @@ class ServiceOrderServiceImplTest {
 		when(repository.findIdByQuoteDecisionTokenHash(quoteDecisionTokens.hash(token))).thenReturn(Optional.of(orderId));
 
 		assertThat(service.findServiceOrderIdByQuoteDecisionToken(token)).contains(orderId);
+	}
+
+	@Test
+	void shouldSearchTheOrdersThroughTheRepository() {
+		Pagination firstPage = new Pagination(0, 20);
+		Page<ServiceOrderSummary> page = new Page<>(List.of(), firstPage, 0);
+		UUID customerId = UUID.randomUUID();
+		when(repository.search(Set.of(ServiceOrderStatus.RECEIVED), customerId, VEHICLE_ID, firstPage))
+			.thenReturn(page);
+
+		assertThat(service.search(Set.of(ServiceOrderStatus.RECEIVED), customerId, VEHICLE_ID, firstPage))
+			.isSameAs(page);
 	}
 
 }

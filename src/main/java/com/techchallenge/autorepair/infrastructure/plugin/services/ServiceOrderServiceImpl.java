@@ -1,9 +1,14 @@
 package com.techchallenge.autorepair.infrastructure.plugin.services;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
@@ -49,6 +54,12 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 	@Override
 	public Optional<UUID> findServiceOrderIdByQuoteDecisionToken(String decisionToken) {
 		return serviceOrderRepository.findIdByQuoteDecisionTokenHash(quoteDecisionTokens.hash(decisionToken));
+	}
+
+	@Override
+	public Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
+			Pagination pagination) {
+		return serviceOrderRepository.search(statuses, customerId, vehicleId, pagination);
 	}
 
 }

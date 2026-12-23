@@ -4,7 +4,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+
+import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
@@ -15,7 +19,9 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiag
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -80,6 +86,8 @@ public class ServiceOrderApplication {
 	static final String INVALID_DECISION_LINK_MESSAGE = "Link de decisão inválido.";
 	static final String QUOTE_ALREADY_APPROVED_MESSAGE = "O orçamento desta OS já foi aprovado.";
 	static final String QUOTE_ALREADY_REJECTED_MESSAGE = "O orçamento desta OS já foi reprovado.";
+	static final String FILTER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente não encontrado.";
+	static final String FILTER_VEHICLE_NOT_FOUND_MESSAGE = "Veículo não encontrado.";
 
 	// Dicas que completam a mensagem de transição inválida (InvalidServiceOrderTransitionException)
 	static final String ITEMS_ONLY_UNTIL_DIAGNOSIS_FINISHED_HINT = "Serviços e peças só podem ser adicionados "
@@ -523,6 +531,31 @@ public class ServiceOrderApplication {
 					item.getUnitPrice(), quantity, null, InventoryItemUsageStatus.RESERVED, now, null));
 		}
 		return items;
+	}
+
+	/**
+	 * "Listagem de OS", que inclui a "Tela de listagem de OS Recebidas" do mecânico (fluxo
+	 * 1.4, issue #36). Os status do filtro chegam como texto e são convertidos aqui; um
+	 * status desconhecido é recusado. Filtrando por um cliente ou um veículo, ele precisa
+	 * existir, como na listagem de veículos.
+	 */
+	public Page<ServiceOrderSummary> searchServiceOrders(SearchServiceOrdersCommand command) {
+		Set<ServiceOrderStatus> statuses = command.statuses()
+			.stream()
+			.map(ServiceOrderStatus::fromName)
+			.collect(Collectors.toUnmodifiableSet());
+		if (command.customerId() != null && customerService.findCustomer(command.customerId()).isEmpty()) {
+			throw new NotFoundException(FILTER_CUSTOMER_NOT_FOUND_MESSAGE);
+		}
+		if (command.vehicleId() != null && vehicleService.findVehicle(command.vehicleId()).isEmpty()) {
+			throw new NotFoundException(FILTER_VEHICLE_NOT_FOUND_MESSAGE);
+		}
+		return serviceOrderService.search(statuses, command.customerId(), command.vehicleId(), command.pagination());
+	}
+
+	/** "Detalhe da OS": a OS inteira, com os itens, o orçamento e o histórico (issue #36). */
+	public ServiceOrder viewServiceOrderDetails(ViewServiceOrderDetailsCommand command) {
+		return findExisting(command.serviceOrderId());
 	}
 
 	private ServiceOrder findExisting(UUID serviceOrderId) {
