@@ -1,6 +1,7 @@
 package com.techchallenge.autorepair.core.domain.enums;
 
 import static com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus.AWAITING_APPROVAL;
+import static com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus.DELIVERED;
 import static com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus.FINISHED;
 import static com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus.IN_DIAGNOSIS;
 import static com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus.IN_PROGRESS;
@@ -36,6 +37,31 @@ class ServiceOrderActionTest {
 		for (ServiceOrderStatus status : ServiceOrderStatus.values()) {
 			assertThat(action.isAllowedFrom(status)).as("%s a partir de %s", action, status)
 				.isEqualTo(expected.contains(status));
+		}
+	}
+
+	/** As políticas do Event Storming: o status a que cada ação leva a OS. */
+	private static ServiceOrderStatus expectedResultingStatus(ServiceOrderAction action) {
+		return switch (action) {
+			case ADD_REQUESTED_REPAIR_JOB, ADD_UNREQUESTED_REPAIR_JOB, ADD_INVENTORY_ITEM -> IN_DIAGNOSIS;
+			case FINISH_DIAGNOSIS -> AWAITING_APPROVAL;
+			case START_EXECUTION -> IN_PROGRESS;
+			case FINISH_EXECUTION -> FINISHED;
+			case DELIVER_VEHICLE -> DELIVERED;
+		};
+	}
+
+	@ParameterizedTest
+	@EnumSource(ServiceOrderAction.class)
+	void shouldLeadTheOrderToTheStatusOfThePolicyOfTheAction(ServiceOrderAction action) {
+		assertThat(action.getResultingStatus()).isEqualTo(expectedResultingStatus(action));
+	}
+
+	@ParameterizedTest
+	@EnumSource(ServiceOrderAction.class)
+	void shouldNeverLeadTheOrderBackInTheFlow(ServiceOrderAction action) {
+		for (ServiceOrderStatus from : action.getAllowedFrom()) {
+			assertThat(action.getResultingStatus().isAtOrAfter(from)).as("%s a partir de %s", action, from).isTrue();
 		}
 	}
 

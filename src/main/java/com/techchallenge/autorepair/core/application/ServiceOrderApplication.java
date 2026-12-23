@@ -50,6 +50,9 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * ao status seguinte da máquina de estados (ADR-0006) e recusa os status de onde ela não
  * pode partir ({@link ServiceOrderAction}) com uma
  * {@link InvalidServiceOrderTransitionException}, que diz a ação tentada e o status atual.
+ * O status novo é o resultante da ação na mesma tabela (a política do Event Storming,
+ * issue #34); nenhum comando recebe o status de quem o chama. Só a decisão do orçamento,
+ * cujo resultado depende da decisão do cliente, escolhe o status aqui (ADR-0027).
  * <p>
  * Recebe os comandos já válidos (ADR-0017) e confere as regras que dependem dos dados
  * gravados. Cliente, veículo, serviço do catálogo e peça/insumo são outros agregados,
@@ -166,8 +169,9 @@ public class ServiceOrderApplication {
 	private ServiceOrder addRepairJob(UUID serviceOrderId, UUID repairJobId, int quantity,
 			boolean requestedByCustomer, UUID employeeId) {
 		ServiceOrder order = findExisting(serviceOrderId);
-		requireAllowed(order, requestedByCustomer ? ServiceOrderAction.ADD_REQUESTED_REPAIR_JOB
-				: ServiceOrderAction.ADD_UNREQUESTED_REPAIR_JOB);
+		ServiceOrderAction action = requestedByCustomer ? ServiceOrderAction.ADD_REQUESTED_REPAIR_JOB
+				: ServiceOrderAction.ADD_UNREQUESTED_REPAIR_JOB;
+		requireAllowed(order, action);
 		RepairJob repairJob = repairJobService.findRepairJob(repairJobId)
 			.orElseThrow(() -> new NotFoundException(REPAIR_JOB_NOT_FOUND_MESSAGE));
 		if (!repairJob.isActive()) {
@@ -183,8 +187,8 @@ public class ServiceOrderApplication {
 		List<ServiceOrderRepairJob> repairJobs = new ArrayList<>(order.getRepairJobs());
 		repairJobs.add(new ServiceOrderRepairJob(UUID.randomUUID(), repairJob.getId(), repairJob.getName(),
 				repairJob.getPrice(), quantity, requestedByCustomer, now));
-		return serviceOrderService.save(startDiagnosisOnFirstItem(order, repairJobs, order.getInventoryItems(),
-				employeeId, now));
+		return serviceOrderService.save(startDiagnosisOnFirstItem(order, action, repairJobs,
+				order.getInventoryItems(), employeeId, now));
 	}
 
 	/**
@@ -217,8 +221,8 @@ public class ServiceOrderApplication {
 		}
 		Instant now = clock.instant();
 		List<ServiceOrderInventoryItem> inventoryItems = reserveOnOrder(order.getInventoryItems(), item, quantity, now);
-		ServiceOrder withItem = startDiagnosisOnFirstItem(order, order.getRepairJobs(), inventoryItems,
-				command.employeeId(), now);
+		ServiceOrder withItem = startDiagnosisOnFirstItem(order, ServiceOrderAction.ADD_INVENTORY_ITEM,
+				order.getRepairJobs(), inventoryItems, command.employeeId(), now);
 		InventoryItem withReservation = new InventoryItem(item.getId(), item.getName(), item.getDescription(),
 				item.getType(), item.getUnitOfMeasure(), item.getUnitPrice(), item.getOnHandQuantity(),
 				item.getReservedQuantity().plus(quantity), item.getVersion());
@@ -255,9 +259,10 @@ public class ServiceOrderApplication {
 		Instant now = clock.instant();
 		Quote quote = Quote.generate(order.getId(), order.getRepairJobs(), order.getInventoryItems(), now);
 		ServiceOrder awaitingApproval = serviceOrderService.save(new ServiceOrder(order.getId(),
-				order.getCustomerId(), order.getVehicleId(), order.getMechanicId(), ServiceOrderStatus.AWAITING_APPROVAL,
-				order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(), now, null, null, null, null,
-				order.getRepairJobs(), order.getInventoryItems(), quote, order.getVersion()));
+				order.getCustomerId(), order.getVehicleId(), order.getMechanicId(),
+				ServiceOrderAction.FINISH_DIAGNOSIS.getResultingStatus(), order.getNotes(), order.getOpenedAt(),
+				order.getDiagnosisStartedAt(), now, null, null, null, null, order.getRepairJobs(),
+				order.getInventoryItems(), quote, order.getVersion()));
 		boolean sent = customerNotificationService.sendQuoteForApproval(customer, vehicle, awaitingApproval);
 		return new FinishDiagnosisResult(awaitingApproval, sent);
 	}
@@ -345,8 +350,8 @@ public class ServiceOrderApplication {
 			throw new InvalidServiceOrderTransitionException(order.getStatus(), ServiceOrderAction.START_EXECUTION,
 					QUOTE_NOT_APPROVED_HINT);
 		}
-		return serviceOrderService.save(nextState(order, ServiceOrderStatus.IN_PROGRESS, order.getInventoryItems(),
-				quote, clock.instant(), null, null, null));
+		return serviceOrderService.save(nextState(order, ServiceOrderAction.START_EXECUTION.getResultingStatus(),
+				order.getInventoryItems(), quote, clock.instant(), null, null, null));
 	}
 
 	/**
@@ -371,8 +376,9 @@ public class ServiceOrderApplication {
 		Customer customer = findCustomerOf(order);
 		Vehicle vehicle = findVehicleOf(order);
 		Instant now = clock.instant();
-		ServiceOrder finished = nextState(order, ServiceOrderStatus.FINISHED, releasePendingReservations(order, now),
-				order.getQuote().orElseThrow(), order.getExecutionStartedAt(), now, now, null);
+		ServiceOrder finished = nextState(order, ServiceOrderAction.FINISH_EXECUTION.getResultingStatus(),
+				releasePendingReservations(order, now), order.getQuote().orElseThrow(), order.getExecutionStartedAt(),
+				now, now, null);
 		ServiceOrder saved = saveWithStock(finished, stockReleased);
 		boolean notified = customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
 		return new FinishExecutionResult(saved, notified);
@@ -388,9 +394,9 @@ public class ServiceOrderApplication {
 	public ServiceOrder deliverVehicle(DeliverVehicleCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
 		requireAllowed(order, ServiceOrderAction.DELIVER_VEHICLE);
-		return serviceOrderService.save(nextState(order, ServiceOrderStatus.DELIVERED, order.getInventoryItems(),
-				order.getQuote().orElseThrow(), order.getExecutionStartedAt(), order.getExecutionFinishedAt(),
-				order.getFinishedAt(), clock.instant()));
+		return serviceOrderService.save(nextState(order, ServiceOrderAction.DELIVER_VEHICLE.getResultingStatus(),
+				order.getInventoryItems(), order.getQuote().orElseThrow(), order.getExecutionStartedAt(),
+				order.getExecutionFinishedAt(), order.getFinishedAt(), clock.instant()));
 	}
 
 	/**
@@ -540,13 +546,15 @@ public class ServiceOrderApplication {
 	 * recebida, o diagnóstico é iniciado e o status muda para Em diagnóstico" (ADR-0022,
 	 * que substitui o comando "Inicia o diagnóstico no sistema" do board): numa OS
 	 * {@code RECEIVED}, quem adiciona o item passa a ser o mecânico responsável e o
-	 * diagnóstico começa agora. Numa OS já em diagnóstico, mecânico e início não mudam.
+	 * diagnóstico começa agora. Numa OS já em diagnóstico, mecânico e início não mudam. O
+	 * status é o resultante da ação de inclusão ({@link ServiceOrderAction#getResultingStatus()}).
 	 */
-	private static ServiceOrder startDiagnosisOnFirstItem(ServiceOrder order, List<ServiceOrderRepairJob> repairJobs,
-			List<ServiceOrderInventoryItem> inventoryItems, UUID employeeId, Instant now) {
+	private static ServiceOrder startDiagnosisOnFirstItem(ServiceOrder order, ServiceOrderAction action,
+			List<ServiceOrderRepairJob> repairJobs, List<ServiceOrderInventoryItem> inventoryItems, UUID employeeId,
+			Instant now) {
 		boolean received = order.getStatus() == ServiceOrderStatus.RECEIVED;
 		return new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(),
-				received ? employeeId : order.getMechanicId(), ServiceOrderStatus.IN_DIAGNOSIS, order.getNotes(),
+				received ? employeeId : order.getMechanicId(), action.getResultingStatus(), order.getNotes(),
 				order.getOpenedAt(), received ? now : order.getDiagnosisStartedAt(), null, null, null, null, null,
 				repairJobs, inventoryItems, null, order.getVersion());
 	}

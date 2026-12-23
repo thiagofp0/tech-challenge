@@ -56,6 +56,42 @@ da transação do agregado.
   testes cobrindo transições válidas e inválidas; decidir como os e-mails são
   disparados após a gravação (chamada após o commit ou eventos de domínio).
 
+## Atualizações
+
+A decisão continua a mesma. O que mudou depois foi a forma de implementá-la (issue #34):
+
+- **A transição é aplicada pela Application, não pelo agregado.** Pela
+  [ADR-0019](0019-entidades-sem-operacoes.md), o `ServiceOrder` não tem operações. O
+  `ServiceOrderApplication` confere a transição e cria a instância nova, e o construtor
+  do `ServiceOrder` valida o estado novo inteiro.
+- **A máquina de estados é uma tabela:** o enum `ServiceOrderAction` guarda, para cada
+  ação, os status de onde ela pode partir (`isAllowedFrom`, issue #33) e o status a que
+  leva (`getResultingStatus`, a política). A Application sempre tira o status novo dali.
+  A única exceção é a decisão do orçamento, cujo resultado depende da decisão do cliente
+  ([ADR-0027](0027-decisao-do-orcamento-e-reprovacao-finaliza-a-os.md)).
+- **Endpoints de ação** (`/service-orders/{id}/...`):
+
+  | Comando do Event Storming | Endpoint | Status resultante |
+  |---|---|---|
+  | Adiciona serviço solicitado / não solicitado / peça | `POST requested-repair-jobs`, `unrequested-repair-jobs`, `inventory-items` | `IN_DIAGNOSIS` |
+  | Finaliza o diagnóstico | `POST diagnosis/finish` | `AWAITING_APPROVAL` + orçamento |
+  | Avalia o orçamento (cliente) | `POST /quote-decisions/{token}` | aprovado: `AWAITING_APPROVAL`; reprovado: `FINISHED` |
+  | Inicia serviço | `POST execution/start` | `IN_PROGRESS` |
+  | Finaliza o serviço | `POST execution/finish` | `FINISHED` |
+  | Sinaliza entrega | `POST delivery` | `DELIVERED` |
+
+- **Comandos do board substituídos:** "Inicia o diagnóstico no sistema" (o
+  `POST .../diagnosis/start` citado acima não existe) foi substituído pela inclusão do
+  primeiro item ([ADR-0022](0022-diagnostico-iniciado-pelo-primeiro-item.md)).
+  "Finaliza o atendimento" (atendente, após a reprovação) foi substituído pela própria
+  reprovação ([ADR-0027](0027-decisao-do-orcamento-e-reprovacao-finaliza-a-os.md)).
+- **E-mails:** são enviados pela chamada após a gravação
+  ([ADR-0026](0026-envio-do-orcamento-por-email.md)). Os eventos de domínio ficam para a
+  issue #39.
+- **Garantia:** o `ArchitectureTest`
+  ([ADR-0029](0029-regras-de-arquitetura-com-archunit.md)) proíbe `ServiceOrderStatus`
+  nos `*RequestModel` e nos Command Objects.
+
 ## Referências
 
 - [Event Storming](../ddd/Event%20Storming%20-%20Pós-Tech.pdf), fluxo de criação e execução da OS.
