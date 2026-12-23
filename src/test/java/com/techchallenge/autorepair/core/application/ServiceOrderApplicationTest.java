@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import com.techchallenge.autorepair.core.domain.base.events.DomainEvent;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
@@ -51,6 +52,19 @@ import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
+import com.techchallenge.autorepair.core.domain.events.DiagnosisFinished;
+import com.techchallenge.autorepair.core.domain.events.ExecutionFinished;
+import com.techchallenge.autorepair.core.domain.events.ExecutionStarted;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemReservationReleased;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemReserved;
+import com.techchallenge.autorepair.core.domain.events.QuoteApproved;
+import com.techchallenge.autorepair.core.domain.events.QuoteGenerated;
+import com.techchallenge.autorepair.core.domain.events.QuoteRejected;
+import com.techchallenge.autorepair.core.domain.events.RequestedRepairJobAdded;
+import com.techchallenge.autorepair.core.domain.events.ServiceOrderOpened;
+import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged;
+import com.techchallenge.autorepair.core.domain.events.UnrequestedRepairJobAdded;
+import com.techchallenge.autorepair.core.domain.events.VehicleDelivered;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
@@ -63,7 +77,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
-import com.techchallenge.autorepair.core.services.CustomerNotificationService;
+import com.techchallenge.autorepair.core.services.DomainEventService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -110,14 +124,14 @@ class ServiceOrderApplicationTest {
 	private TransactionService transactionService;
 
 	@Mock
-	private CustomerNotificationService customerNotificationService;
+	private DomainEventService domainEventService;
 
 	private ServiceOrderApplication application;
 
 	@BeforeEach
 	void setUp() {
 		application = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
-				repairJobService, inventoryItemService, transactionService, customerNotificationService,
+				repairJobService, inventoryItemService, transactionService, domainEventService,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
@@ -127,6 +141,14 @@ class ServiceOrderApplicationTest {
 
 	private void givenCustomerIsRegistered() {
 		when(customerService.findCustomerIdByDocument(DOCUMENT)).thenReturn(Optional.of(CUSTOMER_ID));
+	}
+
+	/** Os eventos que o comando publicou, na ordem, depois de gravar (ADR-0031). */
+	@SuppressWarnings("unchecked")
+	private List<DomainEvent> publishedEvents() {
+		ArgumentCaptor<List<DomainEvent>> events = ArgumentCaptor.forClass(List.class);
+		verify(domainEventService).publish(events.capture());
+		return events.getValue();
 	}
 
 	private void givenVehicleIsRegisteredFor(UUID ownerId) {
@@ -160,6 +182,22 @@ class ServiceOrderApplicationTest {
 				assertThat(opening.getChangedBy()).isEqualTo(EMPLOYEE_ID);
 			});
 			verify(serviceOrderService).save(order);
+		}
+
+		@Test
+		void shouldPublishThatTheOrderWasOpenedAndReceivedAfterSavingIt() {
+			givenCustomerIsRegistered();
+			givenVehicleIsRegisteredFor(CUSTOMER_ID);
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+			ServiceOrder order = application.openServiceOrder(openCommand());
+
+			InOrder inOrder = inOrder(serviceOrderService, domainEventService);
+			inOrder.verify(serviceOrderService).save(order);
+			inOrder.verify(domainEventService).publish(any());
+			assertThat(publishedEvents()).containsExactly(
+					new ServiceOrderOpened(order.getId(), CUSTOMER_ID, VEHICLE_ID, EMPLOYEE_ID, NOW),
+					new ServiceOrderStatusChanged(order.getId(), null, ServiceOrderStatus.RECEIVED, EMPLOYEE_ID, NOW));
 		}
 
 		@Test
@@ -266,7 +304,13 @@ class ServiceOrderApplicationTest {
 			});
 			assertThat(order.getUnrequestedRepairJobs()).isEmpty();
 			assertTransitionAdded(received, order, ServiceOrderStatus.IN_DIAGNOSIS, NOW, EMPLOYEE_ID);
-			verify(serviceOrderService).save(order);
+			InOrder inOrder = inOrder(serviceOrderService, domainEventService);
+			inOrder.verify(serviceOrderService).save(order);
+			inOrder.verify(domainEventService).publish(any());
+			assertThat(publishedEvents()).containsExactly(
+					new RequestedRepairJobAdded(order.getId(), oilChange.getId(), 2, EMPLOYEE_ID, NOW),
+					new ServiceOrderStatusChanged(order.getId(), ServiceOrderStatus.RECEIVED,
+							ServiceOrderStatus.IN_DIAGNOSIS, EMPLOYEE_ID, NOW));
 		}
 
 		@Test
@@ -307,6 +351,8 @@ class ServiceOrderApplicationTest {
 			assertThat(order.getRequestedRepairJobs()).isEqualTo(inDiagnosis.getRequestedRepairJobs());
 			assertThat(order.getStatusHistory()).as("o status não mudou: nenhuma transição nova")
 				.isEqualTo(inDiagnosis.getStatusHistory());
+			assertThat(publishedEvents()).as("sem mudança de status, só o serviço adicionado")
+				.containsExactly(new UnrequestedRepairJobAdded(order.getId(), oilChange.getId(), 1, EMPLOYEE_ID, NOW));
 		}
 
 		@Test
@@ -459,6 +505,11 @@ class ServiceOrderApplicationTest {
 			assertThat(saved.getValue().getReservedQuantity()).isEqualTo(Quantity.of(new BigDecimal("7.5")));
 			assertThat(saved.getValue().getVersion()).isEqualTo(6L);
 			assertTransitionAdded(received, order, ServiceOrderStatus.IN_DIAGNOSIS, NOW, EMPLOYEE_ID);
+			assertThat(publishedEvents()).containsExactly(
+					new InventoryItemReserved(order.getId(), oil.getId(), Quantity.of(new BigDecimal("4.5")),
+							EMPLOYEE_ID, NOW),
+					new ServiceOrderStatusChanged(order.getId(), ServiceOrderStatus.RECEIVED,
+							ServiceOrderStatus.IN_DIAGNOSIS, EMPLOYEE_ID, NOW));
 		}
 
 		@Test
@@ -600,18 +651,10 @@ class ServiceOrderApplicationTest {
 	@Nested
 	class FinishDiagnosis {
 
-		private Customer customer;
-		private Vehicle vehicle;
-
-		/** OS em diagnóstico com o cliente e o veículo cadastrados; a gravação devolve a OS recebida. */
+		/** OS em diagnóstico; a gravação devolve a OS recebida. */
 		private ServiceOrder givenOrderInDiagnosis(ServiceOrderTestBuilder builder) {
 			ServiceOrder order = builder.customerId(CUSTOMER_ID).vehicleId(VEHICLE_ID).build();
 			givenOrder(order);
-			customer = new Customer(CUSTOMER_ID, "Maria Silva", DOCUMENT, Email.of("maria@exemplo.com"),
-					PhoneNumber.of("11987654321"), 0L);
-			vehicle = new Vehicle(VEHICLE_ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022), 0L);
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
-			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
 			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 			return order;
 		}
@@ -628,7 +671,6 @@ class ServiceOrderApplicationTest {
 		void shouldAwaitApprovalWithAPendingQuoteOfTheServicesAndPartsOfTheOrder() {
 			ServiceOrder inDiagnosis = givenOrderInDiagnosis(
 					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS).version(7L));
-			when(customerNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
 
 			ServiceOrder order = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId(), EMPLOYEE_ID))
 				.serviceOrder();
@@ -672,61 +714,33 @@ class ServiceOrderApplicationTest {
 		}
 
 		@Test
-		void shouldSendTheQuoteToTheCustomerOnlyAfterTheOrderIsSaved() {
+		void shouldPublishThatTheDiagnosisFinishedAndTheQuoteWasGeneratedOnlyAfterTheOrderIsSaved() {
 			ServiceOrder inDiagnosis = givenOrderInDiagnosis();
-			when(customerNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(true);
+			when(domainEventService.publish(any())).thenReturn(true);
 
 			FinishDiagnosisResult result = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId(), EMPLOYEE_ID));
 
 			assertThat(result.quoteSentToCustomer()).isTrue();
-			InOrder inOrder = inOrder(serviceOrderService, customerNotificationService);
+			InOrder inOrder = inOrder(serviceOrderService, domainEventService);
 			inOrder.verify(serviceOrderService).save(result.serviceOrder());
-			inOrder.verify(customerNotificationService).sendQuoteForApproval(customer, vehicle, result.serviceOrder());
+			inOrder.verify(domainEventService).publish(any());
+			UUID id = inDiagnosis.getId();
+			assertThat(publishedEvents()).containsExactly(new DiagnosisFinished(id, EMPLOYEE_ID, NOW),
+					new ServiceOrderStatusChanged(id, ServiceOrderStatus.IN_DIAGNOSIS,
+							ServiceOrderStatus.AWAITING_APPROVAL, EMPLOYEE_ID, NOW),
+					new QuoteGenerated(id, result.serviceOrder().getQuote().orElseThrow().getTotalAmount(), NOW));
 		}
 
 		@Test
 		void shouldKeepTheDiagnosisFinishedWhenTheQuoteCannotBeSent() {
 			ServiceOrder inDiagnosis = givenOrderInDiagnosis();
-			when(customerNotificationService.sendQuoteForApproval(any(), any(), any())).thenReturn(false);
+			when(domainEventService.publish(any())).thenReturn(false);
 
 			FinishDiagnosisResult result = application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId(), EMPLOYEE_ID));
 
 			assertThat(result.quoteSentToCustomer()).isFalse();
 			assertThat(result.serviceOrder().getStatus()).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
 			verify(serviceOrderService).save(result.serviceOrder());
-		}
-
-		@Test
-		void shouldNotFinishDiagnosisWhenTheCustomerOfTheOrderIsNotFound() {
-			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
-				.customerId(CUSTOMER_ID)
-				.build();
-			givenOrder(inDiagnosis);
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
-
-			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId(), EMPLOYEE_ID)))
-				.isInstanceOf(NotFoundException.class)
-				.hasMessage("Cliente da OS não encontrado.");
-			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(customerNotificationService);
-		}
-
-		@Test
-		void shouldNotFinishDiagnosisWhenTheVehicleOfTheOrderIsNotFound() {
-			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
-				.customerId(CUSTOMER_ID)
-				.vehicleId(VEHICLE_ID)
-				.build();
-			givenOrder(inDiagnosis);
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(new Customer(CUSTOMER_ID,
-					"Maria Silva", DOCUMENT, Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L)));
-			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.empty());
-
-			assertThatThrownBy(() -> application.finishDiagnosis(new FinishDiagnosisCommand(inDiagnosis.getId(), EMPLOYEE_ID)))
-				.isInstanceOf(NotFoundException.class)
-				.hasMessage("Veículo da OS não encontrado.");
-			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(customerNotificationService);
 		}
 
 		@Test
@@ -738,7 +752,7 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Ordem de serviço não encontrada.");
 			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(customerNotificationService);
+			verifyNoInteractions(domainEventService);
 		}
 
 		@Test
@@ -850,17 +864,6 @@ class ServiceOrderApplicationTest {
 					UnitOfMeasure.LITER, line.getUnitPrice(), Quantity.of(10), Quantity.of(6), 3L);
 		}
 
-		private final Customer customer = new Customer(CUSTOMER_ID, "Maria Silva", DOCUMENT,
-				Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L);
-		private final Vehicle vehicle = new Vehicle(VEHICLE_ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022),
-				0L);
-
-		/** O cliente e o veículo da OS, que o aviso de OS finalizada cita, estão cadastrados. */
-		private void givenTheCustomerAndTheVehicleOfTheOrder() {
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
-			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
-		}
-
 		/** A transação roda o trabalho e as gravações devolvem o que receberam. */
 		private void givenTheSavesSucceed() {
 			lenient().when(transactionService.inTransaction(any()))
@@ -891,8 +894,9 @@ class ServiceOrderApplicationTest {
 				.isEqualTo(pending.getStatusHistory());
 			assertThat(order.getVersion()).isEqualTo(4L);
 			verify(serviceOrderService).save(order);
-			// A OS aprovada ainda vai ser executada: o cliente não é avisado agora
-			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
+			verifyNoInteractions(transactionService, inventoryItemService);
+			// A OS aprovada ainda vai ser executada: só a aprovação, sem mudança de status
+			assertThat(publishedEvents()).containsExactly(new QuoteApproved(order.getId(), NOW));
 		}
 
 		@Test
@@ -902,7 +906,6 @@ class ServiceOrderApplicationTest {
 			InventoryItem stock = stockOf(line);
 			givenTheDecisionTokenOf(pending);
 			when(inventoryItemService.findInventoryItem(stock.getId())).thenReturn(Optional.of(stock));
-			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
 
 			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
@@ -942,7 +945,6 @@ class ServiceOrderApplicationTest {
 				.inventoryItems(List.of())
 				.build();
 			givenTheDecisionTokenOf(pending);
-			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
 
 			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
@@ -952,22 +954,26 @@ class ServiceOrderApplicationTest {
 		}
 
 		@Test
-		void shouldTellTheCustomerThatTheOrderIsFinishedOnlyAfterTheRejectionIsSaved() {
+		void shouldPublishTheRejectionTheReleasesAndTheFinishingOnlyAfterTheRejectionIsSaved() {
 			ServiceOrder pending = awaitingApproval(QuoteStatus.PENDING);
 			ServiceOrderInventoryItem line = pending.getInventoryItems().getFirst();
 			givenTheDecisionTokenOf(pending);
 			when(inventoryItemService.findInventoryItem(line.getInventoryItemId()))
 				.thenReturn(Optional.of(stockOf(line)));
-			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
-			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(true);
 
 			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
 
-			InOrder inOrder = inOrder(transactionService, serviceOrderService, customerNotificationService);
+			InOrder inOrder = inOrder(transactionService, serviceOrderService, domainEventService);
 			inOrder.verify(transactionService).inTransaction(any());
 			inOrder.verify(serviceOrderService).save(order);
-			inOrder.verify(customerNotificationService).notifyServiceOrderFinished(customer, vehicle, order);
+			inOrder.verify(domainEventService).publish(any());
+			// A reprovação é do cliente: a mudança para Finalizada não tem funcionário
+			assertThat(publishedEvents()).containsExactly(new QuoteRejected(order.getId(), NOW),
+					new InventoryItemReservationReleased(order.getId(), line.getInventoryItemId(),
+							line.getReservedQuantity(), NOW),
+					new ServiceOrderStatusChanged(order.getId(), ServiceOrderStatus.AWAITING_APPROVAL,
+							ServiceOrderStatus.FINISHED, null, NOW));
 		}
 
 		@Test
@@ -978,51 +984,13 @@ class ServiceOrderApplicationTest {
 				.inventoryItems(List.of())
 				.build();
 			givenTheDecisionTokenOf(pending);
-			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
-			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(false);
+			when(domainEventService.publish(any())).thenReturn(false);
 
 			ServiceOrder order = application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
 
 			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
 			assertThat(order.getQuote().orElseThrow().getStatus()).isEqualTo(QuoteStatus.REJECTED);
-		}
-
-		@Test
-		void shouldNotRejectWhenTheCustomerOfTheOrderIsMissing() {
-			ServiceOrder pending = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
-				.customerId(CUSTOMER_ID)
-				.vehicleId(VEHICLE_ID)
-				.inventoryItems(List.of())
-				.build();
-			givenTheDecisionTokenOf(pending);
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
-
-			assertThatThrownBy(
-					() -> application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED)))
-				.isInstanceOf(NotFoundException.class)
-				.hasMessage("Cliente da OS não encontrado.");
-			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(transactionService, customerNotificationService);
-		}
-
-		@Test
-		void shouldNotRejectWhenTheVehicleOfTheOrderIsMissing() {
-			ServiceOrder pending = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
-				.customerId(CUSTOMER_ID)
-				.vehicleId(VEHICLE_ID)
-				.inventoryItems(List.of())
-				.build();
-			givenTheDecisionTokenOf(pending);
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
-			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.empty());
-
-			assertThatThrownBy(
-					() -> application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED)))
-				.isInstanceOf(NotFoundException.class)
-				.hasMessage("Veículo da OS não encontrado.");
-			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(transactionService, customerNotificationService);
 		}
 
 		@Test
@@ -1050,7 +1018,7 @@ class ServiceOrderApplicationTest {
 				.isInstanceOf(DomainException.class)
 				.hasMessage(message);
 			verify(serviceOrderService, never()).save(any());
-			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
+			verifyNoInteractions(transactionService, inventoryItemService, domainEventService);
 		}
 
 		@Test
@@ -1085,7 +1053,7 @@ class ServiceOrderApplicationTest {
 	/** Os casos de uso com o relógio em {@link #LATER}. */
 	private void givenTheClockIsAfterEveryMilestone() {
 		application = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
-				repairJobService, inventoryItemService, transactionService, customerNotificationService,
+				repairJobService, inventoryItemService, transactionService, domainEventService,
 				Clock.fixed(LATER, ZoneOffset.UTC));
 	}
 
@@ -1121,8 +1089,13 @@ class ServiceOrderApplicationTest {
 				.allMatch(ServiceOrderInventoryItem::isReserved);
 			assertTransitionAdded(approved, order, ServiceOrderStatus.IN_PROGRESS, LATER, EMPLOYEE_ID);
 			assertThat(order.getVersion()).isEqualTo(5L);
-			verify(serviceOrderService).save(order);
-			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
+			InOrder inOrder = inOrder(serviceOrderService, domainEventService);
+			inOrder.verify(serviceOrderService).save(order);
+			inOrder.verify(domainEventService).publish(any());
+			verifyNoInteractions(transactionService, inventoryItemService);
+			assertThat(publishedEvents()).containsExactly(new ExecutionStarted(order.getId(), EMPLOYEE_ID, LATER),
+					new ServiceOrderStatusChanged(order.getId(), ServiceOrderStatus.AWAITING_APPROVAL,
+							ServiceOrderStatus.IN_PROGRESS, EMPLOYEE_ID, LATER));
 		}
 
 		@Test
@@ -1184,26 +1157,16 @@ class ServiceOrderApplicationTest {
 	@Nested
 	class FinishExecution {
 
-		private final Customer customer = new Customer(CUSTOMER_ID, "Maria Silva", DOCUMENT,
-				Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L);
-		private final Vehicle vehicle = new Vehicle(VEHICLE_ID, CUSTOMER_ID, PLATE, "Fiat", "Argo", ModelYear.of(2022),
-				0L);
-
 		@BeforeEach
 		void setUp() {
 			givenTheClockIsAfterEveryMilestone();
 		}
 
-		/** OS em execução do cliente e do veículo cadastrados, com uma peça ainda reservada. */
+		/** OS em execução, com uma peça ainda reservada. */
 		private ServiceOrder givenAnOrderInProgress(ServiceOrderTestBuilder builder) {
 			ServiceOrder order = builder.customerId(CUSTOMER_ID).vehicleId(VEHICLE_ID).version(6L).build();
 			givenTheOrder(order);
 			return order;
-		}
-
-		private void givenTheCustomerAndTheVehicleOfTheOrder() {
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
-			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
 		}
 
 		private void givenTheSavesSucceed() {
@@ -1228,9 +1191,8 @@ class ServiceOrderApplicationTest {
 					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS));
 			ServiceOrderInventoryItem line = inProgress.getInventoryItems().getFirst();
 			givenTheStockOf(line);
-			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
-			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(true);
+			when(domainEventService.publish(any())).thenReturn(true);
 
 			FinishExecutionResult result = application
 				.finishExecution(new FinishExecutionCommand(inProgress.getId(), EMPLOYEE_ID));
@@ -1264,7 +1226,6 @@ class ServiceOrderApplicationTest {
 				.usedItem(ServiceOrderTestBuilder.reservedItem("Filtro", "30", "1"));
 			ServiceOrder inProgress = givenAnOrderInProgress(
 					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).inventoryItems(List.of(used)));
-			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
 
 			ServiceOrder order = application.finishExecution(new FinishExecutionCommand(inProgress.getId(), EMPLOYEE_ID))
@@ -1276,31 +1237,35 @@ class ServiceOrderApplicationTest {
 		}
 
 		@Test
-		void shouldTellTheCustomerThatTheOrderIsFinishedOnlyAfterItIsSaved() {
+		void shouldPublishTheFinishingAndTheReleasesOnlyAfterTheOrderIsSaved() {
 			ServiceOrder inProgress = givenAnOrderInProgress(
 					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS));
-			givenTheStockOf(inProgress.getInventoryItems().getFirst());
-			givenTheCustomerAndTheVehicleOfTheOrder();
+			ServiceOrderInventoryItem line = inProgress.getInventoryItems().getFirst();
+			givenTheStockOf(line);
 			givenTheSavesSucceed();
 
 			ServiceOrder order = application.finishExecution(new FinishExecutionCommand(inProgress.getId(), EMPLOYEE_ID))
 				.serviceOrder();
 
 			InOrder inOrder = inOrder(transactionService, inventoryItemService, serviceOrderService,
-					customerNotificationService);
+					domainEventService);
 			inOrder.verify(transactionService).inTransaction(any());
 			inOrder.verify(inventoryItemService).save(any());
 			inOrder.verify(serviceOrderService).save(order);
-			inOrder.verify(customerNotificationService).notifyServiceOrderFinished(customer, vehicle, order);
+			inOrder.verify(domainEventService).publish(any());
+			assertThat(publishedEvents()).containsExactly(new ExecutionFinished(order.getId(), EMPLOYEE_ID, LATER),
+					new InventoryItemReservationReleased(order.getId(), line.getInventoryItemId(),
+							line.getReservedQuantity(), LATER),
+					new ServiceOrderStatusChanged(order.getId(), ServiceOrderStatus.IN_PROGRESS,
+							ServiceOrderStatus.FINISHED, EMPLOYEE_ID, LATER));
 		}
 
 		@Test
 		void shouldKeepTheOrderFinishedWhenTheCustomerCannotBeNotified() {
 			ServiceOrder inProgress = givenAnOrderInProgress(
 					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).inventoryItems(List.of()));
-			givenTheCustomerAndTheVehicleOfTheOrder();
 			givenTheSavesSucceed();
-			when(customerNotificationService.notifyServiceOrderFinished(any(), any(), any())).thenReturn(false);
+			when(domainEventService.publish(any())).thenReturn(false);
 
 			FinishExecutionResult result = application
 				.finishExecution(new FinishExecutionCommand(inProgress.getId(), EMPLOYEE_ID));
@@ -1317,7 +1282,7 @@ class ServiceOrderApplicationTest {
 
 			assertInvalidTransition(() -> application.finishExecution(new FinishExecutionCommand(order.getId(), EMPLOYEE_ID)),
 					status, ServiceOrderAction.FINISH_EXECUTION, "A execução ainda não foi iniciada.");
-			verifyNoInteractions(transactionService, customerNotificationService);
+			verifyNoInteractions(transactionService, domainEventService);
 		}
 
 		@ParameterizedTest
@@ -1328,7 +1293,7 @@ class ServiceOrderApplicationTest {
 
 			assertInvalidTransition(() -> application.finishExecution(new FinishExecutionCommand(order.getId(), EMPLOYEE_ID)),
 					status, ServiceOrderAction.FINISH_EXECUTION, "A OS já foi finalizada.");
-			verifyNoInteractions(transactionService, customerNotificationService);
+			verifyNoInteractions(transactionService, domainEventService);
 		}
 
 		@Test
@@ -1340,20 +1305,8 @@ class ServiceOrderApplicationTest {
 			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(inProgress.getId(), EMPLOYEE_ID)))
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Peça/insumo não encontrada.");
-			verifyNoInteractions(transactionService, customerNotificationService);
+			verifyNoInteractions(transactionService, domainEventService);
 			verify(serviceOrderService, never()).save(any());
-		}
-
-		@Test
-		void shouldNotFinishWhenTheCustomerOfTheOrderIsMissing() {
-			ServiceOrder inProgress = givenAnOrderInProgress(
-					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS).inventoryItems(List.of()));
-			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
-
-			assertThatThrownBy(() -> application.finishExecution(new FinishExecutionCommand(inProgress.getId(), EMPLOYEE_ID)))
-				.isInstanceOf(NotFoundException.class)
-				.hasMessage("Cliente da OS não encontrado.");
-			verifyNoInteractions(transactionService, customerNotificationService);
 		}
 
 	}
@@ -1385,8 +1338,13 @@ class ServiceOrderApplicationTest {
 			assertThat(order.getInventoryItems()).isEqualTo(finished.getInventoryItems());
 			assertTransitionAdded(finished, order, ServiceOrderStatus.DELIVERED, LATER, EMPLOYEE_ID);
 			assertThat(order.getVersion()).isEqualTo(8L);
-			verify(serviceOrderService).save(order);
-			verifyNoInteractions(transactionService, inventoryItemService, customerNotificationService);
+			InOrder inOrder = inOrder(serviceOrderService, domainEventService);
+			inOrder.verify(serviceOrderService).save(order);
+			inOrder.verify(domainEventService).publish(any());
+			verifyNoInteractions(transactionService, inventoryItemService);
+			assertThat(publishedEvents()).containsExactly(new VehicleDelivered(order.getId(), EMPLOYEE_ID, LATER),
+					new ServiceOrderStatusChanged(order.getId(), ServiceOrderStatus.FINISHED,
+							ServiceOrderStatus.DELIVERED, EMPLOYEE_ID, LATER));
 		}
 
 		@ParameterizedTest

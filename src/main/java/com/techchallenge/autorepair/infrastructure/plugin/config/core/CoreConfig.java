@@ -4,14 +4,16 @@ import java.time.Clock;
 
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
+import com.techchallenge.autorepair.core.application.CustomerNotificationPolicy;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.application.VehicleApplication;
 import com.techchallenge.autorepair.core.services.AuthService;
-import com.techchallenge.autorepair.core.services.CustomerService;
-import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.CustomerNotificationService;
+import com.techchallenge.autorepair.core.services.CustomerService;
+import com.techchallenge.autorepair.core.services.DomainEventService;
+import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
@@ -20,8 +22,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Registra como beans as Applications do core. O core não depende do Spring
- * (ADR-0002), por isso elas não têm anotações e são criadas aqui, com as
+ * Registra como beans as Applications e as políticas do core. O core não depende do
+ * Spring (ADR-0002), por isso elas não têm anotações e são criadas aqui, com as
  * implementações dos Services (as classes {@code *ServiceImpl} da infraestrutura).
  */
 @Configuration
@@ -52,9 +54,18 @@ public class CoreConfig {
 	ServiceOrderApplication serviceOrderApplication(ServiceOrderService serviceOrderService,
 			CustomerService customerService, VehicleService vehicleService, RepairJobService repairJobService,
 			InventoryItemService inventoryItemService, TransactionService transactionService,
-			CustomerNotificationService customerNotificationService) {
+			DomainEventService domainEventService) {
 		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, repairJobService,
-				inventoryItemService, transactionService, customerNotificationService, Clock.systemUTC());
+				inventoryItemService, transactionService, domainEventService, Clock.systemUTC());
+	}
+
+	/** As políticas de notificação do cliente, que reagem aos eventos da OS (ADR-0031). */
+	@Bean
+	CustomerNotificationPolicy customerNotificationPolicy(ServiceOrderService serviceOrderService,
+			CustomerService customerService, VehicleService vehicleService,
+			CustomerNotificationService customerNotificationService) {
+		return new CustomerNotificationPolicy(serviceOrderService, customerService, vehicleService,
+				customerNotificationService);
 	}
 
 	@Bean
