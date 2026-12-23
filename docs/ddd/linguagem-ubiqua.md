@@ -66,7 +66,7 @@
 ## Orçamento
 
 - **Valor Monetário (Dinheiro):** Quantia numa moeda (real por padrão), nunca negativa, com 3 casas decimais e arredondamento bancário. Valores em moedas diferentes não são somados nem subtraídos.
-- **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico. Tem o total dos serviços (preço × quantidade de cada um), o total das peças/insumos (preço × quantidade reservada) e o valor total, a soma dos dois. Cada OS tem no máximo um orçamento.
+- **Orçamento:** Estimativa de serviços e peças a ser aprovada pelo cliente antes da execução. É gerado automaticamente ao fim do diagnóstico. Tem o total dos serviços (preço × quantidade de cada um), o total das peças/insumos (preço × quantidade reservada) e o valor total, a soma dos dois. O total de cada linha é arredondado a 3 casas (arredondamento bancário) e os totais somam as linhas já arredondadas, os mesmos valores que o cliente vê em cada linha. Cada OS tem no máximo um orçamento.
 - **Preço Congelado:** Preço que cada serviço ou peça/insumo tinha quando entrou na OS, guardado na própria linha da OS. É o preço usado no orçamento, mesmo que o preço de tabela do catálogo ou o do estoque mude durante o diagnóstico (ADR-0025).
 - **Situação do Orçamento:** Pendente (aguardando a decisão do cliente), aprovado ou reprovado. A data da decisão é registrada quando o cliente aprova ou reprova.
 - **Decisão do Orçamento:** Comando "Avalia o orçamento da OS e responde o email com a decisão": o cliente abre o link de decisão, confere o resumo e confirma a aprovação ou a reprovação. Só um orçamento pendente pode ser decidido; depois, o mesmo link só mostra o que foi decidido (ADR-0027).

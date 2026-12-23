@@ -13,6 +13,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -46,6 +47,16 @@ class ServiceOrderInventoryItemTest {
 	void shouldPriceTheItemByTheReservedQuantity() {
 		// 45,50 × 4,5 = 204,75
 		assertThat(reserved().getReservedTotalPrice()).isEqualTo(Money.of(new BigDecimal("204.75")));
+	}
+
+	/** Preço e quantidade têm 3 casas; o total da linha volta a 3 casas, com arredondamento bancário (ADR-0015). */
+	@ParameterizedTest(name = "{0} × {1} = {2}")
+	@CsvSource({ "10.005, 0.5, 5.002", "10.015, 0.5, 5.008", "33.333, 0.333, 11.100", "0.001, 0.001, 0.000",
+			"19.99, 2.125, 42.479" })
+	void shouldRoundTheTotalOfTheLineHalfEven(String price, String quantity, String total) {
+		ServiceOrderInventoryItem line = ServiceOrderTestBuilder.reservedItem("Óleo 5W30", price, quantity);
+
+		assertThat(line.getReservedTotalPrice()).isEqualTo(Money.of(new BigDecimal(total)));
 	}
 
 	@Test
