@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 
 import com.jayway.jsonpath.JsonPath;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
@@ -85,13 +86,15 @@ class ServiceOrderControllerIntegrationTest {
 	private String plate;
 	private UUID customerId;
 	private UUID vehicleId;
+	private UUID attendantId;
 
 	@BeforeEach
-	void newCustomerAndVehicle() {
+	void newCustomerVehicleAndAttendant() {
 		cpf = ServiceOrderTestFixtures.randomCpf();
 		plate = ServiceOrderTestFixtures.randomLicensePlate();
 		customerId = ServiceOrderTestFixtures.insertCustomer(jdbcClient, cpf);
 		vehicleId = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId, plate);
+		attendantId = ServiceOrderTestFixtures.insertAttendant(jdbcClient);
 	}
 
 	@Test
@@ -108,6 +111,12 @@ class ServiceOrderControllerIntegrationTest {
 			.andExpect(jsonPath("$.status").value("RECEIVED"))
 			.andExpect(jsonPath("$.notes").value("Barulho ao frear"))
 			.andExpect(jsonPath("$.openedAt", notNullValue()))
+			// O histórico começa com a abertura, feita pelo atendente do token (issue #35)
+			.andExpect(jsonPath("$.statusHistory", hasSize(1)))
+			.andExpect(jsonPath("$.statusHistory[0].fromStatus").doesNotExist())
+			.andExpect(jsonPath("$.statusHistory[0].toStatus").value("RECEIVED"))
+			.andExpect(jsonPath("$.statusHistory[0].changedBy").value(attendantId.toString()))
+			.andExpect(jsonPath("$.statusHistory[0].changedAt", notNullValue()))
 			.andReturn()
 			.getResponse();
 
@@ -241,7 +250,8 @@ class ServiceOrderControllerIntegrationTest {
 			ServiceOrderTestBuilder awaiting = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
 				.customerId(customerId)
 				.vehicleId(vehicleId)
-				.mechanicId(mechanicId);
+				.mechanicId(mechanicId)
+				.openedBy(attendantId);
 			awaiting.repairJobs().forEach(job -> ServiceOrderTestFixtures.insertRepairJob(jdbcClient, job.getRepairJobId()));
 			awaiting.inventoryItems()
 				.forEach(item -> ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, item.getInventoryItemId()));
@@ -661,7 +671,20 @@ class ServiceOrderControllerIntegrationTest {
 
 			action("delivery").andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("DELIVERED"))
-				.andExpect(jsonPath("$.deliveredAt", notNullValue()));
+				.andExpect(jsonPath("$.deliveredAt", notNullValue()))
+				// Uma transição por status, na ordem do fluxo, com quem a executou (issue #35)
+				.andExpect(jsonPath("$.statusHistory[*].toStatus").value(contains("RECEIVED", "IN_DIAGNOSIS",
+						"AWAITING_APPROVAL", "IN_PROGRESS", "FINISHED", "DELIVERED")))
+				.andExpect(jsonPath("$.statusHistory[*].fromStatus").value(
+						contains(null, "RECEIVED", "IN_DIAGNOSIS", "AWAITING_APPROVAL", "IN_PROGRESS", "FINISHED")))
+				.andExpect(jsonPath("$.statusHistory[*].changedBy").value(contains(attendantId.toString(),
+						mechanicId.toString(), mechanicId.toString(), mechanicId.toString(), mechanicId.toString(),
+						mechanicId.toString())));
+			ServiceOrder delivered = serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow();
+			assertThat(delivered.getStatusHistory()).extracting(ServiceOrderStatusChange::getChangedAt)
+				.containsExactly(delivered.getOpenedAt(), delivered.getDiagnosisStartedAt(),
+						delivered.getDiagnosisFinishedAt(), delivered.getExecutionStartedAt(), delivered.getFinishedAt(),
+						delivered.getDeliveredAt());
 			// Entregue, a OS deixa de estar em aberto: o veículo pode ter uma OS nova
 			open(opening("CPF", cpf, plate, null)).andExpect(status().isCreated());
 		}
@@ -674,7 +697,13 @@ class ServiceOrderControllerIntegrationTest {
 					"Não é possível iniciar a execução: a OS está com status \"Finalizada\". A OS já foi finalizada.");
 			action("delivery").andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("DELIVERED"))
-				.andExpect(jsonPath("$.executionStartedAt").doesNotExist());
+				.andExpect(jsonPath("$.executionStartedAt").doesNotExist())
+				// Sem execução: a OS vai de Aguardando aprovação direto para Finalizada, pelo cliente
+				.andExpect(jsonPath("$.statusHistory[*].toStatus")
+					.value(contains("RECEIVED", "IN_DIAGNOSIS", "AWAITING_APPROVAL", "FINISHED", "DELIVERED")))
+				.andExpect(jsonPath("$.statusHistory[3].fromStatus").value("AWAITING_APPROVAL"))
+				.andExpect(jsonPath("$.statusHistory[3].changedBy").doesNotExist())
+				.andExpect(jsonPath("$.statusHistory[4].changedBy").value(mechanicId.toString()));
 		}
 
 		@Test
@@ -800,10 +829,9 @@ class ServiceOrderControllerIntegrationTest {
 				notes == null ? "null" : "\"" + notes + "\"");
 	}
 
-	/** Token de um atendente, simulado. */
-	private static RequestPostProcessor token() {
-		return jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
-			.claim("role", EmployeeRole.ATTENDANT.name()));
+	/** Token simulado do atendente do teste, que está cadastrado e abre as OS. */
+	private RequestPostProcessor token() {
+		return jwt().jwt(token -> token.subject(attendantId.toString()).claim("role", EmployeeRole.ATTENDANT.name()));
 	}
 
 }

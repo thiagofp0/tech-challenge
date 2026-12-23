@@ -2,11 +2,13 @@ package com.techchallenge.autorepair.infrastructure.mappers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,6 +27,7 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
@@ -40,10 +43,12 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServ
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderStatusChangeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
 import org.junit.jupiter.api.Test;
 
 class ServiceOrderMapperTest {
@@ -52,29 +57,67 @@ class ServiceOrderMapperTest {
 	private static final UUID CUSTOMER_ID = UUID.randomUUID();
 	private static final UUID VEHICLE_ID = UUID.randomUUID();
 	private static final UUID MECHANIC_ID = UUID.randomUUID();
+	private static final UUID OPENED_BY = UUID.randomUUID();
 	/** O banco devolve a data no fuso da sessão; o domínio guarda o instante. */
 	private static final OffsetDateTime OPENED_AT = OffsetDateTime.parse("2026-12-19T07:00:00-03:00");
 
 	@Test
 	void shouldMapTheOpenRequestToTheCommandWithTheValueObjects() {
 		OpenServiceOrderCommand command = ServiceOrderMapper.toOpenCommand(
-				new OpenServiceOrderRequestModel(DocumentType.CPF, "529.982.247-25", "abc-1d23", " Barulho ao frear "));
+				new OpenServiceOrderRequestModel(DocumentType.CPF, "529.982.247-25", "abc-1d23", " Barulho ao frear "),
+				OPENED_BY);
 
 		assertThat(command.customerDocument()).isEqualTo(CustomerDocument.of(DocumentType.CPF, "52998224725"));
 		assertThat(command.licensePlate()).isEqualTo(LicensePlate.of("ABC1D23"));
 		assertThat(command.notes()).isEqualTo("Barulho ao frear");
+		assertThat(command.employeeId()).isEqualTo(OPENED_BY);
 	}
 
 	@Test
 	void shouldNotMapAnOpenRequestWithAnInvalidPlate() {
-		assertThatThrownBy(() -> ServiceOrderMapper
-			.toOpenCommand(new OpenServiceOrderRequestModel(DocumentType.CPF, "52998224725", "1234ABC", null)))
+		assertThatThrownBy(() -> ServiceOrderMapper.toOpenCommand(
+				new OpenServiceOrderRequestModel(DocumentType.CPF, "52998224725", "1234ABC", null), OPENED_BY))
 			.isInstanceOf(DomainException.class);
 	}
 
 	@Test
+	void shouldMapTheStatusHistoryRowsToTheAggregateAndTheResponse() {
+		ServiceOrderDbModel row = new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, MECHANIC_ID,
+				ServiceOrderStatus.IN_DIAGNOSIS, null, OPENED_AT, OPENED_AT.plusHours(1), null, null, null, null, null,
+				1);
+		ServiceOrderRepairJobDbModel job = new ServiceOrderRepairJobDbModel(UUID.randomUUID(), UUID.randomUUID(),
+				"Alinhamento", new BigDecimal("80.000"), 1, true, OPENED_AT.plusHours(1));
+		List<ServiceOrderStatusChangeDbModel> history = historyOf(row);
+
+		ServiceOrder order = ServiceOrderMapper.toDomain(row, List.of(job), List.of(), null, history);
+		ServiceOrderResponseModel response = ServiceOrderMapper.toResponse(order);
+
+		assertThat(order.getStatusHistory()).extracting(ServiceOrderStatusChange::getId)
+			.containsExactly(history.get(0).id(), history.get(1).id());
+		assertThat(response.statusHistory())
+			.extracting(ServiceOrderStatusChangeResponseModel::fromStatus, ServiceOrderStatusChangeResponseModel::toStatus,
+					ServiceOrderStatusChangeResponseModel::changedAt, ServiceOrderStatusChangeResponseModel::changedBy)
+			.containsExactly(tuple(null, ServiceOrderStatus.RECEIVED, Instant.parse("2026-12-19T10:00:00Z"), OPENED_BY),
+					tuple(ServiceOrderStatus.RECEIVED, ServiceOrderStatus.IN_DIAGNOSIS,
+							Instant.parse("2026-12-19T11:00:00Z"), MECHANIC_ID));
+	}
+
+	@Test
+	void shouldShowTheCustomerRejectionWithoutAnEmployeeInTheResponse() {
+		ServiceOrder rejected = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.REJECTED)
+			.build();
+
+		assertThat(ServiceOrderMapper.toResponse(rejected).statusHistory().getLast()).satisfies(change -> {
+			assertThat(change.fromStatus()).isEqualTo(ServiceOrderStatus.AWAITING_APPROVAL);
+			assertThat(change.toStatus()).isEqualTo(ServiceOrderStatus.FINISHED);
+			assertThat(change.changedBy()).isNull();
+		});
+	}
+
+	@Test
 	void shouldMapTheOrderToTheResponse() {
-		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null);
+		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null,
+				historyOf(receivedRow()));
 
 		ServiceOrderResponseModel response = ServiceOrderMapper.toResponse(order);
 
@@ -112,7 +155,7 @@ class ServiceOrderMapperTest {
 				InventoryItemUsageStatus.RESERVED, OPENED_AT.plusHours(1), null);
 
 		ServiceOrderResponseModel response = ServiceOrderMapper
-			.toResponse(ServiceOrderMapper.toDomain(row, List.of(), List.of(oil), null));
+			.toResponse(ServiceOrderMapper.toDomain(row, List.of(), List.of(oil), null, historyOf(row)));
 
 		assertThat(response.inventoryItems()).singleElement().satisfies(item -> {
 			assertThat(item.id()).isEqualTo(oil.id());
@@ -163,7 +206,7 @@ class ServiceOrderMapperTest {
 				UUID.randomUUID(), "Alinhamento", new BigDecimal("80.000"), 2, false, OPENED_AT.plusHours(1));
 
 		ServiceOrderResponseModel response = ServiceOrderMapper
-			.toResponse(ServiceOrderMapper.toDomain(row, List.of(oilChange, alignment), List.of(), null));
+			.toResponse(ServiceOrderMapper.toDomain(row, List.of(oilChange, alignment), List.of(), null, historyOf(row)));
 
 		assertThat(response.mechanicId()).isEqualTo(MECHANIC_ID);
 		assertThat(response.diagnosisStartedAt()).isEqualTo(Instant.parse("2026-12-19T11:00:00Z"));
@@ -184,7 +227,7 @@ class ServiceOrderMapperTest {
 
 	@Test
 	void shouldMapAReceivedRowToTheAggregate() {
-		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null);
+		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null, historyOf(receivedRow()));
 
 		assertThat(order.getId()).isEqualTo(ID);
 		assertThat(order.getCustomerId()).isEqualTo(CUSTOMER_ID);
@@ -209,7 +252,7 @@ class ServiceOrderMapperTest {
 		QuoteDbModel quote = new QuoteDbModel(ID, new BigDecimal("160.000"), new BigDecimal("204.750"),
 				QuoteStatus.PENDING, OPENED_AT.plusHours(2), null);
 
-		ServiceOrder order = ServiceOrderMapper.toDomain(row, List.of(job), List.of(item), quote);
+		ServiceOrder order = ServiceOrderMapper.toDomain(row, List.of(job), List.of(item), quote, historyOf(row));
 
 		ServiceOrderRepairJob mappedJob = order.getRepairJobs().getFirst();
 		assertThat(mappedJob.getName()).isEqualTo("Alinhamento");
@@ -225,7 +268,8 @@ class ServiceOrderMapperTest {
 
 	@Test
 	void shouldMapTheFinishDiagnosisRequestToTheCommand() {
-		assertThat(ServiceOrderMapper.toFinishDiagnosisCommand(ID)).isEqualTo(new FinishDiagnosisCommand(ID));
+		assertThat(ServiceOrderMapper.toFinishDiagnosisCommand(ID, MECHANIC_ID))
+			.isEqualTo(new FinishDiagnosisCommand(ID, MECHANIC_ID));
 	}
 
 	@Test
@@ -239,7 +283,7 @@ class ServiceOrderMapperTest {
 				OPENED_AT.plusHours(2), null);
 
 		ServiceOrderResponseModel response = ServiceOrderMapper
-			.toResponse(ServiceOrderMapper.toDomain(row, List.of(job), List.of(), quote));
+			.toResponse(ServiceOrderMapper.toDomain(row, List.of(job), List.of(), quote, historyOf(row)));
 
 		assertThat(response.diagnosisFinishedAt()).isEqualTo(Instant.parse("2026-12-19T12:00:00Z"));
 		assertThat(response.quote()).satisfies(mapped -> {
@@ -255,7 +299,7 @@ class ServiceOrderMapperTest {
 
 	@Test
 	void shouldTellInTheFinishDiagnosisResponseWhetherTheQuoteWasEmailed() {
-		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null);
+		ServiceOrder order = ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null, historyOf(receivedRow()));
 
 		FinishDiagnosisResponseModel sent = ServiceOrderMapper.toResponse(new FinishDiagnosisResult(order, true));
 		FinishDiagnosisResponseModel notSent = ServiceOrderMapper.toResponse(new FinishDiagnosisResult(order, false));
@@ -267,9 +311,12 @@ class ServiceOrderMapperTest {
 
 	@Test
 	void shouldMapTheExecutionAndDeliveryRequestsToTheCommands() {
-		assertThat(ServiceOrderMapper.toStartExecutionCommand(ID)).isEqualTo(new StartExecutionCommand(ID));
-		assertThat(ServiceOrderMapper.toFinishExecutionCommand(ID)).isEqualTo(new FinishExecutionCommand(ID));
-		assertThat(ServiceOrderMapper.toDeliverVehicleCommand(ID)).isEqualTo(new DeliverVehicleCommand(ID));
+		assertThat(ServiceOrderMapper.toStartExecutionCommand(ID, MECHANIC_ID))
+			.isEqualTo(new StartExecutionCommand(ID, MECHANIC_ID));
+		assertThat(ServiceOrderMapper.toFinishExecutionCommand(ID, MECHANIC_ID))
+			.isEqualTo(new FinishExecutionCommand(ID, MECHANIC_ID));
+		assertThat(ServiceOrderMapper.toDeliverVehicleCommand(ID, MECHANIC_ID))
+			.isEqualTo(new DeliverVehicleCommand(ID, MECHANIC_ID));
 	}
 
 	@Test
@@ -302,7 +349,7 @@ class ServiceOrderMapperTest {
 	@Test
 	void shouldLeaveTheQuoteOutOfTheResponseBeforeTheDiagnosisEnds() {
 		ServiceOrderResponseModel response = ServiceOrderMapper
-			.toResponse(ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null));
+			.toResponse(ServiceOrderMapper.toDomain(receivedRow(), List.of(), List.of(), null, historyOf(receivedRow())));
 
 		assertThat(response.diagnosisFinishedAt()).isNull();
 		assertThat(response.quote()).isNull();
@@ -323,7 +370,8 @@ class ServiceOrderMapperTest {
 		ServiceOrderDbModel inDiagnosisWithoutMechanic = new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, null,
 				ServiceOrderStatus.IN_DIAGNOSIS, null, OPENED_AT, OPENED_AT, null, null, null, null, null, 0);
 
-		assertThatThrownBy(() -> ServiceOrderMapper.toDomain(inDiagnosisWithoutMechanic, List.of(), List.of(), null))
+		assertThatThrownBy(() -> ServiceOrderMapper.toDomain(inDiagnosisWithoutMechanic, List.of(), List.of(), null,
+				historyOf(inDiagnosisWithoutMechanic)))
 			.isInstanceOf(DomainException.class);
 	}
 
@@ -337,6 +385,29 @@ class ServiceOrderMapperTest {
 	private static ServiceOrderDbModel receivedRow() {
 		return new ServiceOrderDbModel(ID, CUSTOMER_ID, VEHICLE_ID, null, ServiceOrderStatus.RECEIVED, "Barulho",
 				OPENED_AT, null, null, null, null, null, null, 2);
+	}
+
+	/**
+	 * Linhas do histórico coerentes com os marcos da linha da OS, como o banco as guarda:
+	 * a abertura por quem abriu a OS e as outras transições pelo mecânico.
+	 */
+	private static List<ServiceOrderStatusChangeDbModel> historyOf(ServiceOrderDbModel row) {
+		List<ServiceOrderStatusChangeDbModel> history = new ArrayList<>();
+		history.add(new ServiceOrderStatusChangeDbModel(UUID.randomUUID(), null, ServiceOrderStatus.RECEIVED,
+				row.openedAt(), OPENED_BY));
+		OffsetDateTime[] milestones = { row.diagnosisStartedAt(), row.diagnosisFinishedAt(), row.executionStartedAt(),
+				row.finishedAt(), row.deliveredAt() };
+		ServiceOrderStatus[] statuses = { ServiceOrderStatus.IN_DIAGNOSIS, ServiceOrderStatus.AWAITING_APPROVAL,
+				ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.FINISHED, ServiceOrderStatus.DELIVERED };
+		ServiceOrderStatus previous = ServiceOrderStatus.RECEIVED;
+		for (int i = 0; i < statuses.length; i++) {
+			if (milestones[i] != null) {
+				history.add(new ServiceOrderStatusChangeDbModel(UUID.randomUUID(), previous, statuses[i],
+						milestones[i], MECHANIC_ID));
+				previous = statuses[i];
+			}
+		}
+		return history;
 	}
 
 }

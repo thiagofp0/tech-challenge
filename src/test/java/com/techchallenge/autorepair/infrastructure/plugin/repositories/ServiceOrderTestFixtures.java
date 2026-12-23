@@ -175,11 +175,23 @@ public final class ServiceOrderTestFixtures {
 
 	/** Cria um funcionário com o papel de mecânico e devolve o id. */
 	public static UUID insertMechanic(JdbcClient jdbcClient) {
+		return insertEmployee(jdbcClient, EmployeeRole.MECHANIC);
+	}
+
+	/**
+	 * Cria um funcionário com o papel de atendente e devolve o id: quem abre a OS fica no
+	 * histórico de status, que só aceita funcionários cadastrados (issue #35).
+	 */
+	public static UUID insertAttendant(JdbcClient jdbcClient) {
+		return insertEmployee(jdbcClient, EmployeeRole.ATTENDANT);
+	}
+
+	private static UUID insertEmployee(JdbcClient jdbcClient, EmployeeRole role) {
 		UUID id = UUID.randomUUID();
 		jdbcClient.sql(INSERT_EMPLOYEE_SQL)
 			.param("id", id)
-			.param("username", "mechanic-" + id)
-			.param("role", EmployeeRole.MECHANIC.name())
+			.param("username", role.name().toLowerCase() + "-" + id)
+			.param("role", role.name())
 			.update();
 		return id;
 	}

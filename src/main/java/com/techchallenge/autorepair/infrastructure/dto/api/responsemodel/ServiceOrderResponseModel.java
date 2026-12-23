@@ -10,7 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * Ordem de serviço: quem foi atendido, em qual veículo, o status, a abertura, o
  * diagnóstico, os serviços incluídos, separados entre solicitados e não solicitados
- * pelo cliente, as peças/insumos e o orçamento.
+ * pelo cliente, as peças/insumos, o orçamento e o histórico de status.
  */
 @Schema(description = "Ordem de serviço.")
 public record ServiceOrderResponseModel(
@@ -39,5 +39,7 @@ public record ServiceOrderResponseModel(
 		List<ServiceOrderRepairJobResponseModel> unrequestedRepairJobs,
 		@Schema(description = "Peças e insumos reservados ou usados na OS.")
 		List<ServiceOrderInventoryItemResponseModel> inventoryItems,
-		@Schema(description = "Orçamento gerado no fim do diagnóstico; nulo antes dele.") QuoteResponseModel quote) {
+		@Schema(description = "Orçamento gerado no fim do diagnóstico; nulo antes dele.") QuoteResponseModel quote,
+		@Schema(description = "Histórico de status, da abertura até o status atual, na ordem do fluxo: uma "
+				+ "transição por status alcançado.") List<ServiceOrderStatusChangeResponseModel> statusHistory) {
 }

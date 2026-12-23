@@ -62,7 +62,7 @@ app_user (mecânico) 1──N service_order
 | `service_order_service` | `ServiceOrder` | entidade interna (`ServiceOrderRepairJob`) |
 | `service_order_inventory_item` | `ServiceOrder` | entidade interna (`ServiceOrderInventoryItem`) |
 | `quote` | `ServiceOrder` | entidade interna (`Quote`) |
-| `service_order_status_history` | `ServiceOrder` | entidade interna (histórico de status) |
+| `service_order_status_history` | `ServiceOrder` | entidade interna (`ServiceOrderStatusChange`, histórico de status) |
 | `app_user` | `Employee` (funcionário, fora dos agregados do Event Storming) | funcionários: autenticação e mecânico responsável pela OS |
 
 ## Tabelas
@@ -303,6 +303,26 @@ Uma linha é gravada na mesma transação de cada mudança de status, pelas pol�
 do agregado ([ADR-0006](adr/0006-status-da-os-por-politicas.md)). As colunas de
 data de `service_order` continuam existindo: o tempo médio de execução e as
 consultas usam essas colunas sem precisar juntar com o histórico.
+
+O histórico é a entidade interna `ServiceOrderStatusChange` do agregado `ServiceOrder`
+([ADR-0030](adr/0030-historico-de-status-conferido-com-os-marcos.md), issue #35):
+
+- **carregado e gravado com a OS:** o repositório lê as linhas junto com o agregado
+  e, ao salvar, insere cada transição com `ON CONFLICT (service_order_id, to_status)
+  DO NOTHING`. As linhas nunca são apagadas nem alteradas, ao contrário dos serviços
+  e peças da OS, que são regravados a cada salvamento;
+- **conferido com os marcos:** o construtor da OS exige uma linha por status
+  alcançado, com `changed_at` igual à coluna de data do marco (`opened_at`,
+  `diagnosis_started_at`, `diagnosis_finished_at`, `execution_started_at`,
+  `finished_at`, `delivered_at`), e cada uma partindo do status anterior;
+- **`changed_by`:** o `sub` do JWT de quem executou o comando, que é sempre um
+  `app_user`. Só fica nulo na finalização pela reprovação do orçamento, feita pelo
+  cliente ([ADR-0027](adr/0027-decisao-do-orcamento-e-reprovacao-finaliza-a-os.md)).
+
+**Sem migração de dados:** a tabela existe desde a `V10`, mas só passou a ser
+preenchida na issue #35. Uma OS gravada antes disso não tem histórico e deixa de
+carregar, porque o agregado a recusa. Em fase de desenvolvimento, recrie o banco
+local (`docker compose down -v`) se ele tiver OS antigas.
 
 ### 10. `app_user`: funcionário
 

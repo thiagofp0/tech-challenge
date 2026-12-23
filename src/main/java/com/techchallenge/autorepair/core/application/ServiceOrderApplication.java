@@ -23,6 +23,7 @@ import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
@@ -137,8 +138,8 @@ public class ServiceOrderApplication {
 		if (serviceOrderService.hasOpenServiceOrder(vehicle.getId())) {
 			throw new DomainException(VEHICLE_HAS_OPEN_SERVICE_ORDER_MESSAGE);
 		}
-		return serviceOrderService
-			.save(ServiceOrder.open(customerId, vehicle.getId(), command.notes(), clock.instant()));
+		return serviceOrderService.save(ServiceOrder.open(customerId, vehicle.getId(), command.notes(), clock.instant(),
+				command.employeeId()));
 	}
 
 	/**
@@ -258,11 +259,12 @@ public class ServiceOrderApplication {
 		Vehicle vehicle = findVehicleOf(order);
 		Instant now = clock.instant();
 		Quote quote = Quote.generate(order.getId(), order.getRepairJobs(), order.getInventoryItems(), now);
+		ServiceOrderStatus awaitingApprovalStatus = ServiceOrderAction.FINISH_DIAGNOSIS.getResultingStatus();
 		ServiceOrder awaitingApproval = serviceOrderService.save(new ServiceOrder(order.getId(),
-				order.getCustomerId(), order.getVehicleId(), order.getMechanicId(),
-				ServiceOrderAction.FINISH_DIAGNOSIS.getResultingStatus(), order.getNotes(), order.getOpenedAt(),
-				order.getDiagnosisStartedAt(), now, null, null, null, null, order.getRepairJobs(),
-				order.getInventoryItems(), quote, order.getVersion()));
+				order.getCustomerId(), order.getVehicleId(), order.getMechanicId(), awaitingApprovalStatus,
+				order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(), now, null, null, null, null,
+				order.getRepairJobs(), order.getInventoryItems(), quote,
+				historyWith(order, awaitingApprovalStatus, now, command.employeeId()), order.getVersion()));
 		boolean sent = customerNotificationService.sendQuoteForApproval(customer, vehicle, awaitingApproval);
 		return new FinishDiagnosisResult(awaitingApproval, sent);
 	}
@@ -321,13 +323,13 @@ public class ServiceOrderApplication {
 				command.decision(), quote.getGeneratedAt(), now);
 		if (command.decision() == QuoteStatus.APPROVED) {
 			return serviceOrderService.save(withQuote(order, ServiceOrderStatus.AWAITING_APPROVAL,
-					order.getInventoryItems(), decided, null));
+					order.getInventoryItems(), decided, now));
 		}
 		List<InventoryItem> stockReleased = stockWithoutPendingReservations(order);
 		Customer customer = findCustomerOf(order);
 		Vehicle vehicle = findVehicleOf(order);
-		ServiceOrder finished = withQuote(order, ServiceOrderStatus.FINISHED,
-				releasePendingReservations(order, now), decided, now);
+		ServiceOrder finished = withQuote(order, ServiceOrderStatus.FINISHED, releasePendingReservations(order, now),
+				decided, now);
 		ServiceOrder saved = saveWithStock(finished, stockReleased);
 		customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
 		return saved;
@@ -350,8 +352,9 @@ public class ServiceOrderApplication {
 			throw new InvalidServiceOrderTransitionException(order.getStatus(), ServiceOrderAction.START_EXECUTION,
 					QUOTE_NOT_APPROVED_HINT);
 		}
+		Instant now = clock.instant();
 		return serviceOrderService.save(nextState(order, ServiceOrderAction.START_EXECUTION.getResultingStatus(),
-				order.getInventoryItems(), quote, clock.instant(), null, null, null));
+				order.getInventoryItems(), quote, now, null, null, null, now, command.employeeId()));
 	}
 
 	/**
@@ -378,7 +381,7 @@ public class ServiceOrderApplication {
 		Instant now = clock.instant();
 		ServiceOrder finished = nextState(order, ServiceOrderAction.FINISH_EXECUTION.getResultingStatus(),
 				releasePendingReservations(order, now), order.getQuote().orElseThrow(), order.getExecutionStartedAt(),
-				now, now, null);
+				now, now, null, now, command.employeeId());
 		ServiceOrder saved = saveWithStock(finished, stockReleased);
 		boolean notified = customerNotificationService.notifyServiceOrderFinished(customer, vehicle, saved);
 		return new FinishExecutionResult(saved, notified);
@@ -394,9 +397,10 @@ public class ServiceOrderApplication {
 	public ServiceOrder deliverVehicle(DeliverVehicleCommand command) {
 		ServiceOrder order = findExisting(command.serviceOrderId());
 		requireAllowed(order, ServiceOrderAction.DELIVER_VEHICLE);
+		Instant now = clock.instant();
 		return serviceOrderService.save(nextState(order, ServiceOrderAction.DELIVER_VEHICLE.getResultingStatus(),
 				order.getInventoryItems(), order.getQuote().orElseThrow(), order.getExecutionStartedAt(),
-				order.getExecutionFinishedAt(), order.getFinishedAt(), clock.instant()));
+				order.getExecutionFinishedAt(), order.getFinishedAt(), now, now, command.employeeId()));
 	}
 
 	/**
@@ -454,8 +458,10 @@ public class ServiceOrderApplication {
 
 	/** A OS com o orçamento decidido; o resto do diagnóstico não muda e não há execução. */
 	private static ServiceOrder withQuote(ServiceOrder order, ServiceOrderStatus status,
-			List<ServiceOrderInventoryItem> inventoryItems, Quote quote, Instant finishedAt) {
-		return nextState(order, status, inventoryItems, quote, null, null, finishedAt, null);
+			List<ServiceOrderInventoryItem> inventoryItems, Quote quote, Instant decidedAt) {
+		Instant finishedAt = status == ServiceOrderStatus.FINISHED ? decidedAt : null;
+		// a decisão vem do cliente, pelo link do e-mail: a transição não tem funcionário (ADR-0027)
+		return nextState(order, status, inventoryItems, quote, null, null, finishedAt, null, decidedAt, null);
 	}
 
 	/**
@@ -465,11 +471,28 @@ public class ServiceOrderApplication {
 	 */
 	private static ServiceOrder nextState(ServiceOrder order, ServiceOrderStatus status,
 			List<ServiceOrderInventoryItem> inventoryItems, Quote quote, Instant executionStartedAt,
-			Instant executionFinishedAt, Instant finishedAt, Instant deliveredAt) {
+			Instant executionFinishedAt, Instant finishedAt, Instant deliveredAt, Instant changedAt, UUID changedBy) {
 		return new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(), order.getMechanicId(),
 				status, order.getNotes(), order.getOpenedAt(), order.getDiagnosisStartedAt(),
 				order.getDiagnosisFinishedAt(), executionStartedAt, executionFinishedAt, finishedAt, deliveredAt,
-				order.getRepairJobs(), inventoryItems, quote, order.getVersion());
+				order.getRepairJobs(), inventoryItems, quote, historyWith(order, status, changedAt, changedBy),
+				order.getVersion());
+	}
+
+	/**
+	 * O histórico de status da OS depois do comando (issue #35): com a transição do status
+	 * atual para o novo, feita agora por {@code changedBy} (nulo quando vem do cliente). Se o
+	 * comando não muda o status (aprovação do orçamento, item numa OS já em diagnóstico),
+	 * o histórico não muda.
+	 */
+	private static List<ServiceOrderStatusChange> historyWith(ServiceOrder order, ServiceOrderStatus status,
+			Instant changedAt, UUID changedBy) {
+		if (status == order.getStatus()) {
+			return order.getStatusHistory();
+		}
+		List<ServiceOrderStatusChange> history = new ArrayList<>(order.getStatusHistory());
+		history.add(new ServiceOrderStatusChange(UUID.randomUUID(), order.getStatus(), status, changedAt, changedBy));
+		return history;
 	}
 
 	/** A OS cujo orçamento foi enviado com este token; um token desconhecido é um link inválido. */
@@ -556,7 +579,8 @@ public class ServiceOrderApplication {
 		return new ServiceOrder(order.getId(), order.getCustomerId(), order.getVehicleId(),
 				received ? employeeId : order.getMechanicId(), action.getResultingStatus(), order.getNotes(),
 				order.getOpenedAt(), received ? now : order.getDiagnosisStartedAt(), null, null, null, null, null,
-				repairJobs, inventoryItems, null, order.getVersion());
+				repairJobs, inventoryItems, null, historyWith(order, action.getResultingStatus(), now, employeeId),
+				order.getVersion());
 	}
 
 }

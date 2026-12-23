@@ -90,7 +90,7 @@
 - [x] Implementar a máquina de estados completa: Recebida → Em diagnóstico → Aguardando aprovação → Em execução → Finalizada → Entregue
 - [x] Bloquear transições inválidas com erros claros
 - [x] Fazer as alterações automáticas de status conforme as ações do sistema
-- [ ] Registrar o histórico de transições com timestamps
+- [x] Registrar o histórico de transições com timestamps
 - [ ] Implementar a listagem e o detalhamento de OS (admin)
 - [ ] Implementar a consulta de andamento pelo cliente via API
 - [ ] Garantir o tratamento transacional dos fluxos principais

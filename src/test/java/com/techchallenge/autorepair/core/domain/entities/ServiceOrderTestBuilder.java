@@ -38,6 +38,10 @@ public final class ServiceOrderTestBuilder {
 	private List<ServiceOrderInventoryItem> inventoryItems = new ArrayList<>();
 	private QuoteStatus quoteStatus;
 	private Quote quote;
+	private List<ServiceOrderStatusChange> statusHistory;
+	/** Se o histórico foi informado, mesmo nulo, em vez do montado a partir dos marcos. */
+	private boolean statusHistoryGiven;
+	private UUID openedBy = UUID.randomUUID();
 	private Long version;
 
 	private ServiceOrderTestBuilder() {
@@ -200,6 +204,19 @@ public final class ServiceOrderTestBuilder {
 		return this;
 	}
 
+	/** Histórico exato, em vez do montado a partir dos marcos. */
+	public ServiceOrderTestBuilder statusHistory(List<ServiceOrderStatusChange> statusHistory) {
+		this.statusHistory = statusHistory == null ? null : new ArrayList<>(statusHistory);
+		this.statusHistoryGiven = true;
+		return this;
+	}
+
+	/** Funcionário que abriu a OS, na primeira linha do histórico montado. */
+	public ServiceOrderTestBuilder openedBy(UUID openedBy) {
+		this.openedBy = openedBy;
+		return this;
+	}
+
 	public ServiceOrderTestBuilder version(Long version) {
 		this.version = version;
 		return this;
@@ -224,11 +241,40 @@ public final class ServiceOrderTestBuilder {
 		return new Quote(id, services, parts, quoteStatus, at(2), quoteStatus == QuoteStatus.PENDING ? null : at(3));
 	}
 
+	/**
+	 * Histórico coerente com os marcos atuais do builder: uma linha por marco preenchido,
+	 * pelo funcionário que abriu a OS na abertura, pelo mecânico nas outras e sem
+	 * funcionário na finalização pela reprovação do orçamento.
+	 */
+	public List<ServiceOrderStatusChange> historyFromMilestones(Quote builtQuote) {
+		boolean rejected = builtQuote != null && builtQuote.getStatus() == QuoteStatus.REJECTED;
+		List<ServiceOrderStatusChange> history = new ArrayList<>();
+		history.add(new ServiceOrderStatusChange(UUID.randomUUID(), null, ServiceOrderStatus.RECEIVED, OPENED_AT,
+				openedBy));
+		ServiceOrderStatus previous = ServiceOrderStatus.RECEIVED;
+		Instant[] milestones = { diagnosisStartedAt, diagnosisFinishedAt, executionStartedAt, finishedAt,
+				deliveredAt };
+		ServiceOrderStatus[] statuses = { ServiceOrderStatus.IN_DIAGNOSIS, ServiceOrderStatus.AWAITING_APPROVAL,
+				ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.FINISHED, ServiceOrderStatus.DELIVERED };
+		for (int i = 0; i < statuses.length; i++) {
+			if (milestones[i] == null) {
+				continue;
+			}
+			UUID changedBy = rejected && statuses[i] == ServiceOrderStatus.FINISHED ? null : mechanicId;
+			history.add(new ServiceOrderStatusChange(UUID.randomUUID(), previous, statuses[i], milestones[i],
+					changedBy));
+			previous = statuses[i];
+		}
+		return history;
+	}
+
 	public ServiceOrder build() {
 		Quote builtQuote = quote != null ? quote : quoteStatus == null ? null : generatedQuote(quoteStatus);
+		List<ServiceOrderStatusChange> history = statusHistoryGiven ? statusHistory
+				: historyFromMilestones(builtQuote);
 		return new ServiceOrder(id, customerId, vehicleId, mechanicId, status, notes, OPENED_AT, diagnosisStartedAt,
 				diagnosisFinishedAt, executionStartedAt, executionFinishedAt, finishedAt, deliveredAt, repairJobs,
-				inventoryItems, builtQuote, version);
+				inventoryItems, builtQuote, history, version);
 	}
 
 }
