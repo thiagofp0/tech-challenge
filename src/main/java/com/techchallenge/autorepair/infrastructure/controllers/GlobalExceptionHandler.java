@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InsufficientStockException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
@@ -45,6 +46,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	private static final String ERRORS_PROPERTY = "errors";
 	private static final String CURRENT_STATUS_PROPERTY = "currentStatus";
 	private static final String ATTEMPTED_ACTION_PROPERTY = "attemptedAction";
+	private static final String INVENTORY_ITEM_ID_PROPERTY = "inventoryItemId";
+	private static final String REQUESTED_QUANTITY_PROPERTY = "requestedQuantity";
+	private static final String AVAILABLE_QUANTITY_PROPERTY = "availableQuantity";
 	private static final String BUSINESS_RULE_TITLE = "Regra de negócio violada";
 
 	@ExceptionHandler(DomainException.class)
@@ -64,6 +68,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		body.setTitle(BUSINESS_RULE_TITLE);
 		body.setProperty(CURRENT_STATUS_PROPERTY, ex.getCurrentStatus());
 		body.setProperty(ATTEMPTED_ACTION_PROPERTY, ex.getAttemptedAction());
+		return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.UNPROCESSABLE_CONTENT, request);
+	}
+
+	/**
+	 * Falta de estoque na reserva de uma peça/insumo (issue #43): o mesmo 422 das regras
+	 * de negócio, com o item, a quantidade solicitada e a disponível em campos próprios.
+	 */
+	@ExceptionHandler(InsufficientStockException.class)
+	ResponseEntity<Object> handleInsufficientStock(InsufficientStockException ex, WebRequest request) {
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
+		body.setTitle(BUSINESS_RULE_TITLE);
+		body.setProperty(INVENTORY_ITEM_ID_PROPERTY, ex.getInventoryItemId());
+		body.setProperty(REQUESTED_QUANTITY_PROPERTY, ex.getRequestedQuantity().value());
+		body.setProperty(AVAILABLE_QUANTITY_PROPERTY, ex.getAvailableQuantity().value());
 		return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.UNPROCESSABLE_CONTENT, request);
 	}
 

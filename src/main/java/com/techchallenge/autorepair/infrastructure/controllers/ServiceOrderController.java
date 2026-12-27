@@ -207,7 +207,9 @@ public class ServiceOrderController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	@ApiResponse(responseCode = "422",
 			description = "OS depois do fim do diagnóstico, estoque insuficiente ou quantidade fracionada de um item "
-					+ "controlado por unidade." + INVALID_TRANSITION_NOTE,
+					+ "controlado por unidade. Na falta de estoque nada é reservado, e o corpo traz também "
+					+ "inventoryItemId, requestedQuantity (quantidade solicitada) e availableQuantity (quantidade "
+					+ "disponível)." + INVALID_TRANSITION_NOTE,
 			content = @Content(mediaType = "application/problem+json",
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public ServiceOrderResponseModel addInventoryItem(@PathVariable UUID id,

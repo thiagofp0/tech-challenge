@@ -9,14 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InsufficientStockException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidCredentialsException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
+import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -47,6 +50,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Import(GlobalExceptionHandlerTest.ErrorTestController.class)
 class GlobalExceptionHandlerTest {
 
+	private static final UUID INVENTORY_ITEM_ID = UUID.randomUUID();
+
 	@Autowired
 	private MockMvc mockMvc;
 
@@ -72,6 +77,20 @@ class GlobalExceptionHandlerTest {
 			.andExpect(jsonPath("$.currentStatus").value("RECEIVED"))
 			.andExpect(jsonPath("$.attemptedAction").value("FINISH_DIAGNOSIS"))
 			.andExpect(jsonPath("$.instance").value("/test/invalid-transition"));
+	}
+
+	@Test
+	void insufficientStockBecomes422WithTheItemAndTheQuantities() throws Exception {
+		mockMvc.perform(get("/test/insufficient-stock"))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.title").value("Regra de negócio violada"))
+			.andExpect(jsonPath("$.detail")
+				.value("Estoque insuficiente de \"Óleo 5W30\": quantidade solicitada 5, disponível 4,5."))
+			.andExpect(jsonPath("$.inventoryItemId").value(INVENTORY_ITEM_ID.toString()))
+			.andExpect(jsonPath("$.requestedQuantity").value(5.0))
+			.andExpect(jsonPath("$.availableQuantity").value(4.5))
+			.andExpect(jsonPath("$.instance").value("/test/insufficient-stock"));
 	}
 
 	@Test
@@ -196,6 +215,12 @@ class GlobalExceptionHandlerTest {
 		void invalidTransition() {
 			throw new InvalidServiceOrderTransitionException(ServiceOrderStatus.RECEIVED,
 					ServiceOrderAction.FINISH_DIAGNOSIS, "O diagnóstico ainda não foi iniciado.");
+		}
+
+		@GetMapping("/insufficient-stock")
+		void insufficientStock() {
+			throw new InsufficientStockException(INVENTORY_ITEM_ID, "Óleo 5W30", Quantity.of(5),
+					Quantity.of(new BigDecimal("4.5")));
 		}
 
 		@GetMapping("/not-found")
