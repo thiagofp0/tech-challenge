@@ -241,7 +241,7 @@ um serviço do catálogo.
 | `item_name` | `VARCHAR(120)` | `NOT NULL` | Cópia do nome do item no momento da primeira reserva (uma nova reserva do mesmo item soma à quantidade e não muda o nome nem o preço). |
 | `unit_price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço unitário no momento da reserva. É o valor usado no orçamento. |
 | `reserved_quantity` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (reserved_quantity > 0)` | Quantidade reservada para a OS durante o diagnóstico, na unidade de medida do item. Reservar de novo o mesmo item soma a esta quantidade. A reserva aumenta também `inventory_item.reserved_quantity`, na mesma transação (ADR-0024). |
-| `used_quantity` | `NUMERIC(10,3)` | nulo | Quantidade de fato usada na execução. É o valor baixado do estoque. |
+| `used_quantity` | `NUMERIC(10,3)` | nulo | Quantidade de fato usada na execução, no máximo a reservada. É o valor baixado de `inventory_item.on_hand_quantity`, na mesma transação (ADR-0024); a sobra da reserva volta ao disponível (ADR-0009). |
 | `usage_status` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('RESERVED','USED','RELEASED')` | `RESERVED` = aguardando decisão; `USED` = utilizado; `RELEASED` = não utilizado ou orçamento reprovado. |
 | `added_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da reserva. |
 | `resolved_at` | `TIMESTAMPTZ` | nulo | Data e hora em que o item foi usado ou teve a reserva liberada. |
@@ -389,7 +389,8 @@ Confirmadas em 2026-12-03:
    `inventory_item.unit_of_measure`. A quantidade de um serviço na OS continua
    inteira.
 4. **Fora do escopo por enquanto:** fila de e-mails a enviar depois do commit
-   (*outbox*). O histórico de status, que também estava fora, foi incluído
+   (*outbox*) e tabela de movimentações de estoque: o estoque guarda só as
+   quantidades em mãos e reservada (ADR-0009, issue #41). O histórico de status, que também estava fora, foi incluído
    (`service_order_status_history`, issue #7).
 5. **Primeiro usuário administrador:** criado na inicialização da aplicação, e não
    numa migration, para a senha não ficar versionada. Os dados vêm das variáveis

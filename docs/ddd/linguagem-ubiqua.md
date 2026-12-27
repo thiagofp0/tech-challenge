@@ -101,10 +101,12 @@
 - **Quantidade Disponível:** Quantidade em mãos menos a reservada: o que ainda pode ser reservado. É calculada, não registrada.
 - **Cadastro de Peça/Insumo:** Registro de um novo item no catálogo, com nome, tipo, unidade de medida e preço unitário. O item nasce sem estoque e pode ser editado, visualizado ou excluído.
 - **Entrada de Estoque:** Acréscimo de unidades de um item já cadastrado, aumentando a quantidade em mãos.
-- **Baixa de Estoque:** Redução automática da quantidade quando o item é usado em uma OS.
+- **Baixa de Estoque:** Redução automática da quantidade em mãos, na quantidade usada, quando o item é usado em uma OS.
 - **Reserva de Peça:** Separação de um item para uma OS, que acontece quando a peça é adicionada à OS. O saldo em estoque ainda não é reduzido.
-- **Abdicação de Reserva:** Liberação de uma peça antes reservada e não utilizada na OS, que devolve o item à disponibilidade.
-- **Utilização de Peça:** Consumo efetivo de um item reservado em uma OS. É o que dispara a baixa de estoque.
+- **Abdicação de Reserva:** Liberação de uma peça antes reservada e não utilizada na OS, que devolve o item à disponibilidade. Na execução, é o comando "Não Utiliza peça/insumo na OS"; também acontece sozinha na reprovação do orçamento e no fim da execução.
+- **Utilização de Peça:** Consumo efetivo de um item reservado em uma OS, com o comando "Utiliza peça/insumo na OS" e a quantidade de fato usada, no máximo a reservada. É o que dispara a baixa de estoque.
+- **Uso Parcial:** Utilização de uma quantidade menor que a reservada. A reserva é consumida inteira: a quantidade usada sai do estoque e a sobra volta ao disponível.
+- **Movimentação de Estoque:** Entrada, reserva, utilização ou abdicação de reserva de um item. Muda só as quantidades em mãos e reservada; não há histórico de movimentações (ADR-0009).
 
 ## Catálogo de Serviços
 
@@ -116,7 +118,7 @@
 
 ## Eventos e Políticas
 
-- **Evento de Domínio:** Fato de negócio que já aconteceu numa OS, com nome no passado, como no Event Storming ("EV"): OS iniciada, serviço solicitado ou não solicitado adicionado, peça reservada, reserva liberada, diagnóstico finalizado, orçamento gerado, orçamento aprovado ou reprovado, serviço iniciado, serviço finalizado, veículo entregue e status da OS alterado (uma por transição do histórico). Cada comando da OS publica os seus eventos depois de gravado; um comando que falhou não publica nada (ADR-0031).
+- **Evento de Domínio:** Fato de negócio que já aconteceu numa OS, com nome no passado, como no Event Storming ("EV"): OS iniciada, serviço solicitado ou não solicitado adicionado, peça reservada, reserva liberada, peça utilizada, estoque diminuído, diagnóstico finalizado, orçamento gerado, orçamento aprovado ou reprovado, serviço iniciado, serviço finalizado, veículo entregue e status da OS alterado (uma por transição do histórico). Cada comando da OS publica os seus eventos depois de gravado; um comando que falhou não publica nada (ADR-0031).
 - **Política:** Regra que reage a um evento ("POL" no Event Storming). As mudanças de status, o orçamento e as reservas acontecem no próprio comando, na mesma transação (ADR-0006); as notificações ao cliente reagem aos eventos depois da gravação: "Orçamento gerado" envia o orçamento e "Status da OS alterado para Finalizada" envia o aviso de OS finalizada. Uma política não cumprida (o e-mail que não saiu) não desfaz o comando.
 
 ## Políticas (Regras de Negócio)
@@ -133,8 +135,9 @@
 - **Retirada do Bem → Status "Entregue":** Quando o cliente retira o bem, o atendente sinaliza a entrega no sistema e a OS passa para "Entregue".
 - **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo. A linha na OS e a reserva no estoque são gravadas juntas, na mesma transação (ADR-0024).
 - **Reserva Somente com Disponível:** A reserva só é feita se a quantidade disponível do item (em mãos − reservada) for suficiente; senão, nada é reservado e o mecânico é informado do disponível. Itens controlados por unidade só são reservados em quantidades inteiras.
-- **Uso de Peça → Baixa de Estoque:** Consumir um item em uma OS diminui o saldo.
-- **Peça Não Utilizada → Abdicação da Reserva:** Uma peça reservada e não usada volta à disponibilidade.
+- **Uso de Peça → Baixa de Estoque:** Consumir um item em uma OS diminui a quantidade em mãos na quantidade usada e consome a reserva dele. A linha na OS e a baixa são gravadas juntas, na mesma transação (ADR-0024).
+- **Peça Não Utilizada → Abdicação da Reserva:** Uma peça reservada e não usada volta à disponibilidade, sem mudar a quantidade em mãos.
+- **Decisão de Uso Somente na Execução:** Cada peça/insumo da OS é utilizada ou liberada só com a OS "Em Execução", e uma única vez.
 - **Nome de Peça/Insumo Único:** Dois itens não podem ter o mesmo nome, mesmo com maiúsculas diferentes.
 - **Itens por Unidade Só em Quantidades Inteiras:** Um item controlado por unidade não aceita quantidades fracionadas (não existe 1,5 filtro de óleo). Litro, quilograma e metro aceitam até 3 casas decimais.
 - **Unidade de Medida Travada com Saldo:** A unidade de medida de um item só muda quando ele não tem quantidade em mãos nem reservada; senão o saldo perderia o sentido (10 litros virariam 10 quilos).

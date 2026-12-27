@@ -25,6 +25,9 @@ import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemReservationReleased;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemUsed;
+import com.techchallenge.autorepair.core.domain.events.StockDeducted;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
@@ -260,18 +263,81 @@ class ServiceOrderTransactionsIntegrationTest {
 
 	}
 
+	/** Uso ou não da peça: a linha na OS e a baixa ou a liberação no estoque (issue #42, ADR-0009). */
+	@Nested
+	class DecideInventoryItemUsage {
+
+		@BeforeEach
+		void orderInProgress() throws Exception {
+			startTheExecution();
+		}
+
+		@Test
+		void shouldNotDeductTheStockWhenTheUsageFailsAfterSavingTheOrder() throws Exception {
+			failRightAfterSavingTheOrder();
+
+			useOil().andExpect(status().isInternalServerError())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+			// O estado ficou íntegro: o mecânico consegue registrar o uso de novo
+			reset(serviceOrderService);
+			useOil().andExpect(status().isOk());
+			expectStock(8, 0);
+			// Só agora os fatos do uso são publicados, com a sobra da reserva liberada (ADR-0031)
+			assertThat(applicationEvents.stream(PublishedDomainEvent.class))
+				.<Class<?>>extracting(published -> published.getEvent().getClass())
+				.containsExactly(InventoryItemUsed.class, StockDeducted.class, InventoryItemReservationReleased.class);
+		}
+
+		@Test
+		void shouldNotDeductTheStockWhenAnotherOperationChangedTheOrder() throws Exception {
+			changeTheOrderConcurrentlyBeforeSavingIt();
+
+			useOil().andExpect(status().isConflict())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+		}
+
+		@Test
+		void shouldKeepTheReservationWhenTheReleaseFailsAfterSavingTheOrder() throws Exception {
+			failRightAfterSavingTheOrder();
+
+			releaseOil().andExpect(status().isInternalServerError())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+		}
+
+		@Test
+		void shouldKeepTheReservationWhenAnotherOperationChangedTheOrder() throws Exception {
+			changeTheOrderConcurrentlyBeforeSavingIt();
+
+			releaseOil().andExpect(status().isConflict())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+		}
+
+		private ResultActions useOil() throws Exception {
+			return asMechanic(post(PATH + "/" + orderId + "/inventory-items/" + oilId + "/use"),
+					"{\"quantity\": 2}");
+		}
+
+		private ResultActions releaseOil() throws Exception {
+			return asMechanic(post(PATH + "/" + orderId + "/inventory-items/" + oilId + "/release"), null);
+		}
+
+	}
+
 	/** Fim da execução: a liberação das reservas não usadas e a OS finalizada (ADR-0028). */
 	@Nested
 	class FinishExecution {
 
 		@BeforeEach
 		void orderInProgress() throws Exception {
-			String decisionToken = finishTheDiagnosis();
-			mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", "APPROVED"))
-				.andExpect(status().isSeeOther());
-			asMechanic(post(PATH + "/" + orderId + "/execution/start"), null).andExpect(status().isOk());
-			clearInvocations(mailSender);
-			applicationEvents.clear();
+			startTheExecution();
 		}
 
 		@Test
@@ -298,16 +364,16 @@ class ServiceOrderTransactionsIntegrationTest {
 			return asMechanic(post(PATH + "/" + orderId + "/execution/finish"), null);
 		}
 
-		private void expectNothingChangedInProgress() throws Exception {
-			expectStock(10, 2.5);
-			ServiceOrder order = order();
-			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.IN_PROGRESS);
-			assertThat(order.getExecutionFinishedAt()).isNull();
-			assertThat(order.getInventoryItems()).singleElement()
-				.satisfies(line -> assertThat(line.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED));
-			expectNoEmailAndNoDomainEvent();
-		}
+	}
 
+	private void expectNothingChangedInProgress() throws Exception {
+		expectStock(10, 2.5);
+		ServiceOrder order = order();
+		assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.IN_PROGRESS);
+		assertThat(order.getExecutionFinishedAt()).isNull();
+		assertThat(order.getInventoryItems()).singleElement()
+			.satisfies(line -> assertThat(line.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED));
+		expectNoEmailAndNoDomainEvent();
 	}
 
 	/**
@@ -358,6 +424,16 @@ class ServiceOrderTransactionsIntegrationTest {
 		Matcher link = APPROVE_LINK.matcher(quoteEmail.getValue().getText());
 		assertThat(link.find()).isTrue();
 		return link.group(1);
+	}
+
+	/** Leva a OS a em execução, com o orçamento aprovado, e esquece os e-mails e eventos até aqui. */
+	private void startTheExecution() throws Exception {
+		String decisionToken = finishTheDiagnosis();
+		mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", "APPROVED"))
+			.andExpect(status().isSeeOther());
+		asMechanic(post(PATH + "/" + orderId + "/execution/start"), null).andExpect(status().isOk());
+		clearInvocations(mailSender);
+		applicationEvents.clear();
 	}
 
 	private ServiceOrder order() {

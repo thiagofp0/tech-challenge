@@ -20,9 +20,11 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVeh
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.UseInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
@@ -43,12 +45,14 @@ import com.techchallenge.autorepair.core.domain.events.ExecutionFinished;
 import com.techchallenge.autorepair.core.domain.events.ExecutionStarted;
 import com.techchallenge.autorepair.core.domain.events.InventoryItemReservationReleased;
 import com.techchallenge.autorepair.core.domain.events.InventoryItemReserved;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemUsed;
 import com.techchallenge.autorepair.core.domain.events.QuoteApproved;
 import com.techchallenge.autorepair.core.domain.events.QuoteGenerated;
 import com.techchallenge.autorepair.core.domain.events.QuoteRejected;
 import com.techchallenge.autorepair.core.domain.events.RequestedRepairJobAdded;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderOpened;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged;
+import com.techchallenge.autorepair.core.domain.events.StockDeducted;
 import com.techchallenge.autorepair.core.domain.events.UnrequestedRepairJobAdded;
 import com.techchallenge.autorepair.core.domain.events.VehicleDelivered;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
@@ -68,7 +72,8 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * ordem de serviço", que leva a OS ao status {@code RECEIVED}) e a inclusão dos serviços
  * solicitados e não solicitados pelo cliente e das peças/insumos, que inicia o diagnóstico
  * (ADR-0022), o fim do diagnóstico, que gera o orçamento, a decisão do cliente sobre o
- * orçamento, o início e o fim da execução e a entrega do veículo. Cada comando leva a OS
+ * orçamento, o início e o fim da execução, com o uso ou não de cada peça/insumo reservada, e
+ * a entrega do veículo. Cada comando leva a OS
  * ao status seguinte da máquina de estados (ADR-0006) e recusa os status de onde ela não
  * pode partir ({@link ServiceOrderAction}) com uma
  * {@link InvalidServiceOrderTransitionException}, que diz a ação tentada e o status atual.
@@ -96,6 +101,11 @@ public class ServiceOrderApplication {
 	static final String REPAIR_JOB_ALREADY_ADDED_MESSAGE = "O serviço já está na OS.";
 	static final String INVENTORY_ITEM_NOT_FOUND_MESSAGE = "Peça/insumo não encontrada.";
 	static final String INSUFFICIENT_STOCK_MESSAGE = "Estoque insuficiente da peça/insumo. Quantidade disponível: ";
+	static final String INVENTORY_ITEM_NOT_ON_ORDER_MESSAGE = "A peça/insumo não está nesta OS.";
+	static final String INVENTORY_ITEM_ALREADY_USED_MESSAGE = "A peça/insumo já foi utilizada nesta OS.";
+	static final String RESERVATION_ALREADY_RELEASED_MESSAGE = "A reserva da peça/insumo nesta OS já foi liberada.";
+	static final String USED_MORE_THAN_RESERVED_MESSAGE = "A quantidade usada não pode ser maior que a reservada para "
+			+ "a OS. Quantidade reservada: ";
 	static final String SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente da OS não encontrado.";
 	static final String SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE = "Veículo da OS não encontrado.";
 	static final String INVALID_DECISION_LINK_MESSAGE = "Link de decisão inválido.";
@@ -254,8 +264,7 @@ public class ServiceOrderApplication {
 			throw new DomainException(UnitOfMeasure.WHOLE_QUANTITIES_ONLY_MESSAGE);
 		}
 		if (item.getAvailableQuantity().isLessThan(quantity)) {
-			throw new DomainException(INSUFFICIENT_STOCK_MESSAGE
-					+ item.getAvailableQuantity().value().stripTrailingZeros().toPlainString() + ".");
+			throw new DomainException(INSUFFICIENT_STOCK_MESSAGE + describe(item.getAvailableQuantity()) + ".");
 		}
 		Instant now = clock.instant();
 		List<ServiceOrderInventoryItem> inventoryItems = reserveOnOrder(order.getInventoryItems(), item, quantity, now);
@@ -414,6 +423,69 @@ public class ServiceOrderApplication {
 	}
 
 	/**
+	 * "Utiliza peça/insumo na OS" (fluxo 3.1) → evento "Utilizou peça/insumo em OS" →
+	 * política "Quando uma peça/insumo é utilizada em uma OS, diminui-se a quantidade
+	 * utilizada do item no estoque" → evento "Diminuiu x unidades da peça/insumo no
+	 * estoque". Só durante a execução, e uma única vez para cada peça/insumo da OS.
+	 * <p>
+	 * A linha vira {@code USED} com a quantidade de fato usada, no máximo a reservada. No
+	 * estoque, a quantidade em mãos diminui na usada e a reserva da linha é consumida
+	 * inteira (ADR-0009): num uso parcial, a sobra volta ao disponível, com o evento da
+	 * liberação dela. O orçamento, já aprovado, e o status da OS não mudam.
+	 * <p>
+	 * A OS e o estoque são dois agregados gravados na mesma transação (ADR-0024): um uso sem
+	 * a baixa, ou o contrário, deixaria o estoque errado.
+	 */
+	public ServiceOrder useInventoryItem(UseInventoryItemCommand command) {
+		ServiceOrder order = findExisting(command.serviceOrderId());
+		requireAllowed(order, ServiceOrderAction.USE_INVENTORY_ITEM);
+		ServiceOrderInventoryItem line = findReservedLine(order, command.inventoryItemId());
+		InventoryItem item = findStockOf(line);
+		Quantity used = command.quantity();
+		if (!item.getUnitOfMeasure().accepts(used)) {
+			throw new DomainException(UnitOfMeasure.WHOLE_QUANTITIES_ONLY_MESSAGE);
+		}
+		if (line.getReservedQuantity().isLessThan(used)) {
+			throw new DomainException(
+					USED_MORE_THAN_RESERVED_MESSAGE + describe(line.getReservedQuantity()) + ".");
+		}
+		Instant now = clock.instant();
+		ServiceOrder withUsage = withResolvedLine(order, ServiceOrderAction.USE_INVENTORY_ITEM,
+				resolved(line, InventoryItemUsageStatus.USED, used, now), now, command.employeeId());
+		ServiceOrder saved = saveWithStock(withUsage, List.of(withoutReservation(item, line, used)));
+		List<DomainEvent> events = new ArrayList<>();
+		events.add(new InventoryItemUsed(order.getId(), item.getId(), used, command.employeeId(), now));
+		events.add(new StockDeducted(item.getId(), order.getId(), used, now));
+		Quantity leftover = line.getReservedQuantity().minus(used);
+		if (!leftover.isZero()) {
+			events.add(new InventoryItemReservationReleased(order.getId(), item.getId(), leftover, now));
+		}
+		domainEventService.publish(events);
+		return saved;
+	}
+
+	/**
+	 * "Não Utiliza peça/insumo na OS" (fluxo 3.1) → evento "Abdicou da reserva da
+	 * peça/insumo". Só durante a execução, para uma peça/insumo ainda reservada na OS. A
+	 * linha vira {@code RELEASED} e a reserva volta ao disponível, sem mudar a quantidade em
+	 * mãos (ADR-0009). O status da OS não muda. Como no uso, a OS e o estoque são gravados na
+	 * mesma transação (ADR-0024).
+	 */
+	public ServiceOrder releaseInventoryItemReservation(ReleaseInventoryItemReservationCommand command) {
+		ServiceOrder order = findExisting(command.serviceOrderId());
+		requireAllowed(order, ServiceOrderAction.RELEASE_INVENTORY_ITEM_RESERVATION);
+		ServiceOrderInventoryItem line = findReservedLine(order, command.inventoryItemId());
+		InventoryItem stockReleased = releaseReservation(line);
+		Instant now = clock.instant();
+		ServiceOrder withRelease = withResolvedLine(order, ServiceOrderAction.RELEASE_INVENTORY_ITEM_RESERVATION,
+				resolved(line, InventoryItemUsageStatus.RELEASED, null, now), now, command.employeeId());
+		ServiceOrder saved = saveWithStock(withRelease, List.of(stockReleased));
+		domainEventService.publish(List.of(new InventoryItemReservationReleased(order.getId(),
+				line.getInventoryItemId(), line.getReservedQuantity(), now)));
+		return saved;
+	}
+
+	/**
 	 * "Finaliza o serviço no veículo" (fluxo 1.7) → evento "Serviço finalizado" → política
 	 * "Quando o serviço é finalizado no sistema, o status da OS muda para Finalizada". Só
 	 * uma OS em execução pode ser finalizada. O fim da execução e a finalização são o mesmo
@@ -501,11 +573,40 @@ public class ServiceOrderApplication {
 	private static List<ServiceOrderInventoryItem> releasePendingReservations(ServiceOrder order, Instant now) {
 		return order.getInventoryItems()
 			.stream()
-			.map(line -> !line.isReserved() ? line
-					: new ServiceOrderInventoryItem(line.getId(), line.getInventoryItemId(), line.getName(),
-							line.getUnitPrice(), line.getReservedQuantity(), null, InventoryItemUsageStatus.RELEASED,
-							line.getAddedAt(), now))
+			.map(line -> line.isReserved() ? resolved(line, InventoryItemUsageStatus.RELEASED, null, now) : line)
 			.toList();
+	}
+
+	/** A linha da OS com a decisão de uso tomada agora: utilizada, com a quantidade usada, ou liberada. */
+	private static ServiceOrderInventoryItem resolved(ServiceOrderInventoryItem line,
+			InventoryItemUsageStatus usageStatus, Quantity usedQuantity, Instant now) {
+		return new ServiceOrderInventoryItem(line.getId(), line.getInventoryItemId(), line.getName(),
+				line.getUnitPrice(), line.getReservedQuantity(), usedQuantity, usageStatus, line.getAddedAt(), now);
+	}
+
+	/** A OS em execução com a linha resolvida no lugar da reservada; o resto não muda. */
+	private static ServiceOrder withResolvedLine(ServiceOrder order, ServiceOrderAction action,
+			ServiceOrderInventoryItem resolvedLine, Instant now, UUID employeeId) {
+		List<ServiceOrderInventoryItem> inventoryItems = order.getInventoryItems()
+			.stream()
+			.map(line -> line.equals(resolvedLine) ? resolvedLine : line)
+			.toList();
+		return nextState(order, action.getResultingStatus(), inventoryItems, order.getQuote().orElseThrow(),
+				order.getExecutionStartedAt(), null, null, null, now, employeeId);
+	}
+
+	/** A linha da peça/insumo na OS, que ainda aguarda a decisão de uso; cada uma é decidida uma só vez. */
+	private static ServiceOrderInventoryItem findReservedLine(ServiceOrder order, UUID inventoryItemId) {
+		ServiceOrderInventoryItem line = order.getInventoryItems()
+			.stream()
+			.filter(candidate -> candidate.getInventoryItemId().equals(inventoryItemId))
+			.findFirst()
+			.orElseThrow(() -> new NotFoundException(INVENTORY_ITEM_NOT_ON_ORDER_MESSAGE));
+		return switch (line.getUsageStatus()) {
+			case RESERVED -> line;
+			case USED -> throw new DomainException(INVENTORY_ITEM_ALREADY_USED_MESSAGE);
+			case RELEASED -> throw new DomainException(RESERVATION_ALREADY_RELEASED_MESSAGE);
+		};
 	}
 
 	/** As peças/insumos do estoque sem as reservas pendentes desta OS. */
@@ -519,7 +620,7 @@ public class ServiceOrderApplication {
 
 	/**
 	 * Grava as peças/insumos do estoque e a OS na mesma transação (ADR-0024): uma reserva
-	 * liberada na OS e presa no estoque, ou o contrário, deixaria o disponível errado.
+	 * liberada ou usada na OS e presa no estoque, ou o contrário, deixaria o disponível errado.
 	 */
 	private ServiceOrder saveWithStock(ServiceOrder order, List<InventoryItem> stock) {
 		return transactionService.inTransaction(() -> {
@@ -540,11 +641,28 @@ public class ServiceOrderApplication {
 
 	/** A peça/insumo do estoque sem a reserva desta linha da OS; a quantidade em mãos não muda. */
 	private InventoryItem releaseReservation(ServiceOrderInventoryItem line) {
-		InventoryItem item = inventoryItemService.findInventoryItem(line.getInventoryItemId())
+		return withoutReservation(findStockOf(line), line, Quantity.zero());
+	}
+
+	private InventoryItem findStockOf(ServiceOrderInventoryItem line) {
+		return inventoryItemService.findInventoryItem(line.getInventoryItemId())
 			.orElseThrow(() -> new NotFoundException(INVENTORY_ITEM_NOT_FOUND_MESSAGE));
+	}
+
+	/**
+	 * A peça/insumo do estoque sem a reserva desta linha da OS e com a baixa da quantidade
+	 * usada, zero quando nada foi usado (tabela de operações da ADR-0009).
+	 */
+	private static InventoryItem withoutReservation(InventoryItem item, ServiceOrderInventoryItem line,
+			Quantity used) {
 		return new InventoryItem(item.getId(), item.getName(), item.getDescription(), item.getType(),
-				item.getUnitOfMeasure(), item.getUnitPrice(), item.getOnHandQuantity(),
+				item.getUnitOfMeasure(), item.getUnitPrice(), item.getOnHandQuantity().minus(used),
 				item.getReservedQuantity().minus(line.getReservedQuantity()), item.getVersion());
+	}
+
+	/** A quantidade numa mensagem ao usuário, sem zeros à direita. */
+	private static String describe(Quantity quantity) {
+		return quantity.value().stripTrailingZeros().toPlainString();
 	}
 
 	/** A OS com o orçamento decidido; o resto do diagnóstico não muda e não há execução. */
@@ -692,7 +810,7 @@ public class ServiceOrderApplication {
 				yield status == ServiceOrderStatus.IN_PROGRESS ? EXECUTION_ALREADY_STARTED_HINT
 						: DIAGNOSIS_NOT_FINISHED_HINT;
 			}
-			case FINISH_EXECUTION -> status.isAtOrAfter(ServiceOrderStatus.FINISHED)
+			case USE_INVENTORY_ITEM, RELEASE_INVENTORY_ITEM_RESERVATION, FINISH_EXECUTION -> status.isAtOrAfter(ServiceOrderStatus.FINISHED)
 					? SERVICE_ORDER_ALREADY_FINISHED_HINT : EXECUTION_NOT_STARTED_HINT;
 			case DELIVER_VEHICLE -> status == ServiceOrderStatus.DELIVERED ? VEHICLE_ALREADY_DELIVERED_HINT
 					: SERVICE_ORDER_NOT_FINISHED_HINT;

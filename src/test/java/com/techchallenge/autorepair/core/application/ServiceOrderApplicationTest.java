@@ -35,6 +35,8 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServic
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.UseInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
@@ -57,12 +59,14 @@ import com.techchallenge.autorepair.core.domain.events.ExecutionFinished;
 import com.techchallenge.autorepair.core.domain.events.ExecutionStarted;
 import com.techchallenge.autorepair.core.domain.events.InventoryItemReservationReleased;
 import com.techchallenge.autorepair.core.domain.events.InventoryItemReserved;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemUsed;
 import com.techchallenge.autorepair.core.domain.events.QuoteApproved;
 import com.techchallenge.autorepair.core.domain.events.QuoteGenerated;
 import com.techchallenge.autorepair.core.domain.events.QuoteRejected;
 import com.techchallenge.autorepair.core.domain.events.RequestedRepairJobAdded;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderOpened;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged;
+import com.techchallenge.autorepair.core.domain.events.StockDeducted;
 import com.techchallenge.autorepair.core.domain.events.UnrequestedRepairJobAdded;
 import com.techchallenge.autorepair.core.domain.events.VehicleDelivered;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
@@ -1150,6 +1154,262 @@ class ServiceOrderApplicationTest {
 			assertThatThrownBy(() -> application.startExecution(new StartExecutionCommand(unknown, EMPLOYEE_ID)))
 				.isInstanceOf(NotFoundException.class)
 				.hasMessage("Ordem de serviço não encontrada.");
+		}
+
+	}
+
+	/** A decisão de uso de cada peça/insumo reservada, durante a execução (fluxo 3.1, ADR-0009). */
+	@Nested
+	class DecideInventoryItemUsage {
+
+		private ServiceOrder inProgress;
+		private ServiceOrderInventoryItem oil;
+		private ServiceOrderInventoryItem filter;
+
+		/** OS em execução com 4,5 litros de óleo e 2 filtros reservados. */
+		@BeforeEach
+		void setUp() {
+			givenTheClockIsAfterEveryMilestone();
+			oil = ServiceOrderTestBuilder.reservedItem("Óleo 5W30", "45.50", "4.5");
+			filter = ServiceOrderTestBuilder.reservedItem("Filtro", "30", "2");
+			givenTheItemsOfTheOrder(oil, filter);
+		}
+
+		private void givenTheItemsOfTheOrder(ServiceOrderInventoryItem... items) {
+			inProgress = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_PROGRESS)
+				.inventoryItems(List.of(items))
+				.version(6L)
+				.build();
+			lenient().when(serviceOrderService.findServiceOrder(inProgress.getId()))
+				.thenReturn(Optional.of(inProgress));
+		}
+
+		/** O estoque da linha: 10 em mãos, 6 reservados (contando os desta OS). */
+		private void givenTheStockOf(ServiceOrderInventoryItem line, UnitOfMeasure unit) {
+			InventoryItem stock = new InventoryItem(line.getInventoryItemId(), line.getName(), null,
+					InventoryItemType.PART, unit, line.getUnitPrice(), Quantity.of(10), Quantity.of(6), 3L);
+			when(inventoryItemService.findInventoryItem(stock.getId())).thenReturn(Optional.of(stock));
+		}
+
+		private void givenTheSavesSucceed() {
+			when(transactionService.inTransaction(any()))
+				.thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
+			when(serviceOrderService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+			when(inventoryItemService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+		}
+
+		private ServiceOrder use(ServiceOrderInventoryItem line, String quantity) {
+			return application.useInventoryItem(new UseInventoryItemCommand(inProgress.getId(),
+					line.getInventoryItemId(), Quantity.of(new BigDecimal(quantity)), EMPLOYEE_ID));
+		}
+
+		private ServiceOrder release(ServiceOrderInventoryItem line) {
+			return application.releaseInventoryItemReservation(new ReleaseInventoryItemReservationCommand(
+					inProgress.getId(), line.getInventoryItemId(), EMPLOYEE_ID));
+		}
+
+		private void assertStockSaved(String onHand, String reserved) {
+			ArgumentCaptor<InventoryItem> saved = ArgumentCaptor.forClass(InventoryItem.class);
+			verify(inventoryItemService).save(saved.capture());
+			assertThat(saved.getValue().getOnHandQuantity()).isEqualTo(Quantity.of(new BigDecimal(onHand)));
+			assertThat(saved.getValue().getReservedQuantity()).isEqualTo(Quantity.of(new BigDecimal(reserved)));
+			assertThat(saved.getValue().getVersion()).isEqualTo(3L);
+		}
+
+		/** Só a linha decidida muda; a OS continua em execução, com o mesmo orçamento e histórico. */
+		private void assertOnlyTheOilLineChanged(ServiceOrder order) {
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.IN_PROGRESS);
+			assertThat(order.getExecutionStartedAt()).isEqualTo(inProgress.getExecutionStartedAt());
+			assertThat(order.getQuote()).isEqualTo(inProgress.getQuote());
+			assertThat(order.getStatusHistory()).isEqualTo(inProgress.getStatusHistory());
+			assertThat(order.getVersion()).isEqualTo(6L);
+			assertThat(order.getInventoryItems()).hasSize(2);
+			assertThat(order.getInventoryItems().getLast()).isSameAs(filter);
+			ServiceOrderInventoryItem decided = order.getInventoryItems().getFirst();
+			assertThat(decided.getId()).isEqualTo(oil.getId());
+			assertThat(decided.getUnitPrice()).isEqualTo(oil.getUnitPrice());
+			assertThat(decided.getReservedQuantity()).isEqualTo(oil.getReservedQuantity());
+			assertThat(decided.getResolvedAt()).isEqualTo(LATER);
+		}
+
+		private void assertNothingSavedNorPublished() {
+			verifyNoInteractions(transactionService, domainEventService);
+			verify(serviceOrderService, never()).save(any());
+			verify(inventoryItemService, never()).save(any());
+		}
+
+		@Test
+		void shouldUseTheWholeReservationAndDeductItFromTheStock() {
+			givenTheStockOf(oil, UnitOfMeasure.LITER);
+			givenTheSavesSucceed();
+
+			ServiceOrder order = use(oil, "4.5");
+
+			assertOnlyTheOilLineChanged(order);
+			assertThat(order.getInventoryItems().getFirst().getUsageStatus()).isEqualTo(InventoryItemUsageStatus.USED);
+			assertThat(order.getInventoryItems().getFirst().getUsedQuantity())
+				.isEqualTo(Quantity.of(new BigDecimal("4.5")));
+			assertStockSaved("5.5", "1.5");
+			assertThat(publishedEvents()).containsExactly(
+					new InventoryItemUsed(order.getId(), oil.getInventoryItemId(), Quantity.of(new BigDecimal("4.5")),
+							EMPLOYEE_ID, LATER),
+					new StockDeducted(oil.getInventoryItemId(), order.getId(), Quantity.of(new BigDecimal("4.5")),
+							LATER));
+		}
+
+		@Test
+		void shouldDeductOnlyTheUsedQuantityAndReleaseTheLeftover() {
+			givenTheStockOf(oil, UnitOfMeasure.LITER);
+			givenTheSavesSucceed();
+
+			ServiceOrder order = use(oil, "4");
+
+			assertOnlyTheOilLineChanged(order);
+			assertThat(order.getInventoryItems().getFirst().getUsedQuantity()).isEqualTo(Quantity.of(4));
+			// 10 − 4 em mãos; 6 − 4,5 reservados: o 0,5 que sobrou volta ao disponível
+			assertStockSaved("6", "1.5");
+			assertThat(publishedEvents()).containsExactly(
+					new InventoryItemUsed(order.getId(), oil.getInventoryItemId(), Quantity.of(4), EMPLOYEE_ID, LATER),
+					new StockDeducted(oil.getInventoryItemId(), order.getId(), Quantity.of(4), LATER),
+					new InventoryItemReservationReleased(order.getId(), oil.getInventoryItemId(),
+							Quantity.of(new BigDecimal("0.5")), LATER));
+		}
+
+		@Test
+		void shouldReleaseTheReservationOfAnItemThatIsNotUsedKeepingTheStockOnHand() {
+			givenTheStockOf(oil, UnitOfMeasure.LITER);
+			givenTheSavesSucceed();
+
+			ServiceOrder order = release(oil);
+
+			assertOnlyTheOilLineChanged(order);
+			assertThat(order.getInventoryItems().getFirst().getUsageStatus())
+				.isEqualTo(InventoryItemUsageStatus.RELEASED);
+			assertThat(order.getInventoryItems().getFirst().getUsedQuantity()).isNull();
+			assertStockSaved("10", "1.5");
+			assertThat(publishedEvents()).containsExactly(new InventoryItemReservationReleased(order.getId(),
+					oil.getInventoryItemId(), oil.getReservedQuantity(), LATER));
+		}
+
+		@Test
+		void shouldSaveTheOrderAndTheStockInTheSameTransactionBeforePublishing() {
+			givenTheStockOf(oil, UnitOfMeasure.LITER);
+			// A transação não executa o trabalho: nada pode ser gravado fora dela
+			when(transactionService.inTransaction(any())).thenReturn(inProgress);
+
+			use(oil, "4.5");
+
+			verify(serviceOrderService, never()).save(any());
+			verify(inventoryItemService, never()).save(any());
+			InOrder inOrder = inOrder(transactionService, domainEventService);
+			inOrder.verify(transactionService).inTransaction(any());
+			inOrder.verify(domainEventService).publish(any());
+		}
+
+		@Test
+		void shouldNotPublishWhenTheTransactionFails() {
+			givenTheStockOf(oil, UnitOfMeasure.LITER);
+			when(transactionService.inTransaction(any())).thenThrow(new IllegalStateException("conflito"));
+
+			assertThatThrownBy(() -> use(oil, "4.5")).isInstanceOf(IllegalStateException.class);
+			assertThatThrownBy(() -> release(oil)).isInstanceOf(IllegalStateException.class);
+
+			verifyNoInteractions(domainEventService);
+		}
+
+		@Test
+		void shouldNotUseMoreThanIsReservedForTheOrder() {
+			givenTheStockOf(oil, UnitOfMeasure.LITER);
+
+			assertThatThrownBy(() -> use(oil, "4.501")).isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade usada não pode ser maior que a reservada para a OS. "
+						+ "Quantidade reservada: 4.5.");
+			assertNothingSavedNorPublished();
+		}
+
+		@Test
+		void shouldNotUseAFractionOfAnItemControlledByUnit() {
+			givenTheStockOf(filter, UnitOfMeasure.UNIT);
+
+			assertThatThrownBy(() -> use(filter, "1.5")).isInstanceOf(DomainException.class)
+				.hasMessage(UnitOfMeasure.WHOLE_QUANTITIES_ONLY_MESSAGE);
+			assertNothingSavedNorPublished();
+		}
+
+		@Test
+		void shouldDecideTheUsageOfEachItemOnlyOnce() {
+			ServiceOrderInventoryItem used = ServiceOrderTestBuilder.usedItem(oil);
+			ServiceOrderInventoryItem released = ServiceOrderTestBuilder.releasedItem(filter);
+			givenTheItemsOfTheOrder(used, released);
+
+			for (ThrowingCallable again : List.<ThrowingCallable>of(() -> use(used, "1"), () -> release(used))) {
+				assertThatThrownBy(again).isInstanceOf(DomainException.class)
+					.hasMessage("A peça/insumo já foi utilizada nesta OS.");
+			}
+			for (ThrowingCallable again : List.<ThrowingCallable>of(() -> use(released, "1"),
+					() -> release(released))) {
+				assertThatThrownBy(again).isInstanceOf(DomainException.class)
+					.hasMessage("A reserva da peça/insumo nesta OS já foi liberada.");
+			}
+			assertNothingSavedNorPublished();
+		}
+
+		@Test
+		void shouldNotDecideTheUsageOfAnItemThatIsNotOnTheOrder() {
+			ServiceOrderInventoryItem other = ServiceOrderTestBuilder.reservedItem("Correia", "90", "1");
+
+			for (ThrowingCallable decision : List.<ThrowingCallable>of(() -> use(other, "1"), () -> release(other))) {
+				assertThatThrownBy(decision).isInstanceOf(NotFoundException.class)
+					.hasMessage("A peça/insumo não está nesta OS.");
+			}
+			assertNothingSavedNorPublished();
+		}
+
+		@Test
+		void shouldNotDecideTheUsageOfAnItemMissingFromTheStock() {
+			when(inventoryItemService.findInventoryItem(oil.getInventoryItemId())).thenReturn(Optional.empty());
+
+			for (ThrowingCallable decision : List.<ThrowingCallable>of(() -> use(oil, "1"), () -> release(oil))) {
+				assertThatThrownBy(decision).isInstanceOf(NotFoundException.class)
+					.hasMessage("Peça/insumo não encontrada.");
+			}
+			assertNothingSavedNorPublished();
+		}
+
+		@Test
+		void shouldNotDecideTheUsageOnAnUnknownOrder() {
+			UUID unknown = UUID.randomUUID();
+			when(serviceOrderService.findServiceOrder(unknown)).thenReturn(Optional.empty());
+
+			assertThatThrownBy(() -> application.useInventoryItem(
+					new UseInventoryItemCommand(unknown, oil.getInventoryItemId(), Quantity.of(1), EMPLOYEE_ID)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Ordem de serviço não encontrada.");
+			assertThatThrownBy(() -> application.releaseInventoryItemReservation(
+					new ReleaseInventoryItemReservationCommand(unknown, oil.getInventoryItemId(), EMPLOYEE_ID)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Ordem de serviço não encontrada.");
+			assertNothingSavedNorPublished();
+		}
+
+		@ParameterizedTest
+		@CsvSource({ "IN_DIAGNOSIS, A execução ainda não foi iniciada.",
+				"AWAITING_APPROVAL, A execução ainda não foi iniciada.", "FINISHED, A OS já foi finalizada.",
+				"DELIVERED, A OS já foi finalizada." })
+		void shouldDecideTheUsageOnlyDuringTheExecution(ServiceOrderStatus status, String hint) {
+			ServiceOrder order = ServiceOrderTestBuilder.inStatus(status).build();
+			givenTheOrder(order);
+			UUID itemId = order.getInventoryItems().getFirst().getInventoryItemId();
+
+			assertInvalidTransition(
+					() -> application.useInventoryItem(
+							new UseInventoryItemCommand(order.getId(), itemId, Quantity.of(1), EMPLOYEE_ID)),
+					status, ServiceOrderAction.USE_INVENTORY_ITEM, hint);
+			assertInvalidTransition(
+					() -> application.releaseInventoryItemReservation(
+							new ReleaseInventoryItemReservationCommand(order.getId(), itemId, EMPLOYEE_ID)),
+					status, ServiceOrderAction.RELEASE_INVENTORY_ITEM_RESERVATION, hint);
+			assertNothingSavedNorPublished();
 		}
 
 	}

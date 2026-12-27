@@ -179,6 +179,62 @@ class ServiceOrderCommandsTest {
 
 	}
 
+	/** A decisão de uso de uma peça/insumo reservada: utilizar ou liberar a reserva. */
+	@Nested
+	class DecideInventoryItemUsage {
+
+		private static final UUID INVENTORY_ITEM_ID = UUID.randomUUID();
+
+		@Test
+		void shouldKeepTheOrderTheItemTheUsedQuantityAndTheEmployee() {
+			UseInventoryItemCommand command = new UseInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID,
+					Quantity.of(new BigDecimal("4.5")), EMPLOYEE_ID);
+
+			assertThat(command.serviceOrderId()).isEqualTo(ORDER_ID);
+			assertThat(command.inventoryItemId()).isEqualTo(INVENTORY_ITEM_ID);
+			assertThat(command.quantity()).isEqualTo(Quantity.of(new BigDecimal("4.5")));
+			assertThat(command.employeeId()).isEqualTo(EMPLOYEE_ID);
+		}
+
+		@Test
+		void shouldRequireAUsedQuantityGreaterThanZero() {
+			for (Quantity invalid : new Quantity[] { null, Quantity.zero() }) {
+				assertThatThrownBy(
+						() -> new UseInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, invalid, EMPLOYEE_ID))
+					.isInstanceOf(DomainException.class)
+					.hasMessage("A quantidade usada da peça/insumo deve ser maior que zero.");
+			}
+		}
+
+		@Test
+		void shouldRequireTheIdsToUseTheItem() {
+			Quantity one = Quantity.of(1);
+			assertThatThrownBy(() -> new UseInventoryItemCommand(null, INVENTORY_ITEM_ID, one, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+			assertThatThrownBy(() -> new UseInventoryItemCommand(ORDER_ID, null, one, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A peça/insumo do estoque é obrigatória.");
+			assertThatThrownBy(() -> new UseInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, one, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
+		}
+
+		@Test
+		void shouldRequireTheIdsToReleaseTheReservation() {
+			assertThatThrownBy(() -> new ReleaseInventoryItemReservationCommand(null, INVENTORY_ITEM_ID, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+			assertThatThrownBy(() -> new ReleaseInventoryItemReservationCommand(ORDER_ID, null, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A peça/insumo do estoque é obrigatória.");
+			assertThatThrownBy(() -> new ReleaseInventoryItemReservationCommand(ORDER_ID, INVENTORY_ITEM_ID, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
+		}
+
+	}
+
 	/**
 	 * Os comandos que só movem a OS pelo fluxo: fim do diagnóstico, início e fim da
 	 * execução e entrega. Todos levam a OS e o funcionário que fica no histórico.

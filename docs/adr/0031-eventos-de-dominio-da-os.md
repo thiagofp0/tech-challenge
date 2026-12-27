@@ -43,7 +43,8 @@ Adotaremos a opção 1, com **só os efeitos externos** reagindo aos eventos.
 
 - Os eventos são `record`s em `core/domain/events`, com o nome do board no passado:
   `ServiceOrderOpened`, `RequestedRepairJobAdded`, `UnrequestedRepairJobAdded`,
-  `InventoryItemReserved`, `InventoryItemReservationReleased`, `DiagnosisFinished`,
+  `InventoryItemReserved`, `InventoryItemReservationReleased`, `InventoryItemUsed`,
+  `StockDeducted` (os dois da issue #42; o agregado do segundo é a peça/insumo), `DiagnosisFinished`,
   `QuoteGenerated`, `QuoteApproved`, `QuoteRejected`, `ExecutionStarted`,
   `ExecutionFinished`, `VehicleDelivered` e `ServiceOrderStatusChanged` ("Status da OS
   alterado para X"). Todos implementam `DomainEvent` (`core/domain/base/events`): o id
@@ -79,8 +80,8 @@ Adotaremos a opção 1, com **só os efeitos externos** reagindo aos eventos.
   são lidos depois do commit, então o comando não falha mais com 404 quando eles somem
   (o e-mail só não sai).
 - **Ações decorrentes:** um evento novo do board vira um `record` em
-  `core/domain/events` publicado pelo comando que o causa (a #42, uso da peça, publica
-  os seus); se a entrega precisar ser garantida, revisar esta ADR para usar uma tabela
+  `core/domain/events` publicado pelo comando que o causa (como fez a #42, uso
+  da peça); se a entrega precisar ser garantida, revisar esta ADR para usar uma tabela
   de eventos (outbox).
 
 ## Referências

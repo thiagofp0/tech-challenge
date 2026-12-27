@@ -11,6 +11,7 @@ import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.UseInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
@@ -258,6 +259,57 @@ public class ServiceOrderController {
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
 		return ServiceOrderMapper.toResponse(serviceOrderApplication
 			.startExecution(ServiceOrderMapper.toStartExecutionCommand(id, employeeId(jwt))));
+	}
+
+	@PostMapping("/{id}/inventory-items/{inventoryItemId}/use")
+	@Operation(summary = "Registra o uso de uma peça ou insumo reservado para a OS, com a baixa no estoque",
+			description = "Só numa OS IN_PROGRESS, uma única vez para cada item. A quantidade em mãos do item diminui "
+					+ "na quantidade usada, e a reserva da OS é consumida inteira: se foi usado menos que o reservado, "
+					+ "a sobra volta ao disponível (ADR-0009). O orçamento e o status da OS não mudam. A OS e o estoque "
+					+ "são gravados na mesma transação (ADR-0024).")
+	@ApiResponse(responseCode = "200", description = "Uso registrado; devolve a OS com o item USED.")
+	@ApiResponse(responseCode = "400", description = "Quantidade ausente ou inválida.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = "OS não encontrada ou peça/insumo que não está nela.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "A OS ou o item foi alterado por outra operação ao mesmo tempo.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422",
+			description = "Execução ainda não iniciada, OS já finalizada, item já utilizado ou liberado, quantidade "
+					+ "maior que a reservada ou fracionada de um item controlado por unidade."
+					+ INVALID_TRANSITION_NOTE,
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel useInventoryItem(@PathVariable UUID id, @PathVariable UUID inventoryItemId,
+			@Valid @RequestBody UseInventoryItemRequestModel request,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication.useInventoryItem(
+				ServiceOrderMapper.toUseInventoryItemCommand(id, inventoryItemId, request, employeeId(jwt))));
+	}
+
+	@PostMapping("/{id}/inventory-items/{inventoryItemId}/release")
+	@Operation(summary = "Libera a reserva de uma peça ou insumo que não será utilizado na OS",
+			description = "Só numa OS IN_PROGRESS, para um item ainda reservado. A reserva inteira volta ao disponível "
+					+ "e a quantidade em mãos não muda (ADR-0009). O orçamento e o status da OS não mudam. A OS e o "
+					+ "estoque são gravados na mesma transação (ADR-0024).")
+	@ApiResponse(responseCode = "200", description = "Reserva liberada; devolve a OS com o item RELEASED.")
+	@ApiResponse(responseCode = "404", description = "OS não encontrada ou peça/insumo que não está nela.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = "A OS ou o item foi alterado por outra operação ao mesmo tempo.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422",
+			description = "Execução ainda não iniciada, OS já finalizada ou item já utilizado ou liberado."
+					+ INVALID_TRANSITION_NOTE,
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel releaseInventoryItemReservation(@PathVariable UUID id,
+			@PathVariable UUID inventoryItemId, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication.releaseInventoryItemReservation(
+				ServiceOrderMapper.toReleaseInventoryItemReservationCommand(id, inventoryItemId, employeeId(jwt))));
 	}
 
 	@PostMapping("/{id}/execution/finish")

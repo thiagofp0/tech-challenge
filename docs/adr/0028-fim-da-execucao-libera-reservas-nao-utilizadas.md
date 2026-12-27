@@ -54,8 +54,8 @@ Adotaremos a liberação automática das reservas não utilizadas no fim da exec
 - **Negativas / trade-offs:** se o mecânico esquecer de registrar o uso de uma peça, ela
   é liberada e o estoque em mãos fica maior que o real até um ajuste. Uma peça usada
   precisa ser marcada como usada antes do fim da execução.
-- **Ações decorrentes:** a issue #42 cria o uso e o não uso de cada item em
-  `IN_PROGRESS`, que mudam a linha para `USED` ou `RELEASED` antes do fim da execução;
+- **Ações decorrentes:** a issue #42 criou o uso e o não uso de cada item em
+  `IN_PROGRESS` (`useInventoryItem` e `releaseInventoryItemReservation`), que mudam a linha para `USED` ou `RELEASED` antes do fim da execução;
   a documentação da API e da linguagem ubíqua avisa que o fim da execução libera o que
   continua reservado.
 

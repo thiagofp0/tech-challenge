@@ -872,6 +872,88 @@ class ServiceOrderControllerIntegrationTest {
 			open(opening("CPF", cpf, plate, null)).andExpect(status().isCreated());
 		}
 
+		/** Entrada (10) → reserva (2,5) → uso parcial (2): baixa do usado, e a sobra volta ao disponível. */
+		@Test
+		void shouldDeductTheUsedQuantityFromTheStockAndKeepItAfterTheExecutionIsFinished() throws Exception {
+			decide("APPROVED");
+			action("execution/start").andExpect(status().isOk());
+			expectStock(10, 2.5);
+
+			use(oilId, "2").andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+				.andExpect(jsonPath("$.inventoryItems[0].usageStatus").value("USED"))
+				.andExpect(jsonPath("$.inventoryItems[0].usedQuantity").value(2.0))
+				.andExpect(jsonPath("$.inventoryItems[0].reservedQuantity").value(2.5))
+				.andExpect(jsonPath("$.inventoryItems[0].resolvedAt", notNullValue()));
+			expectStock(8, 0);
+
+			// A peça já utilizada não muda no fim da execução (ADR-0028)
+			action("execution/finish").andExpect(status().isOk())
+				.andExpect(jsonPath("$.serviceOrder.inventoryItems[0].usageStatus").value("USED"))
+				.andExpect(jsonPath("$.serviceOrder.inventoryItems[0].usedQuantity").value(2.0));
+			expectStock(8, 0);
+		}
+
+		@Test
+		void shouldReleaseTheReservationOfAnItemThatIsNotUsed() throws Exception {
+			decide("APPROVED");
+			action("execution/start").andExpect(status().isOk());
+
+			release(oilId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+				.andExpect(jsonPath("$.inventoryItems[0].usageStatus").value("RELEASED"))
+				.andExpect(jsonPath("$.inventoryItems[0].usedQuantity").doesNotExist());
+			expectStock(10, 0);
+		}
+
+		@Test
+		void shouldDecideTheUsageOfAnItemOnlyOnceAndWithinTheReservation() throws Exception {
+			decide("APPROVED");
+			action("execution/start").andExpect(status().isOk());
+
+			expectBusinessRuleViolation(use(oilId, "2.501"), "A quantidade usada não pode ser maior que a reservada "
+					+ "para a OS. Quantidade reservada: 2.5.");
+			expectStock(10, 2.5);
+
+			use(oilId, "2.5").andExpect(status().isOk());
+			expectBusinessRuleViolation(use(oilId, "1"), "A peça/insumo já foi utilizada nesta OS.");
+			expectBusinessRuleViolation(release(oilId), "A peça/insumo já foi utilizada nesta OS.");
+			expectStock(7.5, 0);
+		}
+
+		@Test
+		void shouldNotDecideTheUsageBeforeTheExecutionStarts() throws Exception {
+			expectInvalidTransition(use(oilId, "1"), "AWAITING_APPROVAL", "USE_INVENTORY_ITEM",
+					"Não é possível utilizar a peça/insumo: a OS está com status \"Aguardando aprovação\". "
+							+ "A execução ainda não foi iniciada.");
+			expectInvalidTransition(release(oilId), "AWAITING_APPROVAL", "RELEASE_INVENTORY_ITEM_RESERVATION",
+					"Não é possível liberar a reserva da peça/insumo: a OS está com status "
+							+ "\"Aguardando aprovação\". A execução ainda não foi iniciada.");
+			expectStock(10, 2.5);
+		}
+
+		@Test
+		void shouldAnswerNotFoundForAnItemThatIsNotOnTheOrder() throws Exception {
+			decide("APPROVED");
+			action("execution/start").andExpect(status().isOk());
+
+			for (ResultActions result : new ResultActions[] { use(UUID.randomUUID(), "1"),
+					release(UUID.randomUUID()) }) {
+				result.andExpect(status().isNotFound())
+					.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+					.andExpect(jsonPath("$.detail").value("A peça/insumo não está nesta OS."));
+			}
+		}
+
+		@Test
+		void shouldRejectAnInvalidUsedQuantity() throws Exception {
+			for (String quantity : new String[] { "null", "0", "-1", "1.2345" }) {
+				use(oilId, quantity).andExpect(status().isBadRequest())
+					.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+					.andExpect(jsonPath("$.errors[*].field").value(contains("quantity")));
+			}
+		}
+
 		@Test
 		void shouldDeliverTheVehicleOfAnOrderWhoseQuoteWasRejected() throws Exception {
 			decide("REJECTED");
@@ -951,7 +1033,8 @@ class ServiceOrderControllerIntegrationTest {
 
 		@Test
 		void shouldRequireAToken() throws Exception {
-			for (String endpoint : new String[] { "execution/start", "execution/finish", "delivery" }) {
+			for (String endpoint : new String[] { "execution/start", "execution/finish", "delivery",
+					"inventory-items/" + oilId + "/use", "inventory-items/" + oilId + "/release" }) {
 				mockMvc.perform(post(PATH + "/" + orderId + "/" + endpoint))
 					.andExpect(status().isUnauthorized())
 					.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
@@ -962,6 +1045,17 @@ class ServiceOrderControllerIntegrationTest {
 		private void decide(String decision) throws Exception {
 			mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", decision))
 				.andExpect(status().isSeeOther());
+		}
+
+		private ResultActions use(UUID inventoryItemId, String quantity) throws Exception {
+			return mockMvc.perform(post(PATH + "/" + orderId + "/inventory-items/" + inventoryItemId + "/use")
+				.with(mechanicToken())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"quantity\": %s}".formatted(quantity)));
+		}
+
+		private ResultActions release(UUID inventoryItemId) throws Exception {
+			return action("inventory-items/" + inventoryItemId + "/release");
 		}
 
 		private ResultActions action(String endpoint) throws Exception {

@@ -11,8 +11,9 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 /**
  * Evento "Abdicou da reserva da peça/insumo" do Event Storming (ADR-0031). A reserva da
  * peça/insumo na OS foi liberada e a quantidade voltou a ficar disponível, sem mudar a
- * quantidade em mãos: na reprovação do orçamento (ADR-0027) ou no fim da execução,
- * para o que não foi usado (ADR-0028).
+ * quantidade em mãos: quando o mecânico não utiliza a peça/insumo ou usa só parte dela (a
+ * sobra, ADR-0009), na reprovação do orçamento (ADR-0027) ou no fim da execução, para o
+ * que não foi usado (ADR-0028).
  */
 public record InventoryItemReservationReleased(
 		UUID serviceOrderId, UUID inventoryItemId, Quantity quantity, Instant occurredAt)

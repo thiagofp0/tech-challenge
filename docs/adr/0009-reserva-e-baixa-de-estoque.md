@@ -69,13 +69,27 @@ Regras do cadastro, acrescentadas na issue #21 (2026-12-16), sem mudar a decisã
 As regras ficam na `InventoryItemApplication` e no construtor do `InventoryItem`
 ([ADR-0019](0019-entidades-sem-operacoes.md)).
 
+Controle de estoque completo, acrescentado nas issues #41 e #42 (2026-12-27), sem mudar a
+decisão acima:
+
+- **Sem tabela de movimentações:** as entradas, reservas, usos e liberações mudam só as
+  duas quantidades do item; não há histórico de movimentações do estoque. O que aconteceu
+  com cada peça numa OS fica na linha dela (quantidade reservada, usada, situação e
+  data). As entradas de estoque não deixam registro próprio.
+- **Decisão de uso:** só em `IN_PROGRESS` e uma única vez por item da OS, com
+  `POST /service-orders/{id}/inventory-items/{inventoryItemId}/use` (com a quantidade
+  usada) ou `.../release`. O status e o orçamento da OS não mudam.
+- **Uso parcial:** a quantidade usada é maior que zero e no máximo a reservada. A reserva
+  é consumida inteira, então a sobra volta ao disponível no mesmo passo.
+
 ## Consequências
 
 - **Positivas:** o estoque físico só muda quando a peça é de fato usada; o
   disponível reflete o que já está prometido para outras OS; uma reprovação só
   libera reservas, sem estorno.
 - **Negativas / trade-offs:** duas quantidades a manter coerentes; reservas
-  esquecidas prendem estoque se a OS não for encerrada.
+  esquecidas prendem estoque se a OS não for encerrada; sem histórico de movimentações,
+  não dá para auditar quando e por quem cada entrada foi feita.
 - **Ações decorrentes:** controle de concorrência no `InventoryItem` (lock
   otimista com `@Version`) para duas OS reservando a mesma peça ao mesmo tempo;
   restrições `CHECK` no banco (`on_hand >= 0`, `reserved >= 0`,

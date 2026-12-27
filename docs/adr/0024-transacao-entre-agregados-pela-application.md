@@ -74,14 +74,15 @@ Adotaremos a opção 1.
   |---|---|---|---|
   | Fim do diagnóstico | status `AWAITING_APPROVAL`, orçamento e histórico (um agregado) | `save` do repositório (`@Transactional`) | o banco recusa o histórico depois de gravar a OS e o orçamento |
   | Inclusão de peça/insumo | reserva no `InventoryItem` e linha na OS (e o início do diagnóstico, se for o primeiro item) | `TransactionService.inTransaction` | falha logo depois de gravar a OS; outra operação muda a OS antes (409) |
+  | Uso ou não da peça/insumo (issue #42) | linha `USED` e baixa no estoque, ou linha `RELEASED` e reserva liberada | `inTransaction` | idem |
   | Reprovação do orçamento | reservas liberadas no estoque e OS `FINISHED` com o orçamento `REJECTED` | `inTransaction` | idem |
   | Fim da execução | reservas pendentes liberadas no estoque e OS `FINISHED` | `inTransaction` | idem |
 
   Os e-mails ao cliente ficam fora da transação e só saem depois dela (ADR-0026): se a
   gravação falha, nenhum e-mail sai. Quando o teste retira a transação, ele quebra.
-- **Uso da peça com baixa de estoque:** o comando "Utiliza peça/insumo na OS" ainda não
-  existe; é a issue #42, que vai gravar a linha utilizada e a baixa no estoque pelo mesmo
-  `inTransaction`, com um teste no mesmo padrão.
+- **Uso da peça com baixa de estoque (issue #42, 2026-12-27):** os comandos "Utiliza" e
+  "Não Utiliza peça/insumo na OS" gravam a linha da OS e o estoque pelo mesmo
+  `inTransaction`, com testes no mesmo padrão.
 
 ## Referências
 
