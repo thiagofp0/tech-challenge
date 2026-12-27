@@ -45,6 +45,13 @@ public enum ServiceOrderAction {
 	/** "Inicia serviço no sistema" → {@code IN_PROGRESS}; exige também o orçamento aprovado. */
 	START_EXECUTION("iniciar a execução", ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.AWAITING_APPROVAL),
 
+	/** "Utiliza peça/insumo na OS", com a baixa no estoque; o status não muda (ADR-0009). */
+	USE_INVENTORY_ITEM("utilizar uma peça/insumo", ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.IN_PROGRESS),
+
+	/** "Não utiliza peça/insumo na OS", com a liberação da reserva; o status não muda (ADR-0009). */
+	RELEASE_INVENTORY_ITEM_RESERVATION("liberar a reserva de uma peça/insumo", ServiceOrderStatus.IN_PROGRESS,
+			ServiceOrderStatus.IN_PROGRESS),
+
 	/** "Finaliza o serviço no veículo" → {@code FINISHED}. */
 	FINISH_EXECUTION("finalizar a execução", ServiceOrderStatus.FINISHED, ServiceOrderStatus.IN_PROGRESS),
 

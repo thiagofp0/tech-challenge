@@ -11,6 +11,7 @@ import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.UseInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
@@ -53,7 +54,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(ServiceOrderController.PATH)
 @Tag(name = "Ordens de serviço",
 		description = "Abertura, listagem e detalhe das ordens de serviço (OS), inclusão dos serviços e das "
-				+ "peças/insumos no diagnóstico, fim do diagnóstico com a geração do orçamento, execução e entrega.")
+				+ "peças/insumos no diagnóstico, fim do diagnóstico com a geração do orçamento, execução, com o uso "
+				+ "das peças/insumos, e entrega.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 public class ServiceOrderController {
@@ -71,6 +73,11 @@ public class ServiceOrderController {
 			+ "corpo traz também currentStatus (status atual) e attemptedAction (ação tentada).";
 	private static final String ADD_REPAIR_JOB_RULE_VIOLATED = "OS depois do fim do diagnóstico, serviço inativo "
 			+ "ou serviço que já está na OS." + INVALID_TRANSITION_NOTE;
+
+	private static final String RESOLVE_INVENTORY_ITEM_NOT_FOUND = "OS não encontrada, ou peça/insumo que não está "
+			+ "nela.";
+	private static final String RESOLVE_INVENTORY_ITEM_CONFLICT = "A OS ou o item foi alterado por outra operação ao "
+			+ "mesmo tempo.";
 
 	private final ServiceOrderApplication serviceOrderApplication;
 
@@ -258,6 +265,53 @@ public class ServiceOrderController {
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
 		return ServiceOrderMapper.toResponse(serviceOrderApplication
 			.startExecution(ServiceOrderMapper.toStartExecutionCommand(id, employeeId(jwt))));
+	}
+
+	@PostMapping("/{id}/inventory-items/{inventoryItemId}/usage")
+	@Operation(summary = "Registra o uso de uma peça ou insumo reservado, com a baixa no estoque",
+			description = "Só numa OS IN_PROGRESS e para um item ainda RESERVED nela (ADR-0009). O item fica USED com a "
+					+ "quantidade usada, no máximo a reservada. No estoque, a quantidade em mãos diminui o que foi usado, "
+					+ "e a reserva inteira do item nesta OS é encerrada: a sobra volta ao disponível. O orçamento "
+					+ "aprovado e o status da OS não mudam. A OS e o estoque são gravados na mesma transação (ADR-0024).")
+	@ApiResponse(responseCode = "200", description = "Uso registrado; devolve a OS com as peças/insumos.")
+	@ApiResponse(responseCode = "400", description = "Quantidade ausente ou inválida.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "404", description = RESOLVE_INVENTORY_ITEM_NOT_FOUND, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = RESOLVE_INVENTORY_ITEM_CONFLICT, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422",
+			description = "OS fora da execução, item já utilizado ou liberado, quantidade maior que a reservada ou "
+					+ "fracionada num item controlado por unidade." + INVALID_TRANSITION_NOTE,
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel useInventoryItem(@PathVariable UUID id,
+			@Parameter(description = "Identificador da peça ou insumo no estoque.") @PathVariable UUID inventoryItemId,
+			@Valid @RequestBody UseInventoryItemRequestModel request,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication.useInventoryItem(
+				ServiceOrderMapper.toUseInventoryItemCommand(id, inventoryItemId, request, employeeId(jwt))));
+	}
+
+	@PostMapping("/{id}/inventory-items/{inventoryItemId}/release")
+	@Operation(summary = "Libera a reserva de uma peça ou insumo que não será usado",
+			description = "Só numa OS IN_PROGRESS e para um item ainda RESERVED nela (ADR-0009). O item fica RELEASED e "
+					+ "a quantidade reservada volta ao disponível do estoque; a quantidade em mãos não muda. O orçamento "
+					+ "aprovado e o status da OS não mudam. A OS e o estoque são gravados na mesma transação (ADR-0024).")
+	@ApiResponse(responseCode = "200", description = "Reserva liberada; devolve a OS com as peças/insumos.")
+	@ApiResponse(responseCode = "404", description = RESOLVE_INVENTORY_ITEM_NOT_FOUND, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "409", description = RESOLVE_INVENTORY_ITEM_CONFLICT, content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422",
+			description = "OS fora da execução, ou item já utilizado ou liberado." + INVALID_TRANSITION_NOTE,
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	public ServiceOrderResponseModel releaseInventoryItemReservation(@PathVariable UUID id,
+			@Parameter(description = "Identificador da peça ou insumo no estoque.") @PathVariable UUID inventoryItemId,
+			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+		return ServiceOrderMapper.toResponse(serviceOrderApplication.releaseInventoryItemReservation(
+				ServiceOrderMapper.toReleaseInventoryItemReservationCommand(id, inventoryItemId, employeeId(jwt))));
 	}
 
 	@PostMapping("/{id}/execution/finish")

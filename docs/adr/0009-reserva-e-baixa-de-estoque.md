@@ -69,6 +69,25 @@ Regras do cadastro, acrescentadas na issue #21 (2026-12-16), sem mudar a decisã
 As regras ficam na `InventoryItemApplication` e no construtor do `InventoryItem`
 ([ADR-0019](0019-entidades-sem-operacoes.md)).
 
+Regras do uso e do não uso, acrescentadas nas issues #41 e #42 (2026-12-27), sem mudar a
+decisão acima:
+
+- **Sem tabela de movimentações:** o estoque guarda só as quantidades em mãos e
+  reservada. O que cada OS reservou, usou e liberou continua registrado nas linhas dela;
+  as entradas de estoque não deixam histórico;
+- cada peça/insumo da OS é resolvida uma única vez, em `IN_PROGRESS`: utilizada
+  (`USED`) ou não utilizada (`RELEASED`);
+- a quantidade usada é informada pelo mecânico, maior que zero e no máximo a reservada
+  para a OS. Se for menor, a reserva inteira da linha é encerrada e a sobra volta ao
+  disponível;
+- o orçamento aprovado não muda, mesmo com uso menor que o reservado, e o status da OS
+  também não;
+- qualquer funcionário pode registrar o uso ou o não uso na fase 1.
+
+Os comandos são `ServiceOrderApplication.useInventoryItem` e
+`releaseInventoryItemReservation`, que gravam a OS e o estoque na mesma transação
+([ADR-0024](0024-transacao-entre-agregados-pela-application.md)).
+
 ## Consequências
 
 - **Positivas:** o estoque físico só muda quando a peça é de fato usada; o

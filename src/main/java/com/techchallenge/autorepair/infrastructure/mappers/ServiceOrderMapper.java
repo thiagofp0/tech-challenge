@@ -28,7 +28,9 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVeh
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.UseInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
@@ -42,6 +44,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInven
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.ServiceOrderStatusQueryRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.UseInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
@@ -112,6 +115,19 @@ public final class ServiceOrderMapper {
 	/** Converte o pedido no comando "Inicia serviço no sistema", que não tem corpo. */
 	public static StartExecutionCommand toStartExecutionCommand(UUID serviceOrderId, UUID employeeId) {
 		return new StartExecutionCommand(serviceOrderId, employeeId);
+	}
+
+	/** Converte o pedido no comando "Utiliza peça/insumo na OS"; a quantidade vira o value object. */
+	public static UseInventoryItemCommand toUseInventoryItemCommand(UUID serviceOrderId, UUID inventoryItemId,
+			UseInventoryItemRequestModel request, UUID employeeId) {
+		return new UseInventoryItemCommand(serviceOrderId, inventoryItemId, Quantity.of(request.usedQuantity()),
+				employeeId);
+	}
+
+	/** Converte o pedido no comando "Não utiliza peça/insumo na OS", que não tem corpo. */
+	public static ReleaseInventoryItemReservationCommand toReleaseInventoryItemReservationCommand(
+			UUID serviceOrderId, UUID inventoryItemId, UUID employeeId) {
+		return new ReleaseInventoryItemReservationCommand(serviceOrderId, inventoryItemId, employeeId);
 	}
 
 	/** Converte o pedido no comando "Finaliza o serviço no veículo", que não tem corpo. */

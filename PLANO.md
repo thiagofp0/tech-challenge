@@ -99,8 +99,8 @@
 
 ## Fase 5: Estoque e tempo médio
 
-- [ ] Implementar o controle de estoque com movimentações
-- [ ] Implementar a baixa de estoque conforme a regra definida na Fase 1
+- [x] Implementar o controle de estoque com movimentações
+- [x] Implementar a baixa de estoque conforme a regra definida na Fase 1
 - [ ] Tratar a falta de estoque (bloqueio ou alerta)
 - [ ] Garantir a consistência entre estoque e OS dentro da mesma transação
 - [ ] Tratar a concorrência na baixa de estoque (ex.: duas OS usando a mesma peça)

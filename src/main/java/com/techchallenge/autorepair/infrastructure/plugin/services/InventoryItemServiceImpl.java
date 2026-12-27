@@ -12,9 +12,9 @@ import com.techchallenge.autorepair.core.services.InventoryItemService;
 import org.springframework.stereotype.Component;
 
 /**
- * Operações técnicas das peças e insumos (ADR-0016). Por enquanto todas vão ao
- * {@link InventoryItemRepository}; quando o estoque tiver mais passos técnicos (ex.:
- * histórico de movimentações, issue #41), é aqui que a ordem deles é orquestrada.
+ * Operações técnicas das peças e insumos (ADR-0016), todas no
+ * {@link InventoryItemRepository}. O estoque guarda só as quantidades em mãos e reservada,
+ * sem histórico de movimentações (ADR-0009, issue #41).
  * Cada operação é um único comando SQL, atômico por si só.
  */
 @Component
