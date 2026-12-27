@@ -36,6 +36,7 @@ class ServiceOrderEventsTest {
 				new UnrequestedRepairJobAdded(ORDER, OTHER, 1, EMPLOYEE, AT),
 				new InventoryItemReserved(ORDER, OTHER, QUANTITY, EMPLOYEE, AT),
 				new InventoryItemReservationReleased(ORDER, OTHER, QUANTITY, AT),
+				new InventoryItemUsed(ORDER, OTHER, QUANTITY, EMPLOYEE, AT),
 				new DiagnosisFinished(ORDER, EMPLOYEE, AT), new QuoteGenerated(ORDER, TOTAL, AT),
 				new QuoteApproved(ORDER, AT), new QuoteRejected(ORDER, AT), new ExecutionStarted(ORDER, EMPLOYEE, AT),
 				new ExecutionFinished(ORDER, EMPLOYEE, AT), new VehicleDelivered(ORDER, EMPLOYEE, AT),
@@ -48,6 +49,16 @@ class ServiceOrderEventsTest {
 	void shouldTellTheOrderAndTheMomentOfTheFact(DomainEvent event) {
 		assertThat(event.aggregateId()).isEqualTo(ORDER);
 		assertThat(event.occurredAt()).isEqualTo(AT);
+	}
+
+	/** A baixa é um fato da peça/insumo, não da OS que a causou. */
+	@Test
+	void shouldTellTheInventoryItemAsTheAggregateOfTheStockDeduction() {
+		InventoryItemStockDeducted deducted = new InventoryItemStockDeducted(OTHER, ORDER, QUANTITY, AT);
+
+		assertThat(deducted.aggregateId()).isEqualTo(OTHER);
+		assertThat(deducted.serviceOrderId()).isEqualTo(ORDER);
+		assertThat(deducted.occurredAt()).isEqualTo(AT);
 	}
 
 	@Test
@@ -88,6 +99,15 @@ class ServiceOrderEventsTest {
 				missing("a peça/insumo", () -> new InventoryItemReservationReleased(ORDER, null, QUANTITY, AT)),
 				missing("a quantidade", () -> new InventoryItemReservationReleased(ORDER, OTHER, null, AT)),
 				missing("o momento do fato", () -> new InventoryItemReservationReleased(ORDER, OTHER, QUANTITY, null)),
+				missing("a OS", () -> new InventoryItemUsed(null, OTHER, QUANTITY, EMPLOYEE, AT)),
+				missing("a peça/insumo", () -> new InventoryItemUsed(ORDER, null, QUANTITY, EMPLOYEE, AT)),
+				missing("a quantidade", () -> new InventoryItemUsed(ORDER, OTHER, null, EMPLOYEE, AT)),
+				missing("o funcionário", () -> new InventoryItemUsed(ORDER, OTHER, QUANTITY, null, AT)),
+				missing("o momento do fato", () -> new InventoryItemUsed(ORDER, OTHER, QUANTITY, EMPLOYEE, null)),
+				missing("a peça/insumo", () -> new InventoryItemStockDeducted(null, ORDER, QUANTITY, AT)),
+				missing("a OS", () -> new InventoryItemStockDeducted(OTHER, null, QUANTITY, AT)),
+				missing("a quantidade", () -> new InventoryItemStockDeducted(OTHER, ORDER, null, AT)),
+				missing("o momento do fato", () -> new InventoryItemStockDeducted(OTHER, ORDER, QUANTITY, null)),
 				missing("a OS", () -> new DiagnosisFinished(null, EMPLOYEE, AT)),
 				missing("o funcionário", () -> new DiagnosisFinished(ORDER, null, AT)),
 				missing("o momento do fato", () -> new DiagnosisFinished(ORDER, EMPLOYEE, null)),

@@ -36,6 +36,12 @@ final class ServiceOrderCommandRules {
 		}
 	}
 
+	static void requireInventoryItemId(UUID inventoryItemId) {
+		if (inventoryItemId == null) {
+			throw new DomainException("A peça/insumo do estoque é obrigatória.");
+		}
+	}
+
 	static void requireEmployeeId(UUID employeeId) {
 		if (employeeId == null) {
 			throw new DomainException("O funcionário que executa o comando é obrigatório.");

@@ -25,7 +25,9 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiag
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.UseInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -47,6 +49,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInven
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.ServiceOrderStatusQueryRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.UseInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
@@ -218,6 +221,18 @@ class ServiceOrderMapperTest {
 
 		assertThat(command).isEqualTo(new AddInventoryItemCommand(ID, inventoryItemId,
 				Quantity.of(new BigDecimal("4.5")), MECHANIC_ID));
+	}
+
+	@Test
+	void shouldMapTheUsageAndTheReleaseOfAnInventoryItemToTheCommands() {
+		UUID inventoryItemId = UUID.randomUUID();
+
+		assertThat(ServiceOrderMapper.toUseInventoryItemCommand(ID, inventoryItemId,
+				new UseInventoryItemRequestModel(new BigDecimal("4.5")), MECHANIC_ID))
+			.isEqualTo(new UseInventoryItemCommand(ID, inventoryItemId, Quantity.of(new BigDecimal("4.5")),
+					MECHANIC_ID));
+		assertThat(ServiceOrderMapper.toReleaseInventoryItemReservationCommand(ID, inventoryItemId, MECHANIC_ID))
+			.isEqualTo(new ReleaseInventoryItemReservationCommand(ID, inventoryItemId, MECHANIC_ID));
 	}
 
 	@Test

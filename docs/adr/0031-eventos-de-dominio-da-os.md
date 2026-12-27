@@ -79,9 +79,17 @@ Adotaremos a opção 1, com **só os efeitos externos** reagindo aos eventos.
   são lidos depois do commit, então o comando não falha mais com 404 quando eles somem
   (o e-mail só não sai).
 - **Ações decorrentes:** um evento novo do board vira um `record` em
-  `core/domain/events` publicado pelo comando que o causa (a #42, uso da peça, publica
-  os seus); se a entrega precisar ser garantida, revisar esta ADR para usar uma tabela
+  `core/domain/events` publicado pelo comando que o causa; se a entrega precisar ser garantida, revisar esta ADR para usar uma tabela
   de eventos (outbox).
+
+## Atualizações
+
+- **Uso da peça/insumo (issues #41 e #42, 2026-12-27):** dois eventos novos,
+  `InventoryItemUsed` ("Utilizou peça/insumo em OS") e `InventoryItemStockDeducted`
+  ("Diminuiu x unidades da peça/insumo no estoque"). O segundo é um fato do
+  `InventoryItem`, que é o agregado do evento, e leva também o id da OS que o causou. Se
+  sobra parte da reserva, o uso publica também `InventoryItemReservationReleased` com a
+  sobra; o não uso publica só este.
 
 ## Referências
 

@@ -260,9 +260,13 @@ class ServiceOrderTransactionsIntegrationTest {
 
 	}
 
-	/** Fim da execução: a liberação das reservas não usadas e a OS finalizada (ADR-0028). */
+	/**
+	 * Em execução, com os 2,5 litros ainda reservados: uso da peça com a baixa no estoque, não
+	 * uso com a liberação da reserva (ADR-0009) e fim da execução com a liberação do que não
+	 * foi usado (ADR-0028).
+	 */
 	@Nested
-	class FinishExecution {
+	class InExecution {
 
 		@BeforeEach
 		void orderInProgress() throws Exception {
@@ -292,6 +296,59 @@ class ServiceOrderTransactionsIntegrationTest {
 				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 
 			expectNothingChangedInProgress();
+		}
+
+		@Test
+		void shouldNotDeductTheStockWhenRegisteringTheUsageFails() throws Exception {
+			failRightAfterSavingTheOrder();
+
+			useOil().andExpect(status().isInternalServerError())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+			// O estado ficou íntegro: o mecânico consegue registrar o uso de novo
+			reset(serviceOrderService);
+			useOil().andExpect(status().isOk());
+			expectStock(8, 0);
+		}
+
+		@Test
+		void shouldNotDeductTheStockWhenAnotherOperationChangedTheOrder() throws Exception {
+			changeTheOrderConcurrentlyBeforeSavingIt();
+
+			useOil().andExpect(status().isConflict())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+		}
+
+		@Test
+		void shouldKeepTheReservationWhenReleasingItFails() throws Exception {
+			failRightAfterSavingTheOrder();
+
+			releaseOil().andExpect(status().isInternalServerError())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+		}
+
+		@Test
+		void shouldKeepTheReservationWhenAnotherOperationChangedTheOrderBeforeTheRelease() throws Exception {
+			changeTheOrderConcurrentlyBeforeSavingIt();
+
+			releaseOil().andExpect(status().isConflict())
+				.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+			expectNothingChangedInProgress();
+		}
+
+		private ResultActions useOil() throws Exception {
+			return asMechanic(post(PATH + "/" + orderId + "/inventory-items/" + oilId + "/usage"),
+					"{\"usedQuantity\": 2}");
+		}
+
+		private ResultActions releaseOil() throws Exception {
+			return asMechanic(post(PATH + "/" + orderId + "/inventory-items/" + oilId + "/release"), null);
 		}
 
 		private ResultActions finishTheExecution() throws Exception {

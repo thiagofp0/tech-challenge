@@ -179,6 +179,85 @@ class ServiceOrderCommandsTest {
 
 	}
 
+	@Nested
+	class UseInventoryItem {
+
+		private static final UUID ORDER_ID = UUID.randomUUID();
+		private static final UUID INVENTORY_ITEM_ID = UUID.randomUUID();
+		private static final UUID EMPLOYEE_ID = UUID.randomUUID();
+
+		@Test
+		void shouldKeepTheOrderTheItemTheUsedQuantityAndTheEmployee() {
+			Quantity used = Quantity.of(new BigDecimal("4.5"));
+
+			UseInventoryItemCommand command = new UseInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, used,
+					EMPLOYEE_ID);
+
+			assertThat(command.serviceOrderId()).isEqualTo(ORDER_ID);
+			assertThat(command.inventoryItemId()).isEqualTo(INVENTORY_ITEM_ID);
+			assertThat(command.usedQuantity()).isEqualTo(used);
+			assertThat(command.employeeId()).isEqualTo(EMPLOYEE_ID);
+		}
+
+		@Test
+		void shouldRequireAUsedQuantityGreaterThanZero() {
+			assertThatThrownBy(() -> new UseInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, null, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade usada da peça/insumo deve ser maior que zero.");
+			assertThatThrownBy(
+					() -> new UseInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, Quantity.zero(), EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A quantidade usada da peça/insumo deve ser maior que zero.");
+		}
+
+		@Test
+		void shouldRequireTheIds() {
+			Quantity one = Quantity.of(1);
+			assertThatThrownBy(() -> new UseInventoryItemCommand(null, INVENTORY_ITEM_ID, one, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+			assertThatThrownBy(() -> new UseInventoryItemCommand(ORDER_ID, null, one, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A peça/insumo do estoque é obrigatória.");
+			assertThatThrownBy(() -> new UseInventoryItemCommand(ORDER_ID, INVENTORY_ITEM_ID, one, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
+		}
+
+	}
+
+	@Nested
+	class ReleaseInventoryItemReservation {
+
+		private static final UUID ORDER_ID = UUID.randomUUID();
+		private static final UUID INVENTORY_ITEM_ID = UUID.randomUUID();
+		private static final UUID EMPLOYEE_ID = UUID.randomUUID();
+
+		@Test
+		void shouldKeepTheOrderTheItemAndTheEmployee() {
+			ReleaseInventoryItemReservationCommand command = new ReleaseInventoryItemReservationCommand(ORDER_ID,
+					INVENTORY_ITEM_ID, EMPLOYEE_ID);
+
+			assertThat(command.serviceOrderId()).isEqualTo(ORDER_ID);
+			assertThat(command.inventoryItemId()).isEqualTo(INVENTORY_ITEM_ID);
+			assertThat(command.employeeId()).isEqualTo(EMPLOYEE_ID);
+		}
+
+		@Test
+		void shouldRequireTheIds() {
+			assertThatThrownBy(() -> new ReleaseInventoryItemReservationCommand(null, INVENTORY_ITEM_ID, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O identificador da OS é obrigatório.");
+			assertThatThrownBy(() -> new ReleaseInventoryItemReservationCommand(ORDER_ID, null, EMPLOYEE_ID))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("A peça/insumo do estoque é obrigatória.");
+			assertThatThrownBy(() -> new ReleaseInventoryItemReservationCommand(ORDER_ID, INVENTORY_ITEM_ID, null))
+				.isInstanceOf(DomainException.class)
+				.hasMessage("O funcionário que executa o comando é obrigatório.");
+		}
+
+	}
+
 	/**
 	 * Os comandos que só movem a OS pelo fluxo: fim do diagnóstico, início e fim da
 	 * execução e entrega. Todos levam a OS e o funcionário que fica no histórico.

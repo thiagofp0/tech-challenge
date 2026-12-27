@@ -20,9 +20,7 @@ public record AddInventoryItemCommand(UUID serviceOrderId, UUID inventoryItemId,
 
 	public AddInventoryItemCommand {
 		ServiceOrderCommandRules.requireServiceOrderId(serviceOrderId);
-		if (inventoryItemId == null) {
-			throw new DomainException("A peça/insumo do estoque é obrigatória.");
-		}
+		ServiceOrderCommandRules.requireInventoryItemId(inventoryItemId);
 		if (quantity == null || quantity.isZero()) {
 			throw new DomainException("A quantidade da peça/insumo na OS deve ser maior que zero.");
 		}

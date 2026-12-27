@@ -20,16 +20,22 @@ import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.events.DiagnosisFinished;
+import com.techchallenge.autorepair.core.domain.events.ExecutionStarted;
 import com.techchallenge.autorepair.core.domain.events.InventoryItemReservationReleased;
 import com.techchallenge.autorepair.core.domain.events.InventoryItemReserved;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemStockDeducted;
+import com.techchallenge.autorepair.core.domain.events.InventoryItemUsed;
+import com.techchallenge.autorepair.core.domain.events.QuoteApproved;
 import com.techchallenge.autorepair.core.domain.events.QuoteGenerated;
 import com.techchallenge.autorepair.core.domain.events.QuoteRejected;
 import com.techchallenge.autorepair.core.domain.events.RequestedRepairJobAdded;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderOpened;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged;
+import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.events.PublishedDomainEvent;
 import com.techchallenge.autorepair.infrastructure.plugin.repositories.ServiceOrderTestFixtures;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,17 +80,25 @@ class ServiceOrderDomainEventsIntegrationTest {
 	@MockitoBean
 	private JavaMailSender mailSender;
 
-	@Test
-	void shouldPublishTheFactsOfTheOrderAndNotifyTheCustomerFromThem() throws Exception {
+	private UUID customerId;
+	private UUID vehicleId;
+	private UUID attendantId;
+	private UUID mechanicId;
+	private UUID oilId;
+	private UUID orderId;
+
+	/** OS aguardando aprovação: troca de óleo e 2,5 litros de óleo reservados de 10 em mãos. */
+	@BeforeEach
+	void orderAwaitingApproval() throws Exception {
 		String cpf = ServiceOrderTestFixtures.randomCpf();
 		String plate = ServiceOrderTestFixtures.randomLicensePlate();
-		UUID customerId = ServiceOrderTestFixtures.insertCustomer(jdbcClient, cpf);
-		UUID vehicleId = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId, plate);
-		UUID attendantId = ServiceOrderTestFixtures.insertAttendant(jdbcClient);
-		UUID mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
+		customerId = ServiceOrderTestFixtures.insertCustomer(jdbcClient, cpf);
+		vehicleId = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId, plate);
+		attendantId = ServiceOrderTestFixtures.insertAttendant(jdbcClient);
+		mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
 		UUID oilChangeId = UUID.randomUUID();
 		ServiceOrderTestFixtures.insertRepairJob(jdbcClient, oilChangeId);
-		UUID oilId = UUID.randomUUID();
+		oilId = UUID.randomUUID();
 		ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, oilId, UnitOfMeasure.LITER);
 		as(mechanicId, post("/inventory-items/" + oilId + "/stock-entries"), "{\"quantity\": 10}")
 			.andExpect(status().isOk());
@@ -96,7 +110,7 @@ class ServiceOrderDomainEventsIntegrationTest {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		UUID orderId = UUID.fromString(JsonPath.read(opened, "$.id"));
+		orderId = UUID.fromString(JsonPath.read(opened, "$.id"));
 		String path = "/service-orders/" + orderId;
 		as(mechanicId, post(path + "/requested-repair-jobs"), "{\"repairJobId\": \"%s\"}".formatted(oilChangeId))
 			.andExpect(status().isOk());
@@ -105,13 +119,13 @@ class ServiceOrderDomainEventsIntegrationTest {
 			.andExpect(status().isOk());
 		as(mechanicId, post(path + "/diagnosis/finish"), null).andExpect(status().isOk())
 			.andExpect(jsonPath("$.quoteEmailSent").value(true));
-		mockMvc.perform(post("/quote-decisions/" + rejectionTokenOfTheQuoteEmail()).param("decision", "REJECTED"))
-			.andExpect(status().isSeeOther());
+	}
 
-		List<DomainEvent> events = applicationEvents.stream(PublishedDomainEvent.class)
-			.map(published -> (DomainEvent) published.getEvent())
-			.filter(event -> event.aggregateId().equals(orderId))
-			.toList();
+	@Test
+	void shouldPublishTheFactsOfTheOrderAndNotifyTheCustomerFromThem() throws Exception {
+		decide("REJECTED");
+
+		List<DomainEvent> events = publishedEventsOf(orderId);
 		assertThat(events).<Class<?>>extracting(DomainEvent::getClass)
 			.containsExactly(ServiceOrderOpened.class, ServiceOrderStatusChanged.class,
 					RequestedRepairJobAdded.class, ServiceOrderStatusChanged.class, InventoryItemReserved.class,
@@ -128,7 +142,40 @@ class ServiceOrderDomainEventsIntegrationTest {
 		verify(mailSender, times(2)).send(any(SimpleMailMessage.class));
 	}
 
-	private String rejectionTokenOfTheQuoteEmail() {
+	/** O uso com sobra (fluxo 3.1): a baixa é um fato da peça/insumo, e a sobra da reserva é liberada. */
+	@Test
+	void shouldPublishTheUsageTheStockDeductionAndTheLeftoverOfTheReservation() throws Exception {
+		decide("APPROVED");
+		String path = "/service-orders/" + orderId;
+		as(mechanicId, post(path + "/execution/start"), null).andExpect(status().isOk());
+		as(mechanicId, post(path + "/inventory-items/" + oilId + "/usage"), "{\"usedQuantity\": 2}")
+			.andExpect(status().isOk());
+
+		assertThat(publishedEventsOf(orderId)).<Class<?>>extracting(DomainEvent::getClass)
+			.endsWith(QuoteApproved.class, ExecutionStarted.class, ServiceOrderStatusChanged.class,
+					InventoryItemUsed.class, InventoryItemReservationReleased.class);
+		assertThat(publishedEventsOf(oilId)).singleElement()
+			.isInstanceOfSatisfying(InventoryItemStockDeducted.class, deducted -> {
+				assertThat(deducted.serviceOrderId()).isEqualTo(orderId);
+				assertThat(deducted.quantity()).isEqualTo(Quantity.of(2));
+			});
+		// Usar a peça não avisa o cliente: só saiu o e-mail do orçamento
+		verify(mailSender).send(any(SimpleMailMessage.class));
+	}
+
+	private List<DomainEvent> publishedEventsOf(UUID aggregateId) {
+		return applicationEvents.stream(PublishedDomainEvent.class)
+			.map(published -> (DomainEvent) published.getEvent())
+			.filter(event -> event.aggregateId().equals(aggregateId))
+			.toList();
+	}
+
+	private void decide(String decision) throws Exception {
+		mockMvc.perform(post("/quote-decisions/" + decisionTokenOfTheQuoteEmail()).param("decision", decision))
+			.andExpect(status().isSeeOther());
+	}
+
+	private String decisionTokenOfTheQuoteEmail() {
 		ArgumentCaptor<SimpleMailMessage> quoteEmail = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		verify(mailSender).send(quoteEmail.capture());
 		Matcher link = REJECT_LINK.matcher(quoteEmail.getValue().getText());

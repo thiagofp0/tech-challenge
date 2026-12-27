@@ -168,6 +168,8 @@ Restrições da tabela:
 
 - `CHECK (reserved_quantity <= on_hand_quantity)`. A quantidade disponível (em mãos −
   reservada) é calculada e não fica gravada.
+- Não há tabela de movimentações: só as quantidades atuais são gravadas (ADR-0009, issue
+  #41). O que cada OS reservou, usou ou liberou está em `service_order_inventory_item`.
 - Índice único `uq_inventory_item_name` em `lower(name)` (migration `V12`, issue #21):
   dois itens não podem ter o mesmo nome, mesmo com maiúsculas diferentes ("Filtro de
   óleo" e "FILTRO DE ÓLEO"). A `InventoryItemApplication` confere a regra antes de
@@ -241,7 +243,7 @@ um serviço do catálogo.
 | `item_name` | `VARCHAR(120)` | `NOT NULL` | Cópia do nome do item no momento da primeira reserva (uma nova reserva do mesmo item soma à quantidade e não muda o nome nem o preço). |
 | `unit_price` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (unit_price >= 0)` | Cópia do preço unitário no momento da reserva. É o valor usado no orçamento. |
 | `reserved_quantity` | `NUMERIC(10,3)` | `NOT NULL`, `CHECK (reserved_quantity > 0)` | Quantidade reservada para a OS durante o diagnóstico, na unidade de medida do item. Reservar de novo o mesmo item soma a esta quantidade. A reserva aumenta também `inventory_item.reserved_quantity`, na mesma transação (ADR-0024). |
-| `used_quantity` | `NUMERIC(10,3)` | nulo | Quantidade de fato usada na execução. É o valor baixado do estoque. |
+| `used_quantity` | `NUMERIC(10,3)` | nulo | Quantidade de fato usada na execução, só em `USED`. É o valor baixado de `inventory_item.on_hand_quantity`, na mesma transação (ADR-0024); a sobra em relação à reservada volta ao disponível. |
 | `usage_status` | `VARCHAR(10)` | `NOT NULL`, `CHECK IN ('RESERVED','USED','RELEASED')` | `RESERVED` = aguardando decisão; `USED` = utilizado; `RELEASED` = não utilizado ou orçamento reprovado. |
 | `added_at` | `TIMESTAMPTZ` | `NOT NULL` | Data e hora da reserva. |
 | `resolved_at` | `TIMESTAMPTZ` | nulo | Data e hora em que o item foi usado ou teve a reserva liberada. |

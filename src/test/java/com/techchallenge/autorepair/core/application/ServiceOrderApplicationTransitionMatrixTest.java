@@ -23,7 +23,9 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnreque
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.UseInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -116,7 +118,7 @@ class ServiceOrderApplicationTransitionMatrixTest {
 		when(inventoryItemService.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 	}
 
-	/** Todas as combinações ação × status (7 × 6). */
+	/** Todas as combinações ação × status (9 × 6). */
 	static Stream<Arguments> everyActionFromEveryStatus() {
 		return Arrays.stream(ServiceOrderAction.values())
 			.flatMap(action -> Arrays.stream(ServiceOrderStatus.values()).map(status -> Arguments.of(action, status)));
@@ -157,6 +159,12 @@ class ServiceOrderApplicationTransitionMatrixTest {
 		return order;
 	}
 
+	/** A peça/insumo da OS; uma OS recebida ainda não tem nenhuma, e a ação é recusada antes de procurá-la. */
+	private static UUID itemOn(ServiceOrder order) {
+		return order.getInventoryItems().isEmpty() ? UUID.randomUUID()
+				: order.getInventoryItems().getFirst().getInventoryItemId();
+	}
+
 	private ServiceOrder perform(ServiceOrderAction action, ServiceOrder order) {
 		UUID id = order.getId();
 		return switch (action) {
@@ -169,6 +177,10 @@ class ServiceOrderApplicationTransitionMatrixTest {
 			case FINISH_DIAGNOSIS -> application.finishDiagnosis(new FinishDiagnosisCommand(id, EMPLOYEE_ID))
 				.serviceOrder();
 			case START_EXECUTION -> application.startExecution(new StartExecutionCommand(id, EMPLOYEE_ID));
+			case USE_INVENTORY_ITEM -> application
+				.useInventoryItem(new UseInventoryItemCommand(id, itemOn(order), Quantity.of(1), EMPLOYEE_ID));
+			case RELEASE_INVENTORY_ITEM_RESERVATION -> application.releaseInventoryItemReservation(
+					new ReleaseInventoryItemReservationCommand(id, itemOn(order), EMPLOYEE_ID));
 			case FINISH_EXECUTION -> application.finishExecution(new FinishExecutionCommand(id, EMPLOYEE_ID))
 				.serviceOrder();
 			case DELIVER_VEHICLE -> application.deliverVehicle(new DeliverVehicleCommand(id, EMPLOYEE_ID));
