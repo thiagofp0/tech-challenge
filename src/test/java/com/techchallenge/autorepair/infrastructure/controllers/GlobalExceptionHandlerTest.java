@@ -28,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
@@ -118,6 +119,15 @@ class GlobalExceptionHandlerTest {
 		mockMvc.perform(get("/test/optimistic-lock"))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.title").value("Conflito de atualização"));
+	}
+
+	@Test
+	void deadlockBecomes409WithoutLeakingSql() throws Exception {
+		mockMvc.perform(get("/test/deadlock"))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.title").value("Conflito de atualização"))
+			.andExpect(jsonPath("$.detail").value(
+					"O registro foi alterado por outra operação. Consulte-o novamente e repita a operação."));
 	}
 
 	@Test
@@ -236,6 +246,11 @@ class GlobalExceptionHandlerTest {
 		@GetMapping("/optimistic-lock")
 		void optimisticLock() {
 			throw new OptimisticLockingFailureException("version mismatch");
+		}
+
+		@GetMapping("/deadlock")
+		void deadlock() {
+			throw new CannotAcquireLockException("UPDATE inventory_item: deadlock detected");
 		}
 
 		@GetMapping("/data-integrity")

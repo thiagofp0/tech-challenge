@@ -2,6 +2,7 @@ package com.techchallenge.autorepair.infrastructure.controllers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
@@ -14,11 +15,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
+import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
@@ -26,6 +43,7 @@ import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
+import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
 import com.techchallenge.autorepair.infrastructure.plugin.events.PublishedDomainEvent;
@@ -38,6 +56,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mail.SimpleMailMessage;
@@ -47,19 +66,21 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * Atomicidade dos fluxos principais (issue #38, ADR-0024) de ponta a ponta, com banco real
+ * Atomicidade dos fluxos principais (issues #38 e #44, ADR-0024) de ponta a ponta, com banco real
  * (Testcontainers): uma falha no meio de um comando não deixa nada gravado pela metade.
  * <p>
  * A falha é injetada no {@link ServiceOrderService} real, embrulhado por um spy e ligado
  * só no teste que precisa: ou a gravação da OS termina e logo depois o comando falha, ou
  * outra operação muda a OS entre a leitura e a gravação (lock otimista). No fim do
  * diagnóstico, que grava um só agregado, a falha vem do próprio banco, no meio da gravação
- * da OS. Em todos os casos o teste confere, depois, que a OS e o estoque continuam como
+ * da OS. O estoque também falha: outra operação muda a peça/insumo entre a leitura e a
+ * gravação, ou duas OS disputam as mesmas peças ao mesmo tempo. Em todos os casos o teste confere, depois, que a OS e o estoque continuam como
  * antes do comando e que nenhum e-mail saiu nem evento de domínio foi publicado.
  * <p>
  * O fluxo da OS é sempre o mesmo: troca de óleo e 2,5 litros de óleo (de 10 em mãos).
@@ -89,6 +110,9 @@ class ServiceOrderTransactionsIntegrationTest {
 	@MockitoSpyBean
 	private ServiceOrderService serviceOrderService;
 
+	@MockitoSpyBean
+	private InventoryItemService inventoryItemService;
+
 	/** O provedor de e-mail é simulado: os testes conferem que nada foi enviado. */
 	@MockitoBean
 	private JavaMailSender mailSender;
@@ -97,8 +121,6 @@ class ServiceOrderTransactionsIntegrationTest {
 	@Autowired
 	private ApplicationEvents applicationEvents;
 
-	private String cpf;
-	private String plate;
 	private UUID attendantId;
 	private UUID mechanicId;
 	private UUID oilChangeId;
@@ -107,18 +129,27 @@ class ServiceOrderTransactionsIntegrationTest {
 
 	@BeforeEach
 	void customerVehicleCatalogAndStock() throws Exception {
-		cpf = ServiceOrderTestFixtures.randomCpf();
-		plate = ServiceOrderTestFixtures.randomLicensePlate();
-		UUID customerId = ServiceOrderTestFixtures.insertCustomer(jdbcClient, cpf);
-		ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId, plate);
 		attendantId = ServiceOrderTestFixtures.insertAttendant(jdbcClient);
 		mechanicId = ServiceOrderTestFixtures.insertMechanic(jdbcClient);
 		oilChangeId = UUID.randomUUID();
 		ServiceOrderTestFixtures.insertRepairJob(jdbcClient, oilChangeId);
-		oilId = UUID.randomUUID();
-		ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, oilId, UnitOfMeasure.LITER);
-		asMechanic(post("/inventory-items/" + oilId + "/stock-entries"), "{\"quantity\": 10}")
-			.andExpect(status().isOk());
+		oilId = stockOf(10);
+		orderId = openOrderOfANewCustomer();
+	}
+
+	/** Cadastra uma peça/insumo em litros com esta quantidade em mãos. */
+	private UUID stockOf(int onHand) throws Exception {
+		UUID itemId = UUID.randomUUID();
+		ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, itemId, UnitOfMeasure.LITER);
+		addStock(itemId, onHand).andExpect(status().isOk());
+		return itemId;
+	}
+
+	private String openOrderOfANewCustomer() throws Exception {
+		String cpf = ServiceOrderTestFixtures.randomCpf();
+		String plate = ServiceOrderTestFixtures.randomLicensePlate();
+		UUID customerId = ServiceOrderTestFixtures.insertCustomer(jdbcClient, cpf);
+		ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId, plate);
 		String opened = mockMvc
 			.perform(post(PATH).with(employee(attendantId, EmployeeRole.ATTENDANT))
 				.contentType(MediaType.APPLICATION_JSON)
@@ -129,7 +160,7 @@ class ServiceOrderTransactionsIntegrationTest {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		orderId = JsonPath.read(opened, "$.id");
+		return JsonPath.read(opened, "$.id");
 	}
 
 	/** Inclusão de peça: a reserva no estoque e a linha na OS (issue #28). */
@@ -270,11 +301,7 @@ class ServiceOrderTransactionsIntegrationTest {
 
 		@BeforeEach
 		void orderInProgress() throws Exception {
-			String decisionToken = finishTheDiagnosis();
-			mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", "APPROVED"))
-				.andExpect(status().isSeeOther());
-			asMechanic(post(PATH + "/" + orderId + "/execution/start"), null).andExpect(status().isOk());
-			clearInvocations(mailSender);
+			approveAndStartTheExecution(orderId, finishTheDiagnosis());
 			applicationEvents.clear();
 		}
 
@@ -343,16 +370,15 @@ class ServiceOrderTransactionsIntegrationTest {
 		}
 
 		private ResultActions useOil() throws Exception {
-			return asMechanic(post(PATH + "/" + orderId + "/inventory-items/" + oilId + "/usage"),
-					"{\"usedQuantity\": 2}");
+			return use(orderId, oilId);
 		}
 
 		private ResultActions releaseOil() throws Exception {
-			return asMechanic(post(PATH + "/" + orderId + "/inventory-items/" + oilId + "/release"), null);
+			return release(orderId, oilId);
 		}
 
 		private ResultActions finishTheExecution() throws Exception {
-			return asMechanic(post(PATH + "/" + orderId + "/execution/finish"), null);
+			return finishTheExecutionOf(orderId);
 		}
 
 		private void expectNothingChangedInProgress() throws Exception {
@@ -363,6 +389,198 @@ class ServiceOrderTransactionsIntegrationTest {
 			assertThat(order.getInventoryItems()).singleElement()
 				.satisfies(line -> assertThat(line.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED));
 			expectNoEmailAndNoDomainEvent();
+		}
+
+	}
+
+	/**
+	 * A falha vem do estoque (issue #44): uma entrada de estoque é gravada entre a leitura da
+	 * peça/insumo e a gravação do comando. O comando é recusado por inteiro, e a entrada, que
+	 * é de outra transação, permanece.
+	 */
+	@Nested
+	class StockChangedByAnotherOperation {
+
+		@Test
+		void shouldNotAddThePartToTheOrder() throws Exception {
+			addStockConcurrentlyBeforeSaving(oilId);
+
+			expectUpdateConflict(reserveOil());
+
+			expectStock(15, 0);
+			ServiceOrder order = order();
+			assertThat(order.getStatus()).isEqualTo(ServiceOrderStatus.RECEIVED);
+			assertThat(order.getInventoryItems()).isEmpty();
+			assertThat(order.getMechanicId()).isNull();
+			expectNoEmailAndNoDomainEvent();
+		}
+
+		@Test
+		void shouldNotRegisterTheUsage() throws Exception {
+			startExecutionWith(orderId, oilId);
+			addStockConcurrentlyBeforeSaving(oilId);
+
+			expectUpdateConflict(use(orderId, oilId));
+
+			expectStock(15, 2.5);
+			expectOrderStillWithReservations(ServiceOrderStatus.IN_PROGRESS);
+		}
+
+		@Test
+		void shouldNotReleaseTheReservation() throws Exception {
+			startExecutionWith(orderId, oilId);
+			addStockConcurrentlyBeforeSaving(oilId);
+
+			expectUpdateConflict(release(orderId, oilId));
+
+			expectStock(15, 2.5);
+			expectOrderStillWithReservations(ServiceOrderStatus.IN_PROGRESS);
+		}
+
+		/** A primeira peça já tinha sido gravada quando a segunda é recusada: as duas voltam atrás. */
+		@Test
+		void shouldNotReleaseOnlyPartOfTheReservationsWhenFinishingTheExecution() throws Exception {
+			List<UUID> parts = twoPartsInSavingOrder();
+			startExecutionWith(orderId, parts.getFirst(), parts.getLast());
+			addStockConcurrentlyBeforeSaving(parts.getLast());
+
+			expectUpdateConflict(finishTheExecutionOf(orderId));
+
+			verify(inventoryItemService).save(argThat(item -> item.getId().equals(parts.getFirst())));
+			expectStock(parts.getFirst(), 10, 2.5);
+			expectStock(parts.getLast(), 15, 2.5);
+			expectOrderStillWithReservations(ServiceOrderStatus.IN_PROGRESS);
+			// O estado ficou íntegro: o mecânico consegue finalizar de novo
+			finishTheExecutionOf(orderId).andExpect(status().isOk());
+			expectStock(parts.getFirst(), 10, 0);
+			expectStock(parts.getLast(), 15, 0);
+		}
+
+		@Test
+		void shouldNotReleaseOnlyPartOfTheReservationsWhenRejectingTheQuote() throws Exception {
+			List<UUID> parts = twoPartsInSavingOrder();
+			String decisionToken = finishTheDiagnosisWith(orderId, parts.getFirst(), parts.getLast());
+			clearInvocations(mailSender);
+			addStockConcurrentlyBeforeSaving(parts.getLast());
+
+			mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", "REJECTED"))
+				.andExpect(status().isConflict())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+
+			verify(inventoryItemService).save(argThat(item -> item.getId().equals(parts.getFirst())));
+			expectStock(parts.getFirst(), 10, 2.5);
+			expectStock(parts.getLast(), 15, 2.5);
+			expectOrderStillWithReservations(ServiceOrderStatus.AWAITING_APPROVAL);
+			assertThat(order().getQuote().orElseThrow().getStatus()).isEqualTo(QuoteStatus.PENDING);
+		}
+
+		private void expectOrderStillWithReservations(ServiceOrderStatus status) {
+			ServiceOrder order = order();
+			assertThat(order.getStatus()).isEqualTo(status);
+			assertThat(order.getInventoryItems()).isNotEmpty()
+				.allSatisfy(line -> assertThat(line.getUsageStatus()).isEqualTo(InventoryItemUsageStatus.RESERVED));
+			expectNoEmailAndNoDomainEvent();
+		}
+
+	}
+
+	/**
+	 * Duas requisições de verdade ao mesmo tempo, cada uma na sua transação, sobre as mesmas
+	 * peças/insumos (issue #44): as duas leem o estoque antes de qualquer uma gravar.
+	 */
+	@Nested
+	class TwoOrdersSharingTheStock {
+
+		private String otherOrderId;
+
+		@BeforeEach
+		void anotherOrder() throws Exception {
+			otherOrderId = openOrderOfANewCustomer();
+		}
+
+		@Test
+		void shouldReserveTheLastPartForOnlyOneOfTheOrders() throws Exception {
+			UUID lastPart = stockOf(1);
+			makeBothReadTheStockBeforeSavingIt();
+
+			expectOneDoneAndOneRefused(atTheSameTime(() -> reserve(orderId, lastPart, 1).andReturn(),
+					() -> reserve(otherOrderId, lastPart, 1).andReturn()));
+
+			expectStock(lastPart, 1, 1);
+			assertThat(Stream.of(order(orderId), order(otherOrderId))
+				.flatMap(order -> order.getInventoryItems().stream())).hasSize(1);
+			// Quem repete a operação vê que a peça acabou
+			reset(inventoryItemService);
+			String refused = order(orderId).getInventoryItems().isEmpty() ? orderId : otherOrderId;
+			reserve(refused, lastPart, 1).andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.availableQuantity").value(0.0));
+		}
+
+		/**
+		 * As linhas estão em ordem inversa nas duas OS. Se o estoque fosse gravado nessa ordem,
+		 * cada transação esperaria a outra e o banco cancelaria uma delas por deadlock. Com a
+		 * ordem fixa, a segunda espera e é recusada pelo lock otimista (ADR-0024).
+		 */
+		@Test
+		void shouldFinishBothOrdersWithoutDeadlockWhenTheyHaveTheSamePartsInOppositeOrder() throws Exception {
+			List<UUID> parts = twoPartsInSavingOrder();
+			startExecutionWith(orderId, parts.getFirst(), parts.getLast());
+			startExecutionWith(otherOrderId, parts.getLast(), parts.getFirst());
+			makeBothReadTheStockBeforeSavingIt();
+
+			expectOneDoneAndOneRefused(atTheSameTime(() -> finishTheExecutionOf(orderId).andReturn(),
+					() -> finishTheExecutionOf(otherOrderId).andReturn()));
+
+			// Só as reservas da OS finalizada foram liberadas
+			expectStock(parts.getFirst(), 10, 2.5);
+			expectStock(parts.getLast(), 10, 2.5);
+			reset(inventoryItemService);
+			String refused = order(orderId).getStatus() == ServiceOrderStatus.FINISHED ? otherOrderId : orderId;
+			assertThat(order(refused).getStatus()).isEqualTo(ServiceOrderStatus.IN_PROGRESS);
+			finishTheExecutionOf(refused).andExpect(status().isOk());
+			expectStock(parts.getFirst(), 10, 0);
+			expectStock(parts.getLast(), 10, 0);
+		}
+
+		private void expectOneDoneAndOneRefused(List<MvcResult> results) {
+			assertThat(results).extracting(result -> result.getResponse().getStatus())
+				.containsExactlyInAnyOrder(200, 409);
+			assertThat(results).filteredOn(result -> result.getResponse().getStatus() == 409)
+				.singleElement()
+				.satisfies(refused -> assertThat(refused.getResolvedException())
+					.isInstanceOf(OptimisticLockingFailureException.class));
+		}
+
+		private List<MvcResult> atTheSameTime(Callable<MvcResult> one, Callable<MvcResult> other) throws Exception {
+			try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+				List<Future<MvcResult>> results = executor.invokeAll(List.of(one, other));
+				return List.of(results.getFirst().get(), results.getLast().get());
+			}
+		}
+
+		/**
+		 * Cada requisição só grava o primeiro item depois que a outra também leu o estoque, e
+		 * só passa ao seguinte depois que a outra gravou o dela ou, se a outra está esperando
+		 * o lock deste mesmo item, depois de um segundo.
+		 */
+		private void makeBothReadTheStockBeforeSavingIt() {
+			CyclicBarrier bothRead = new CyclicBarrier(2);
+			CyclicBarrier bothSavedTheFirst = new CyclicBarrier(2);
+			Set<Thread> requests = ConcurrentHashMap.newKeySet();
+			doAnswer(invocation -> {
+				if (!requests.add(Thread.currentThread())) {
+					return invocation.callRealMethod();
+				}
+				bothRead.await(10, TimeUnit.SECONDS);
+				Object saved = invocation.callRealMethod();
+				try {
+					bothSavedTheFirst.await(1, TimeUnit.SECONDS);
+				}
+				catch (TimeoutException | BrokenBarrierException ex) {
+					// A outra requisição espera o lock do item que esta acabou de gravar
+				}
+				return saved;
+			}).when(inventoryItemService).save(any());
 		}
 
 	}
@@ -394,9 +612,67 @@ class ServiceOrderTransactionsIntegrationTest {
 		}).when(serviceOrderService).save(any());
 	}
 
+	/**
+	 * Outra operação dá entrada em 5 unidades da peça/insumo entre a leitura e a gravação do
+	 * comando. Ela roda em outra thread, com a própria transação, e por isso permanece mesmo
+	 * quando o comando é desfeito.
+	 */
+	private void addStockConcurrentlyBeforeSaving(UUID itemId) {
+		applicationEvents.clear();
+		clearInvocations(inventoryItemService);
+		AtomicBoolean changed = new AtomicBoolean();
+		doAnswer(invocation -> {
+			InventoryItem item = invocation.getArgument(0);
+			if (item.getId().equals(itemId) && changed.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(() -> {
+					try {
+						addStock(itemId, 5).andExpect(status().isOk());
+					}
+					catch (Exception ex) {
+						throw new IllegalStateException(ex);
+					}
+				}).get(10, TimeUnit.SECONDS);
+			}
+			return invocation.callRealMethod();
+		}).when(inventoryItemService).save(any());
+	}
+
+	private static void expectUpdateConflict(ResultActions result) throws Exception {
+		result.andExpect(status().isConflict())
+			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(jsonPath("$.title").value("Conflito de atualização"));
+	}
+
+	private ResultActions addStock(UUID itemId, int quantity) throws Exception {
+		return asMechanic(post("/inventory-items/" + itemId + "/stock-entries"),
+				"{\"quantity\": %d}".formatted(quantity));
+	}
+
+	/** Duas peças/insumos com 10 em mãos, na ordem em que o estoque é gravado (pelo id). */
+	private List<UUID> twoPartsInSavingOrder() throws Exception {
+		return Stream.of(stockOf(10), stockOf(10)).sorted(Comparator.naturalOrder()).toList();
+	}
+
 	private ResultActions reserveOil() throws Exception {
-		return asMechanic(post(PATH + "/" + orderId + "/inventory-items"),
-				"{\"inventoryItemId\": \"%s\", \"quantity\": 2.5}".formatted(oilId));
+		return reserve(orderId, oilId, 2.5);
+	}
+
+	private ResultActions reserve(String serviceOrderId, UUID itemId, double quantity) throws Exception {
+		return asMechanic(post(PATH + "/" + serviceOrderId + "/inventory-items"),
+				"{\"inventoryItemId\": \"%s\", \"quantity\": %s}".formatted(itemId, quantity));
+	}
+
+	private ResultActions use(String serviceOrderId, UUID itemId) throws Exception {
+		return asMechanic(post(PATH + "/" + serviceOrderId + "/inventory-items/" + itemId + "/usage"),
+				"{\"usedQuantity\": 2}");
+	}
+
+	private ResultActions release(String serviceOrderId, UUID itemId) throws Exception {
+		return asMechanic(post(PATH + "/" + serviceOrderId + "/inventory-items/" + itemId + "/release"), null);
+	}
+
+	private ResultActions finishTheExecutionOf(String serviceOrderId) throws Exception {
+		return asMechanic(post(PATH + "/" + serviceOrderId + "/execution/finish"), null);
 	}
 
 	private void addOilChangeAndReserveOil() throws Exception {
@@ -409,7 +685,31 @@ class ServiceOrderTransactionsIntegrationTest {
 	/** Leva a OS a aguardando aprovação; devolve o token de decisão do e-mail do orçamento. */
 	private String finishTheDiagnosis() throws Exception {
 		addOilChangeAndReserveOil();
-		asMechanic(post(PATH + "/" + orderId + "/diagnosis/finish"), null).andExpect(status().isOk());
+		return finishTheDiagnosisOf(orderId);
+	}
+
+	/** Reserva 2,5 de cada peça/insumo, nesta ordem, e finaliza o diagnóstico; devolve o token de decisão. */
+	private String finishTheDiagnosisWith(String serviceOrderId, UUID... itemIds) throws Exception {
+		for (UUID itemId : itemIds) {
+			reserve(serviceOrderId, itemId, 2.5).andExpect(status().isOk());
+		}
+		return finishTheDiagnosisOf(serviceOrderId);
+	}
+
+	/** Leva a OS à execução, com 2,5 de cada peça/insumo reservados nesta ordem. */
+	private void startExecutionWith(String serviceOrderId, UUID... itemIds) throws Exception {
+		approveAndStartTheExecution(serviceOrderId, finishTheDiagnosisWith(serviceOrderId, itemIds));
+	}
+
+	private void approveAndStartTheExecution(String serviceOrderId, String decisionToken) throws Exception {
+		mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", "APPROVED"))
+			.andExpect(status().isSeeOther());
+		asMechanic(post(PATH + "/" + serviceOrderId + "/execution/start"), null).andExpect(status().isOk());
+		clearInvocations(mailSender);
+	}
+
+	private String finishTheDiagnosisOf(String serviceOrderId) throws Exception {
+		asMechanic(post(PATH + "/" + serviceOrderId + "/diagnosis/finish"), null).andExpect(status().isOk());
 		ArgumentCaptor<SimpleMailMessage> quoteEmail = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		verify(mailSender).send(quoteEmail.capture());
 		Matcher link = APPROVE_LINK.matcher(quoteEmail.getValue().getText());
@@ -418,11 +718,19 @@ class ServiceOrderTransactionsIntegrationTest {
 	}
 
 	private ServiceOrder order() {
-		return serviceOrderRepository.findById(UUID.fromString(orderId)).orElseThrow();
+		return order(orderId);
+	}
+
+	private ServiceOrder order(String serviceOrderId) {
+		return serviceOrderRepository.findById(UUID.fromString(serviceOrderId)).orElseThrow();
 	}
 
 	private void expectStock(double onHand, double reserved) throws Exception {
-		mockMvc.perform(get("/inventory-items/" + oilId).with(employee(mechanicId, EmployeeRole.MECHANIC)))
+		expectStock(oilId, onHand, reserved);
+	}
+
+	private void expectStock(UUID itemId, double onHand, double reserved) throws Exception {
+		mockMvc.perform(get("/inventory-items/" + itemId).with(employee(mechanicId, EmployeeRole.MECHANIC)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.onHandQuantity").value(onHand))
 			.andExpect(jsonPath("$.reservedQuantity").value(reserved));

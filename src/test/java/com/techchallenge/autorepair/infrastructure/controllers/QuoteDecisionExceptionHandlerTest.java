@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.servlet.ModelAndView;
@@ -30,6 +31,12 @@ class QuoteDecisionExceptionHandlerTest {
 	void shouldAskToOpenTheLinkAgainWhenTheOrderChangedAtTheSameTime() {
 		expectErrorPage(handler.handleConflict(new OptimisticLockingFailureException("versão")), HttpStatus.CONFLICT,
 				QuoteDecisionExceptionHandler.CONFLICT_MESSAGE);
+	}
+
+	@Test
+	void shouldAskToOpenTheLinkAgainWhenTheDatabaseCancelsTheDecisionBecauseOfADeadlock() {
+		expectErrorPage(handler.handleConflict(new CannotAcquireLockException("deadlock detected")),
+				HttpStatus.CONFLICT, QuoteDecisionExceptionHandler.CONFLICT_MESSAGE);
 	}
 
 	@Test

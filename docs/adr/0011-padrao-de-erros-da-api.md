@@ -46,7 +46,7 @@ Mapeamento:
 | Campos inválidos (Bean Validation) | `MethodArgumentNotValidException`, `HandlerMethodValidationException` | 400 | Requisição inválida |
 | JSON malformado, parâmetro ausente ou de tipo errado | exceções do Spring MVC | 400 | conforme `messages.properties` |
 | Método HTTP não suportado, rota inexistente | exceções do Spring MVC | 405, 404 | conforme `messages.properties` |
-| Registro alterado por outra operação | `OptimisticLockingFailureException` | 409 | Conflito de atualização |
+| Registro alterado ou disputado por outra operação (lock otimista, deadlock) | `ConcurrencyFailureException` e subclasses, como `OptimisticLockingFailureException` | 409 | Conflito de atualização |
 | Violação de constraint do banco | `DataIntegrityViolationException` | 409 | Conflito com os dados existentes |
 | Sem autenticação | Spring Security | 401 | Não autenticado |
 | Sem permissão | Spring Security | 403 | Acesso negado |
