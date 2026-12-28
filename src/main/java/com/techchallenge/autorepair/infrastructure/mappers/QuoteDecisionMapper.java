@@ -6,7 +6,6 @@ import static com.techchallenge.autorepair.infrastructure.mappers.BrazilianForma
 import java.util.Arrays;
 import java.util.List;
 
-import com.techchallenge.autorepair.core.application.QuoteReview;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -15,12 +14,13 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel;
+import com.techchallenge.autorepair.core.domain.results.QuoteReviewResult;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel.Line;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel;
 
 /**
  * Conversões da página de decisão do orçamento: o token e a decisão recebidos no link ou
- * no formulário viram comandos, e o {@link QuoteReview} vira o modelo da página. Sem regra
+ * no formulário viram comandos, e o {@link QuoteReviewResult} vira o modelo da página. Sem regra
  * de negócio: os comandos validam o que receberam.
  */
 public final class QuoteDecisionMapper {
@@ -43,7 +43,7 @@ public final class QuoteDecisionMapper {
 		return status == QuoteStatus.PENDING ? null : status;
 	}
 
-	public static QuoteReviewResponseModel toResponse(QuoteReview review, QuoteStatus requestedDecision) {
+	public static QuoteReviewResponseModel toResponse(QuoteReviewResult review, QuoteStatus requestedDecision) {
 		ServiceOrder order = review.serviceOrder();
 		Quote quote = order.getQuote().orElseThrow();
 		Vehicle vehicle = review.vehicle();

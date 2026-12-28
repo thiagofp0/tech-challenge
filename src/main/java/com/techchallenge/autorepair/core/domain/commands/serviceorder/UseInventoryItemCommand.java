@@ -15,7 +15,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
  * obrigatória e maior que zero (o que não foi usado tem a reserva liberada pelo
  * {@link ReleaseInventoryItemReservationCommand}). A OS estar em execução, a peça/insumo
  * estar reservada nela e a quantidade caber na reserva e na unidade do item dependem dos
- * dados gravados e ficam na {@code ServiceOrderApplication}.
+ * dados gravados e ficam na {@code ExecutionApplication}.
  */
 public record UseInventoryItemCommand(UUID serviceOrderId, UUID inventoryItemId, Quantity usedQuantity,
 		UUID employeeId) {

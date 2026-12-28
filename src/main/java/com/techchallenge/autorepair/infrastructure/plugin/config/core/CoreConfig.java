@@ -4,8 +4,11 @@ import java.time.Clock;
 
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
-import com.techchallenge.autorepair.core.application.CustomerNotificationPolicy;
+import com.techchallenge.autorepair.core.application.CustomerNotificationApplication;
+import com.techchallenge.autorepair.core.application.DiagnosisApplication;
+import com.techchallenge.autorepair.core.application.ExecutionApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
+import com.techchallenge.autorepair.core.application.QuoteApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.application.VehicleApplication;
@@ -22,7 +25,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Registra como beans as Applications e as políticas do core. O core não depende do
+ * Registra como beans as Applications do core. O core não depende do
  * Spring (ADR-0002), por isso elas não têm anotações e são criadas aqui, com as
  * implementações dos Services (as classes {@code *ServiceImpl} da infraestrutura).
  */
@@ -52,19 +55,41 @@ public class CoreConfig {
 	/** A data de abertura e dos demais marcos da OS vem do relógio do sistema, em UTC. */
 	@Bean
 	ServiceOrderApplication serviceOrderApplication(ServiceOrderService serviceOrderService,
-			CustomerService customerService, VehicleService vehicleService, RepairJobService repairJobService,
-			InventoryItemService inventoryItemService, TransactionService transactionService,
-			DomainEventService domainEventService) {
-		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, repairJobService,
-				inventoryItemService, transactionService, domainEventService, Clock.systemUTC());
+			CustomerService customerService, VehicleService vehicleService, DomainEventService domainEventService) {
+		return new ServiceOrderApplication(serviceOrderService, customerService, vehicleService, domainEventService,
+				Clock.systemUTC());
 	}
 
-	/** As políticas de notificação do cliente, que reagem aos eventos da OS (ADR-0031). */
 	@Bean
-	CustomerNotificationPolicy customerNotificationPolicy(ServiceOrderService serviceOrderService,
+	DiagnosisApplication diagnosisApplication(ServiceOrderService serviceOrderService,
+			RepairJobService repairJobService, InventoryItemService inventoryItemService,
+			TransactionService transactionService, DomainEventService domainEventService) {
+		return new DiagnosisApplication(serviceOrderService, repairJobService, inventoryItemService,
+				transactionService, domainEventService, Clock.systemUTC());
+	}
+
+	@Bean
+	QuoteApplication quoteApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
+			VehicleService vehicleService, InventoryItemService inventoryItemService,
+			TransactionService transactionService, DomainEventService domainEventService) {
+		return new QuoteApplication(serviceOrderService, customerService, vehicleService, inventoryItemService,
+				transactionService, domainEventService, Clock.systemUTC());
+	}
+
+	@Bean
+	ExecutionApplication executionApplication(ServiceOrderService serviceOrderService,
+			InventoryItemService inventoryItemService, TransactionService transactionService,
+			DomainEventService domainEventService) {
+		return new ExecutionApplication(serviceOrderService, inventoryItemService, transactionService,
+				domainEventService, Clock.systemUTC());
+	}
+
+	/** A notificação do cliente, disparada pelas políticas que reagem aos eventos da OS (ADR-0031). */
+	@Bean
+	CustomerNotificationApplication customerNotificationApplication(ServiceOrderService serviceOrderService,
 			CustomerService customerService, VehicleService vehicleService,
 			CustomerNotificationService customerNotificationService) {
-		return new CustomerNotificationPolicy(serviceOrderService, customerService, vehicleService,
+		return new CustomerNotificationApplication(serviceOrderService, customerService, vehicleService,
 				customerNotificationService);
 	}
 

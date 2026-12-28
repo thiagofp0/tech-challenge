@@ -13,7 +13,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
  * Valida só o que está no pedido (ADR-0019): os ids são obrigatórios e a quantidade é
  * obrigatória e maior que zero. A quantidade ser aceita pela unidade do item (inteira
  * para {@code UNIT}), haver disponível suficiente e a OS estar recebida ou em diagnóstico
- * dependem dos dados gravados e ficam na {@code ServiceOrderApplication}.
+ * dependem dos dados gravados e ficam na {@code DiagnosisApplication}.
  */
 public record AddInventoryItemCommand(UUID serviceOrderId, UUID inventoryItemId, Quantity quantity,
 		UUID employeeId) {

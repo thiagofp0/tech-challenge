@@ -12,7 +12,10 @@ import java.util.Map;
 import com.jayway.jsonpath.JsonPath;
 import com.techchallenge.autorepair.core.application.AuthApplication;
 import com.techchallenge.autorepair.core.application.CustomerApplication;
+import com.techchallenge.autorepair.core.application.DiagnosisApplication;
+import com.techchallenge.autorepair.core.application.ExecutionApplication;
 import com.techchallenge.autorepair.core.application.InventoryItemApplication;
+import com.techchallenge.autorepair.core.application.QuoteApplication;
 import com.techchallenge.autorepair.core.application.RepairJobApplication;
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.application.VehicleApplication;
@@ -54,7 +57,16 @@ class OpenApiConfigTest {
 	private CustomerApplication customerApplication;
 
 	@MockitoBean
+	private DiagnosisApplication diagnosisApplication;
+
+	@MockitoBean
+	private ExecutionApplication executionApplication;
+
+	@MockitoBean
 	private InventoryItemApplication inventoryItemApplication;
+
+	@MockitoBean
+	private QuoteApplication quoteApplication;
 
 	@MockitoBean
 	private RepairJobApplication repairJobApplication;

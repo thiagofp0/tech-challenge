@@ -9,7 +9,7 @@ import java.util.UUID;
  * <p>
  * Valida só o que está no pedido (ADR-0019): o id da OS e o funcionário que executa o
  * comando são obrigatórios. A OS estar em diagnóstico depende dos dados gravados e fica na
- * {@code ServiceOrderApplication}. Qualquer funcionário pode finalizar o diagnóstico na
+ * {@code DiagnosisApplication}. Qualquer funcionário pode finalizar o diagnóstico na
  * fase 1 (ADR-0022); ele fica registrado no histórico de status (issue #35).
  */
 public record FinishDiagnosisCommand(UUID serviceOrderId, UUID employeeId) {

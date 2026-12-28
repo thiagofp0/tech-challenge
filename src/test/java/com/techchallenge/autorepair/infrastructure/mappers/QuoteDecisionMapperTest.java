@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.List;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.QuoteReview;
 import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
@@ -15,13 +14,14 @@ import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.results.QuoteReviewResult;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.Email;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.ModelYear;
 import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel.Line;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -101,12 +101,12 @@ class QuoteDecisionMapperTest {
 			.matches("\\d{2}/\\d{2}/\\d{4} às \\d{2}:\\d{2}");
 	}
 
-	private static QuoteReview review(ServiceOrder order) {
+	private static QuoteReviewResult review(ServiceOrder order) {
 		Customer customer = new Customer(CUSTOMER_ID, "Maria Silva", CustomerDocument.of(DocumentType.CPF, "52998224725"),
 				Email.of("maria@exemplo.com"), PhoneNumber.of("11987654321"), 0L);
 		Vehicle vehicle = new Vehicle(VEHICLE_ID, CUSTOMER_ID, LicensePlate.of("ABC1D23"), "Fiat", "Argo",
 				ModelYear.of(2022), 0L);
-		return new QuoteReview(order, customer, vehicle);
+		return new QuoteReviewResult(order, customer, vehicle);
 	}
 
 }

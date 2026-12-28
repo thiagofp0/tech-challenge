@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.core.application;
+package com.techchallenge.autorepair.core.domain.results;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -15,6 +15,6 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Money;
  * veículo da OS. {@code mechanicId} é nulo enquanto a OS está recebida, e
  * {@code quoteTotalAmount} até o fim do diagnóstico.
  */
-public record ServiceOrderSummary(UUID id, ServiceOrderStatus status, UUID customerId, String customerName,
+public record ServiceOrderSummaryResult(UUID id, ServiceOrderStatus status, UUID customerId, String customerName,
 		UUID vehicleId, LicensePlate licensePlate, UUID mechanicId, Instant openedAt, Money quoteTotalAmount) {
 }

@@ -10,7 +10,7 @@ import java.util.UUID;
  * <p>
  * Valida só o que está no pedido (ADR-0019), com as mesmas regras do
  * {@link AddRequestedRepairJobCommand}; as regras que dependem dos dados gravados ficam na
- * {@code ServiceOrderApplication}.
+ * {@code DiagnosisApplication}.
  */
 public record AddUnrequestedRepairJobCommand(UUID serviceOrderId, UUID repairJobId, int quantity, UUID employeeId) {
 

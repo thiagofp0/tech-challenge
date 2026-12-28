@@ -7,7 +7,7 @@ package com.techchallenge.autorepair.core.domain.commands.serviceorder;
  * <p>
  * Valida só o que está no pedido (ADR-0019): o token de decisão tem o formato gerado no
  * e-mail. Se ele corresponde a algum orçamento depende dos dados gravados e fica na
- * {@code ServiceOrderApplication}.
+ * {@code QuoteApplication}.
  */
 public record ReviewQuoteCommand(String decisionToken) {
 

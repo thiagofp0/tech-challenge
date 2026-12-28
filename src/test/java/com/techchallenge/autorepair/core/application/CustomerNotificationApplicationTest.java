@@ -1,6 +1,7 @@
 package com.techchallenge.autorepair.core.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -19,6 +20,7 @@ import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.events.QuoteGenerated;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged;
+import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.Email;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
@@ -39,7 +41,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class CustomerNotificationPolicyTest {
+class CustomerNotificationApplicationTest {
 
 	private static final Instant NOW = Instant.parse("2026-12-19T13:00:00Z");
 	private static final UUID CUSTOMER_ID = UUID.randomUUID();
@@ -57,7 +59,7 @@ class CustomerNotificationPolicyTest {
 	@Mock
 	private CustomerNotificationService customerNotificationService;
 
-	private CustomerNotificationPolicy policy;
+	private CustomerNotificationApplication application;
 
 	private final Customer customer = new Customer(CUSTOMER_ID, "Maria Silva",
 			CustomerDocument.of(DocumentType.CPF, "52998224725"), Email.of("maria@exemplo.com"),
@@ -68,7 +70,7 @@ class CustomerNotificationPolicyTest {
 
 	@BeforeEach
 	void setUp() {
-		policy = new CustomerNotificationPolicy(serviceOrderService, customerService, vehicleService,
+		application = new CustomerNotificationApplication(serviceOrderService, customerService, vehicleService,
 				customerNotificationService);
 	}
 
@@ -101,45 +103,50 @@ class CustomerNotificationPolicyTest {
 			givenTheCustomerAndTheVehicle();
 			when(customerNotificationService.sendQuoteForApproval(customer, vehicle, order)).thenReturn(true);
 
-			assertThat(policy.onQuoteGenerated(quoteGenerated(order))).isTrue();
+			assertThat(application.sendQuoteForApproval(quoteGenerated(order))).isTrue();
 			verify(customerNotificationService).sendQuoteForApproval(customer, vehicle, order);
 		}
 
 		@Test
-		void shouldNotBeFulfilledWhenTheEmailCannotBeSent() {
+		void shouldTellThatTheEmailWasNotSent() {
 			ServiceOrder order = givenTheSavedOrder(ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL));
 			givenTheCustomerAndTheVehicle();
 			when(customerNotificationService.sendQuoteForApproval(customer, vehicle, order)).thenReturn(false);
 
-			assertThat(policy.onQuoteGenerated(quoteGenerated(order))).isFalse();
+			assertThat(application.sendQuoteForApproval(quoteGenerated(order))).isFalse();
 		}
 
 		@Test
-		void shouldNotBeFulfilledWhenTheOrderIsNotFound() {
+		void shouldNotSendTheQuoteWhenTheOrderIsNotFound() {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL).build();
 			when(serviceOrderService.findServiceOrder(order.getId())).thenReturn(Optional.empty());
 
-			assertThat(policy.onQuoteGenerated(quoteGenerated(order))).isFalse();
+			assertThatThrownBy(() -> application.sendQuoteForApproval(quoteGenerated(order)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Ordem de serviço não encontrada.");
 			verifyNoInteractions(customerService, vehicleService, customerNotificationService);
 		}
 
 		@Test
-		void shouldNotBeFulfilledWhenTheCustomerIsNotFound() {
+		void shouldNotSendTheQuoteWhenTheCustomerIsNotFound() {
 			ServiceOrder order = givenTheSavedOrder(ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL));
 			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.empty());
-			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.of(vehicle));
 
-			assertThat(policy.onQuoteGenerated(quoteGenerated(order))).isFalse();
+			assertThatThrownBy(() -> application.sendQuoteForApproval(quoteGenerated(order)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Cliente da OS não encontrado.");
 			verifyNoInteractions(customerNotificationService);
 		}
 
 		@Test
-		void shouldNotBeFulfilledWhenTheVehicleIsNotFound() {
+		void shouldNotSendTheQuoteWhenTheVehicleIsNotFound() {
 			ServiceOrder order = givenTheSavedOrder(ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL));
 			when(customerService.findCustomer(CUSTOMER_ID)).thenReturn(Optional.of(customer));
 			when(vehicleService.findVehicle(VEHICLE_ID)).thenReturn(Optional.empty());
 
-			assertThat(policy.onQuoteGenerated(quoteGenerated(order))).isFalse();
+			assertThatThrownBy(() -> application.sendQuoteForApproval(quoteGenerated(order)))
+				.isInstanceOf(NotFoundException.class)
+				.hasMessage("Veículo da OS não encontrado.");
 			verifyNoInteractions(customerNotificationService);
 		}
 
@@ -155,20 +162,20 @@ class CustomerNotificationPolicyTest {
 			givenTheCustomerAndTheVehicle();
 			when(customerNotificationService.notifyServiceOrderFinished(customer, vehicle, order)).thenReturn(true);
 
-			assertThat(policy.onServiceOrderStatusChanged(
+			assertThat(application.notifyServiceOrderFinished(
 					changedTo(order, ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.FINISHED)))
 				.isTrue();
 			verify(customerNotificationService).notifyServiceOrderFinished(customer, vehicle, order);
 		}
 
 		@Test
-		void shouldNotBeFulfilledWhenTheFinishedOrderEmailCannotBeSent() {
+		void shouldTellThatTheFinishedOrderEmailWasNotSent() {
 			ServiceOrder order = givenTheSavedOrder(
 					ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED, QuoteStatus.REJECTED));
 			givenTheCustomerAndTheVehicle();
 			when(customerNotificationService.notifyServiceOrderFinished(customer, vehicle, order)).thenReturn(false);
 
-			assertThat(policy.onServiceOrderStatusChanged(
+			assertThat(application.notifyServiceOrderFinished(
 					changedTo(order, ServiceOrderStatus.AWAITING_APPROVAL, ServiceOrderStatus.FINISHED)))
 				.isFalse();
 		}
@@ -178,7 +185,7 @@ class CustomerNotificationPolicyTest {
 		void shouldNotNotifyTheCustomerOfTheOtherStatuses(ServiceOrderStatus status) {
 			ServiceOrder order = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
 
-			assertThat(policy.onServiceOrderStatusChanged(changedTo(order, null, status))).isTrue();
+			assertThat(application.notifyServiceOrderFinished(changedTo(order, null, status))).isTrue();
 			verifyNoInteractions(serviceOrderService, customerService, vehicleService, customerNotificationService);
 		}
 

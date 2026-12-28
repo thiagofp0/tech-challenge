@@ -1,4 +1,4 @@
-package com.techchallenge.autorepair.core.application;
+package com.techchallenge.autorepair.core.domain.results;
 
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 
