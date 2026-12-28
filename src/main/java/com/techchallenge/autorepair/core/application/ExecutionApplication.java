@@ -42,6 +42,7 @@ import com.techchallenge.autorepair.core.services.DomainEventService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso da execução da OS (fluxos 1.7 e 3.1 do Event Storming, ADR-0032): o início e o
@@ -52,6 +53,7 @@ import com.techchallenge.autorepair.core.services.TransactionService;
  * ({@link ServiceOrderTransitionRules}), e a OS e o estoque são gravados na mesma transação
  * (ADR-0024).
  */
+@RequiredArgsConstructor
 public class ExecutionApplication {
 
 	static final String INVENTORY_ITEM_NOT_ON_ORDER_MESSAGE = "A peça/insumo não está nesta OS.";
@@ -64,15 +66,6 @@ public class ExecutionApplication {
 	private final TransactionService transactionService;
 	private final DomainEventService domainEventService;
 	private final Clock clock;
-
-	public ExecutionApplication(ServiceOrderService serviceOrderService, InventoryItemService inventoryItemService,
-			TransactionService transactionService, DomainEventService domainEventService, Clock clock) {
-		this.serviceOrderService = serviceOrderService;
-		this.inventoryItemService = inventoryItemService;
-		this.transactionService = transactionService;
-		this.domainEventService = domainEventService;
-		this.clock = clock;
-	}
 
 	/**
 	 * "Inicia serviço no sistema" (fluxo 1.7) → evento "Serviço iniciado no sistema" →

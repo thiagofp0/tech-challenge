@@ -13,6 +13,7 @@ import com.techchallenge.autorepair.core.services.CustomerNotificationService;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.VehicleService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso da notificação do cliente por e-mail. Quem os dispara não é uma pessoa, e sim
@@ -27,6 +28,7 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * Cada caso de uso devolve se o e-mail foi entregue ao provedor. Uma falha não desfaz o
  * comando que gerou o evento, já confirmado: só aparece no resultado dele.
  */
+@RequiredArgsConstructor
 public class CustomerNotificationApplication {
 
 	static final String CUSTOMER_NOT_FOUND_MESSAGE = "Cliente da OS não encontrado.";
@@ -36,14 +38,6 @@ public class CustomerNotificationApplication {
 	private final CustomerService customerService;
 	private final VehicleService vehicleService;
 	private final CustomerNotificationService customerNotificationService;
-
-	public CustomerNotificationApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
-			VehicleService vehicleService, CustomerNotificationService customerNotificationService) {
-		this.serviceOrderService = serviceOrderService;
-		this.customerService = customerService;
-		this.vehicleService = vehicleService;
-		this.customerNotificationService = customerNotificationService;
-	}
 
 	/** Envia ao cliente o orçamento gerado, pedindo a aprovação. */
 	public boolean sendQuoteForApproval(QuoteGenerated event) {

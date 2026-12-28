@@ -15,6 +15,7 @@ import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.VehicleService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso do veículo: a identificação e o cadastro do fluxo 1.2 do Event Storming,
@@ -28,6 +29,7 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * {@link CustomerService}. Como a entidade não tem operações (ADR-0019), a edição e a
  * transferência criam uma nova instância, que o construtor do {@link Vehicle} revalida.
  */
+@RequiredArgsConstructor
 public class VehicleApplication {
 
 	static final String NOT_FOUND_MESSAGE = "Veículo não encontrado.";
@@ -38,11 +40,6 @@ public class VehicleApplication {
 
 	private final VehicleService vehicleService;
 	private final CustomerService customerService;
-
-	public VehicleApplication(VehicleService vehicleService, CustomerService customerService) {
-		this.vehicleService = vehicleService;
-		this.customerService = customerService;
-	}
 
 	/** "Finaliza cadastro do veículo": o dono existe e a placa não é de outro veículo. */
 	public Vehicle registerVehicle(RegisterVehicleCommand command) {

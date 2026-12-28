@@ -23,6 +23,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -50,15 +51,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Peças e insumos", description = "Cadastro e estoque de peças e insumos.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+@RequiredArgsConstructor
 public class InventoryItemController {
 
 	public static final String PATH = "/inventory-items";
 
 	private final InventoryItemApplication inventoryItemApplication;
-
-	public InventoryItemController(InventoryItemApplication inventoryItemApplication) {
-		this.inventoryItemApplication = inventoryItemApplication;
-	}
 
 	@PostMapping
 	@Operation(summary = "Cadastra uma nova peça ou insumo",

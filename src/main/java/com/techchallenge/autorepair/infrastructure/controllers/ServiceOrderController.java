@@ -30,6 +30,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -61,6 +62,7 @@ import org.springframework.web.bind.annotation.RestController;
 				+ "das peças/insumos, e entrega.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+@RequiredArgsConstructor
 public class ServiceOrderController {
 
 	public static final String PATH = "/service-orders";
@@ -85,13 +87,6 @@ public class ServiceOrderController {
 	private final ServiceOrderApplication serviceOrderApplication;
 	private final DiagnosisApplication diagnosisApplication;
 	private final ExecutionApplication executionApplication;
-
-	public ServiceOrderController(ServiceOrderApplication serviceOrderApplication,
-			DiagnosisApplication diagnosisApplication, ExecutionApplication executionApplication) {
-		this.serviceOrderApplication = serviceOrderApplication;
-		this.diagnosisApplication = diagnosisApplication;
-		this.executionApplication = executionApplication;
-	}
 
 	@PostMapping
 	@Operation(summary = "Abre uma OS para o veículo de um cliente",

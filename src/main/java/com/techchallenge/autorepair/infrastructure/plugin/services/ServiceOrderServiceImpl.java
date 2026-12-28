@@ -13,6 +13,7 @@ import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResul
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,16 +27,11 @@ import org.springframework.stereotype.Component;
  * (ADR-0026).
  */
 @Component
+@RequiredArgsConstructor
 public class ServiceOrderServiceImpl implements ServiceOrderService {
 
 	private final ServiceOrderRepository serviceOrderRepository;
 	private final QuoteDecisionTokens quoteDecisionTokens;
-
-	public ServiceOrderServiceImpl(ServiceOrderRepository serviceOrderRepository,
-			QuoteDecisionTokens quoteDecisionTokens) {
-		this.serviceOrderRepository = serviceOrderRepository;
-		this.quoteDecisionTokens = quoteDecisionTokens;
-	}
 
 	@Override
 	public Optional<ServiceOrder> findServiceOrder(UUID id) {

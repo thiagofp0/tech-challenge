@@ -25,6 +25,7 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepa
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -47,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
  * o orçamento é atualizado (ADR-0026).
  */
 @Repository
+@RequiredArgsConstructor
 public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 
 	private static final String FIND_BY_ID_SQL = load("find_service_order_by_id.sql");
@@ -72,10 +74,6 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 			"find_service_order_id_by_quote_decision_token_hash.sql");
 
 	private final JdbcClient jdbcClient;
-
-	public JdbcServiceOrderRepositoryImpl(JdbcClient jdbcClient) {
-		this.jdbcClient = jdbcClient;
-	}
 
 	@Override
 	@Transactional(readOnly = true)

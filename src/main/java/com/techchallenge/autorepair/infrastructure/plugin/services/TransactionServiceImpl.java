@@ -3,6 +3,7 @@ package com.techchallenge.autorepair.infrastructure.plugin.services;
 import java.util.function.Supplier;
 
 import com.techchallenge.autorepair.core.services.TransactionService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -14,13 +15,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * de costume.
  */
 @Component
+@RequiredArgsConstructor
 public class TransactionServiceImpl implements TransactionService {
 
 	private final TransactionTemplate transactionTemplate;
-
-	public TransactionServiceImpl(TransactionTemplate transactionTemplate) {
-		this.transactionTemplate = transactionTemplate;
-	}
 
 	@Override
 	public <T> T inTransaction(Supplier<T> work) {

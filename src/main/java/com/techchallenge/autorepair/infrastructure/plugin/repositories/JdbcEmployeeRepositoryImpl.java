@@ -6,6 +6,7 @@ import com.techchallenge.autorepair.core.repositories.EmployeeRepository;
 import com.techchallenge.autorepair.core.domain.entities.Employee;
 import com.techchallenge.autorepair.infrastructure.dto.database.EmployeeDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.EmployeeMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -14,16 +15,13 @@ import org.springframework.stereotype.Repository;
  * pacote desta classe, em {@code src/main/resources}.
  */
 @Repository
+@RequiredArgsConstructor
 public class JdbcEmployeeRepositoryImpl implements EmployeeRepository {
 
 	private static final String FIND_BY_USERNAME_SQL = SqlFiles.load(JdbcEmployeeRepositoryImpl.class,
 			"sql/find_employee_by_username.sql");
 
 	private final JdbcClient jdbcClient;
-
-	public JdbcEmployeeRepositoryImpl(JdbcClient jdbcClient) {
-		this.jdbcClient = jdbcClient;
-	}
 
 	@Override
 	public Optional<Employee> findByUsername(String username) {

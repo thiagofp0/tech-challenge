@@ -6,6 +6,7 @@ import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuot
 import com.techchallenge.autorepair.core.domain.results.QuoteReviewResult;
 import com.techchallenge.autorepair.infrastructure.mappers.QuoteDecisionMapper;
 import io.swagger.v3.oas.annotations.Hidden;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -33,6 +34,7 @@ import org.springframework.web.servlet.view.RedirectView;
 @Hidden
 @Controller
 @RequestMapping(QuoteDecisionController.PATH)
+@RequiredArgsConstructor
 public class QuoteDecisionController {
 
 	/** Caminho dos links de decisão, montados no e-mail do orçamento. */
@@ -44,10 +46,6 @@ public class QuoteDecisionController {
 	static final String REVIEW_VIEW = "quote-decision/review";
 
 	private final QuoteApplication quoteApplication;
-
-	public QuoteDecisionController(QuoteApplication quoteApplication) {
-		this.quoteApplication = quoteApplication;
-	}
 
 	@GetMapping
 	public String review(@PathVariable String token,

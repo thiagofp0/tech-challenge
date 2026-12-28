@@ -9,6 +9,7 @@ import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.repositories.VehicleRepository;
 import com.techchallenge.autorepair.core.services.VehicleService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,13 +20,10 @@ import org.springframework.stereotype.Component;
  * exclusão; se o cliente dono for excluído antes da gravação, a FK recusa (409 na API).
  */
 @Component
+@RequiredArgsConstructor
 public class VehicleServiceImpl implements VehicleService {
 
 	private final VehicleRepository vehicleRepository;
-
-	public VehicleServiceImpl(VehicleRepository vehicleRepository) {
-		this.vehicleRepository = vehicleRepository;
-	}
 
 	@Override
 	public Optional<Vehicle> findVehicle(UUID id) {

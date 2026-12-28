@@ -13,6 +13,7 @@ import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.services.CustomerService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso do cliente: a identificação e o cadastro do fluxo 1.1 do Event Storming,
@@ -25,6 +26,7 @@ import com.techchallenge.autorepair.core.services.CustomerService;
  * instância, que o construtor do {@link Customer} revalida. Buscar e gravar fica com o
  * {@link CustomerService}.
  */
+@RequiredArgsConstructor
 public class CustomerApplication {
 
 	static final String NOT_FOUND_MESSAGE = "Cliente não encontrado.";
@@ -33,10 +35,6 @@ public class CustomerApplication {
 			+ "cadastrados. Exclua os veículos antes.";
 
 	private final CustomerService customerService;
-
-	public CustomerApplication(CustomerService customerService) {
-		this.customerService = customerService;
-	}
 
 	/** "Finaliza cadastro do cliente": o documento não pode ser de outro cliente. */
 	public Customer registerCustomer(RegisterCustomerCommand command) {

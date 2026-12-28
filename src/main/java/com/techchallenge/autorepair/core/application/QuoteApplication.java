@@ -35,6 +35,7 @@ import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
 import com.techchallenge.autorepair.core.services.VehicleService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso do orçamento da OS do ponto de vista do cliente (fluxos 1.6, 1.8 e 2 do Event
@@ -46,6 +47,7 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * gravados. O status da decisão é o único escolhido por uma Application, e não pela tabela
  * da máquina de estados, porque depende da decisão do cliente.
  */
+@RequiredArgsConstructor
 public class QuoteApplication {
 
 	static final String SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente da OS não encontrado.";
@@ -61,18 +63,6 @@ public class QuoteApplication {
 	private final TransactionService transactionService;
 	private final DomainEventService domainEventService;
 	private final Clock clock;
-
-	public QuoteApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
-			VehicleService vehicleService, InventoryItemService inventoryItemService,
-			TransactionService transactionService, DomainEventService domainEventService, Clock clock) {
-		this.serviceOrderService = serviceOrderService;
-		this.customerService = customerService;
-		this.vehicleService = vehicleService;
-		this.inventoryItemService = inventoryItemService;
-		this.transactionService = transactionService;
-		this.domainEventService = domainEventService;
-		this.clock = clock;
-	}
 
 	/**
 	 * Abertura do link de decisão do orçamento (ADR-0026): o resumo que o cliente confere

@@ -22,6 +22,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -49,15 +50,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Clientes", description = "Clientes da oficina, identificados por CPF ou CNPJ.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+@RequiredArgsConstructor
 public class CustomerController {
 
 	public static final String PATH = "/customers";
 
 	private final CustomerApplication customerApplication;
-
-	public CustomerController(CustomerApplication customerApplication) {
-		this.customerApplication = customerApplication;
-	}
 
 	@PostMapping
 	@Operation(summary = "Cadastra um cliente",

@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.techchallenge.autorepair.core.domain.base.events.DomainEvent;
 import com.techchallenge.autorepair.core.services.DomainEventService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -19,13 +20,10 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class DomainEventServiceImpl implements DomainEventService {
 
 	private final ApplicationEventPublisher applicationEventPublisher;
-
-	public DomainEventServiceImpl(ApplicationEventPublisher applicationEventPublisher) {
-		this.applicationEventPublisher = applicationEventPublisher;
-	}
 
 	@Override
 	public boolean publish(List<DomainEvent> events) {

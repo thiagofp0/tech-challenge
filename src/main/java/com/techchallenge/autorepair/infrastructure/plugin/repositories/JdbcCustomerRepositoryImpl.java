@@ -11,6 +11,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.repositories.CustomerRepository;
 import com.techchallenge.autorepair.infrastructure.dto.database.CustomerDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.CustomerMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Repository;
  * {@link OptimisticLockingFailureException} (409 na API).
  */
 @Repository
+@RequiredArgsConstructor
 public class JdbcCustomerRepositoryImpl implements CustomerRepository {
 
 	private static final String FIND_BY_ID_SQL = load("find_customer_by_id.sql");
@@ -38,10 +40,6 @@ public class JdbcCustomerRepositoryImpl implements CustomerRepository {
 	private static final String COUNT_SQL = load("count_customers.sql");
 
 	private final JdbcClient jdbcClient;
-
-	public JdbcCustomerRepositoryImpl(JdbcClient jdbcClient) {
-		this.jdbcClient = jdbcClient;
-	}
 
 	@Override
 	public Optional<Customer> findById(UUID id) {

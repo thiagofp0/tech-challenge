@@ -9,6 +9,7 @@ import com.techchallenge.autorepair.core.domain.entities.Customer;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.repositories.CustomerRepository;
 import com.techchallenge.autorepair.core.services.CustomerService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,13 +19,10 @@ import org.springframework.stereotype.Component;
  * impede a exclusão (409 na API).
  */
 @Component
+@RequiredArgsConstructor
 public class CustomerServiceImpl implements CustomerService {
 
 	private final CustomerRepository customerRepository;
-
-	public CustomerServiceImpl(CustomerRepository customerRepository) {
-		this.customerRepository = customerRepository;
-	}
 
 	@Override
 	public Optional<Customer> findCustomer(UUID id) {

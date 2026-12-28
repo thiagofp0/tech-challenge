@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,15 +33,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(ServiceOrderTrackingController.PATH)
 @Tag(name = "Acompanhamento de OS",
 		description = "Consulta pública do cliente ao andamento das OS do seu veículo, com CPF/CNPJ e placa.")
+@RequiredArgsConstructor
 public class ServiceOrderTrackingController {
 
 	public static final String PATH = "/service-order-tracking";
 
 	private final ServiceOrderApplication serviceOrderApplication;
-
-	public ServiceOrderTrackingController(ServiceOrderApplication serviceOrderApplication) {
-		this.serviceOrderApplication = serviceOrderApplication;
-	}
 
 	@PostMapping
 	@SecurityRequirements

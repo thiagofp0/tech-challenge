@@ -32,6 +32,7 @@ import com.techchallenge.autorepair.core.services.CustomerService;
 import com.techchallenge.autorepair.core.services.DomainEventService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.VehicleService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso da ordem de serviço como um todo: a abertura (fluxo 1.3 do Event Storming),
@@ -45,6 +46,7 @@ import com.techchallenge.autorepair.core.services.VehicleService;
  * referenciados na OS só pelo id. As datas dos marcos vêm do {@link Clock} recebido, para que
  * os testes controlem o tempo.
  */
+@RequiredArgsConstructor
 public class ServiceOrderApplication {
 
 	static final String CUSTOMER_NOT_FOUND_MESSAGE = "Cliente não encontrado. Cadastre o cliente antes de abrir a OS.";
@@ -63,15 +65,6 @@ public class ServiceOrderApplication {
 	private final VehicleService vehicleService;
 	private final DomainEventService domainEventService;
 	private final Clock clock;
-
-	public ServiceOrderApplication(ServiceOrderService serviceOrderService, CustomerService customerService,
-			VehicleService vehicleService, DomainEventService domainEventService, Clock clock) {
-		this.serviceOrderService = serviceOrderService;
-		this.customerService = customerService;
-		this.vehicleService = vehicleService;
-		this.domainEventService = domainEventService;
-		this.clock = clock;
-	}
 
 	/**
 	 * "Inicializa ordem de serviço" (fluxo 1.3): só depois de o cliente ser identificado

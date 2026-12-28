@@ -41,6 +41,7 @@ import com.techchallenge.autorepair.core.services.InventoryItemService;
 import com.techchallenge.autorepair.core.services.RepairJobService;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.core.services.TransactionService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso do diagnóstico da OS (fluxos 1.4 e 1.5 do Event Storming, ADR-0032): a
@@ -52,6 +53,7 @@ import com.techchallenge.autorepair.core.services.TransactionService;
  * respectivos Services e referenciados na OS só pelo id. As transições de status seguem a
  * tabela única da máquina de estados ({@link ServiceOrderTransitionRules}).
  */
+@RequiredArgsConstructor
 public class DiagnosisApplication {
 
 	static final String REPAIR_JOB_NOT_FOUND_MESSAGE = "Serviço não encontrado.";
@@ -64,17 +66,6 @@ public class DiagnosisApplication {
 	private final TransactionService transactionService;
 	private final DomainEventService domainEventService;
 	private final Clock clock;
-
-	public DiagnosisApplication(ServiceOrderService serviceOrderService, RepairJobService repairJobService,
-			InventoryItemService inventoryItemService, TransactionService transactionService,
-			DomainEventService domainEventService, Clock clock) {
-		this.serviceOrderService = serviceOrderService;
-		this.repairJobService = repairJobService;
-		this.inventoryItemService = inventoryItemService;
-		this.transactionService = transactionService;
-		this.domainEventService = domainEventService;
-		this.clock = clock;
-	}
 
 	/**
 	 * "Adiciona serviço solicitado pelo cliente à OS" (fluxo 1.4): um serviço do catálogo
