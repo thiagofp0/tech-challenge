@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -503,6 +505,24 @@ class ServiceOrderCommandsTest {
 			assertThatThrownBy(() -> new CheckServiceOrderStatusCommand(DOCUMENT, null))
 				.isInstanceOf(DomainException.class)
 				.hasMessage("A placa do veículo é obrigatória.");
+		}
+
+	}
+
+	@Nested
+	class CalculateAverageExecutionTime {
+
+		@Test
+		void shouldKeepThePeriod() {
+			Period period = new Period(LocalDate.of(2026, 12, 1), null);
+
+			assertThat(new CalculateAverageExecutionTimeCommand(period).period()).isEqualTo(period);
+		}
+
+		@Test
+		void shouldRequireThePeriod() {
+			assertThatThrownBy(() -> new CalculateAverageExecutionTimeCommand(null)).isInstanceOf(DomainException.class)
+				.hasMessage("O período é obrigatório.");
 		}
 
 	}

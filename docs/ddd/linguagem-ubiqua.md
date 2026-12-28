@@ -80,6 +80,8 @@
 ## Execução e Entrega
 
 - **Execução do Serviço:** Realização do trabalho pelo profissional. Tem início e fim registrados no sistema, que alimentam o tempo médio de execução.
+- **Tempo Médio de Execução:** Média, por OS (e não por serviço do catálogo), do tempo corrido entre o início e o fim da execução, incluindo noites e fins de semana. Entram as OS cuja execução terminou no período consultado, já entregues ou não; as com orçamento reprovado não foram executadas e ficam de fora. Vem sempre com a quantidade de OS; sem nenhuma OS no período, não há média.
+- **Período:** Intervalo de dias de uma consulta, no fuso da oficina (America/Sao_Paulo), com a data inicial e a final incluídas. Cada data é opcional: sem ela, o período fica aberto daquele lado. A inicial não pode ser depois da final.
 - **Início da Execução:** Comando "Inicia serviço no sistema", dado por qualquer funcionário numa OS "Aguardando Aprovação" com o orçamento aprovado pelo cliente. Registra o início da execução e coloca a OS "Em Execução". Antes da aprovação, ou depois de a execução começar, o comando é recusado. As peças/insumos continuam reservados.
 - **Finalização do Serviço:** Comando "Finaliza o serviço no veículo", dado por qualquer funcionário numa OS "Em Execução". Registra o fim da execução, que é também a finalização, muda o status da OS para "Finalizada" e dispara a notificação ao cliente. As peças/insumos que continuam reservados não foram usados: as reservas são liberadas no estoque, na mesma transação (ADR-0028).
 - **Liberação para Entrega:** Fim do atendimento, quando o bem está pronto para ser retirado.
@@ -162,6 +164,7 @@
 - **Listagem de OS:** Visão administrativa das ordens de serviço, das mais antigas para as mais recentes, com filtros opcionais e combináveis por um ou mais status, pelo cliente e pelo veículo. Filtro não informado (ou em branco) é desconsiderado; sem nenhum filtro, a listagem traz todas as OS, paginadas. Cada OS aparece resumida: status, cliente (com o nome), placa do veículo, mecânico, data de abertura e total do orçamento, quando já houver.
 - **Listagem de OS Recebidas:** A Listagem de OS filtrada pelo status Recebida. É a fila de trabalho de onde o mecânico escolhe a OS para iniciar o diagnóstico, começando pela que chegou primeiro.
 - **Detalhe da OS:** Visão completa de uma OS: serviços solicitados e não solicitados, peças/insumos, orçamento e histórico de status.
+- **Tempo Médio de Execução das OS:** Visão administrativa do tempo médio de execução e da quantidade de OS executadas num período.
 - **Listagem de Peças Cadastradas:** Visão do catálogo e do saldo de estoque, ordenada pelo nome, com filtros opcionais por tipo e por trecho do nome.
 - **Detalhes do Item:** Visão detalhada de uma peça/insumo.
 - **Listagem do Catálogo de Serviços:** Visão dos serviços do catálogo, ordenada pelo nome, com filtros opcionais por trecho do nome e por situação (ativos ou inativos).

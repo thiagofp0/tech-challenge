@@ -9,7 +9,9 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 
 /**
  * Port de persistência do agregado {@link ServiceOrder}. Carrega e grava a OS inteira,
@@ -59,5 +61,12 @@ public interface ServiceOrderRepository {
 	 * antigas ("Consulta de Status", ADR-0007, issue #37).
 	 */
 	List<ServiceOrder> findByCustomerAndVehicle(UUID customerId, UUID vehicleId);
+
+	/**
+	 * Tempo médio de execução (tempo corrido, do início ao fim) das OS cuja execução terminou
+	 * no período, com a quantidade de OS. Uma projeção que não carrega o agregado: usa as
+	 * datas de marco da OS, iguais às do histórico de status (ADR-0030, issue #46).
+	 */
+	AverageExecutionTimeResult calculateAverageExecutionTime(Period period);
 
 }

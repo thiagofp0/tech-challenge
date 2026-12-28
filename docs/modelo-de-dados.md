@@ -213,7 +213,8 @@ pelo documento, e o veículo, identificado pela placa, estão cadastrados, o ve�
 desse cliente e não tem OS em aberto. O índice parcial garante a última regra quando
 duas aberturas para o mesmo veículo chegam ao mesmo tempo (409 na API).
 
-O tempo médio de execução é `AVG(execution_finished_at - execution_started_at)`.
+O tempo médio de execução (issue #46) é `AVG(execution_finished_at - execution_started_at)`
+das OS com `execution_finished_at` no período consultado, em dias no fuso da oficina.
 As OS com orçamento reprovado ficam de fora porque essas colunas estão nulas.
 
 ### 6. `service_order_service`: serviço incluído na OS

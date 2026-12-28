@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -38,6 +39,7 @@ import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.FinishDiagnosisResult;
 import com.techchallenge.autorepair.core.domain.results.FinishExecutionResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
@@ -57,6 +59,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.Service
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingStatusChangeResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.AverageExecutionTimeDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
@@ -563,6 +566,18 @@ class ServiceOrderMapperTest {
 			}
 		}
 		return history;
+	}
+
+	@Test
+	void shouldMapTheAverageExecutionTimeFromSeconds() {
+		assertThat(ServiceOrderMapper.toDomain(new AverageExecutionTimeDbModel(5400L, 2)))
+			.isEqualTo(new AverageExecutionTimeResult(Duration.ofMinutes(90), 2));
+	}
+
+	@Test
+	void shouldKeepTheAverageExecutionTimeAbsentWithoutOrders() {
+		assertThat(ServiceOrderMapper.toDomain(new AverageExecutionTimeDbModel(null, 0)))
+			.isEqualTo(new AverageExecutionTimeResult(null, 0));
 	}
 
 }

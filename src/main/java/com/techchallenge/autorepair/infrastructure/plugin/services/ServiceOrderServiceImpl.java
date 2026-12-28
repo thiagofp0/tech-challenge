@@ -9,7 +9,9 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
@@ -62,6 +64,11 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 	@Override
 	public List<ServiceOrder> findServiceOrdersOfCustomerVehicle(UUID customerId, UUID vehicleId) {
 		return serviceOrderRepository.findByCustomerAndVehicle(customerId, vehicleId);
+	}
+
+	@Override
+	public AverageExecutionTimeResult calculateAverageExecutionTime(Period period) {
+		return serviceOrderRepository.calculateAverageExecutionTime(period);
 	}
 
 }

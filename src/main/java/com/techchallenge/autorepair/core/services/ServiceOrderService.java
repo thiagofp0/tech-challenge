@@ -9,7 +9,9 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 
 /**
  * Ponte entre o core e a infraestrutura para a ordem de serviço (ADR-0016). A
@@ -48,5 +50,11 @@ public interface ServiceOrderService {
 	 * ("Consulta de Status", ADR-0007, issue #37).
 	 */
 	List<ServiceOrder> findServiceOrdersOfCustomerVehicle(UUID customerId, UUID vehicleId);
+
+	/**
+	 * Tempo médio de execução das OS cuja execução terminou no período, com a quantidade de
+	 * OS (issue #46).
+	 */
+	AverageExecutionTimeResult calculateAverageExecutionTime(Period period);
 
 }
