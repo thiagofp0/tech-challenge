@@ -370,6 +370,21 @@ class ServiceOrderTransactionsIntegrationTest {
 			expectNothingChangedInProgress();
 		}
 
+		/** O que uma OS não usou volta ao disponível e pode ser reservado por outra (ADR-0009). */
+		@Test
+		void shouldLetAnotherOrderReserveThePartThatWasNotUsed() throws Exception {
+			String otherOrderId = openOrderOfANewCustomer();
+			reserve(otherOrderId, oilId, 8).andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.requestedQuantity").value(8.0))
+				.andExpect(jsonPath("$.availableQuantity").value(7.5));
+			expectStock(10, 2.5);
+
+			releaseOil().andExpect(status().isOk());
+
+			reserve(otherOrderId, oilId, 8).andExpect(status().isOk());
+			expectStock(10, 8);
+		}
+
 		private ResultActions useOil() throws Exception {
 			return use(orderId, oilId);
 		}
@@ -487,10 +502,10 @@ class ServiceOrderTransactionsIntegrationTest {
 
 	/**
 	 * Duas requisições de verdade ao mesmo tempo, cada uma na sua transação, sobre as mesmas
-	 * peças/insumos (issues #44 e #45): as duas leem o estoque antes de qualquer uma gravar.
+	 * peças/insumos (issues #44, #45 e #48): as duas leem o estoque antes de qualquer uma gravar.
 	 */
 	@Nested
-	class TwoOrdersSharingTheStock {
+	class TwoRequestsSharingTheStock {
 
 		private String otherOrderId;
 
@@ -562,6 +577,22 @@ class ServiceOrderTransactionsIntegrationTest {
 			finishTheExecutionOf(refused).andExpect(status().isOk());
 			expectStock(parts.getFirst(), 10, 0);
 			expectStock(parts.getLast(), 10, 0);
+		}
+
+		/** Nenhuma entrada se perde: a recusada, repetida, soma ao estoque já aumentado pela outra. */
+		@Test
+		void shouldNotLoseAnyStockEntryWhenTheSamePartReceivesTwo() throws Exception {
+			makeBothReadTheStockBeforeSavingIt();
+
+			List<MvcResult> results = atTheSameTime(() -> addStock(oilId, 5).andReturn(),
+					() -> addStock(oilId, 3).andReturn());
+
+			expectOneDoneAndOneRefused(results);
+			boolean firstWasDone = results.getFirst().getResponse().getStatus() == 200;
+			expectStock(firstWasDone ? 15 : 13, 0);
+			reset(inventoryItemService);
+			addStock(oilId, firstWasDone ? 3 : 5).andExpect(status().isOk());
+			expectStock(18, 0);
 		}
 
 		private InventoryItemUsageStatus usageStatusOfTheOnlyPart(String serviceOrderId) {

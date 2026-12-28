@@ -84,7 +84,7 @@ decisão acima:
   também não;
 - qualquer funcionário pode registrar o uso ou o não uso na fase 1.
 
-Os comandos são `ServiceOrderApplication.useInventoryItem` e
+Os comandos são `ExecutionApplication.useInventoryItem` e
 `releaseInventoryItemReservation`, que gravam a OS e o estoque na mesma transação
 ([ADR-0024](0024-transacao-entre-agregados-pela-application.md)).
 
@@ -123,8 +123,9 @@ Concorrência, decidida na issue #45 (2026-12-27), sem mudar a decisão acima:
     transação, ao contrário da [ADR-0024](0024-transacao-entre-agregados-pela-application.md), e
     faz as operações esperarem umas pelas outras.
 
-`ServiceOrderTransactionsIntegrationTest` roda os dois casos com requisições simultâneas:
-duas OS reservando a última peça e duas OS usando a mesma peça.
+`ServiceOrderTransactionsIntegrationTest` roda os casos com requisições simultâneas: duas OS
+reservando a última peça, duas OS usando a mesma peça e duas entradas de estoque da mesma
+peça.
 
 ## Consequências
 
