@@ -1076,6 +1076,34 @@ class ServiceOrderControllerIntegrationTest {
 				.andExpect(jsonPath("$.statusHistory[4].changedBy").value(mechanicId.toString()));
 		}
 
+		/**
+		 * O relatório de tempo médio lê os marcos gravados pelo próprio fluxo. Outros testes
+		 * também gravam OS executadas no mesmo banco: só a diferença importa.
+		 */
+		@Test
+		void shouldCountTheOrderInTheAverageExecutionTimeOnlyAfterItsExecutionFinishes() throws Exception {
+			int before = executedOrders();
+
+			startTheExecution();
+			assertThat(executedOrders()).isEqualTo(before);
+
+			action("execution/finish").andExpect(status().isOk());
+			assertThat(executedOrders()).isEqualTo(before + 1);
+
+			action("delivery").andExpect(status().isOk());
+			assertThat(executedOrders()).isEqualTo(before + 1);
+		}
+
+		@Test
+		void shouldNotCountARejectedOrderInTheAverageExecutionTime() throws Exception {
+			int before = executedOrders();
+
+			decide("REJECTED");
+			action("delivery").andExpect(status().isOk());
+
+			assertThat(executedOrders()).isEqualTo(before);
+		}
+
 		@Test
 		void shouldNotStartTheExecutionBeforeTheCustomerApprovesTheQuote() throws Exception {
 			expectInvalidTransition(action("execution/start"), "AWAITING_APPROVAL", "START_EXECUTION",
@@ -1150,6 +1178,16 @@ class ServiceOrderControllerIntegrationTest {
 		private void decide(String decision) throws Exception {
 			mockMvc.perform(post("/quote-decisions/" + decisionToken).param("decision", decision))
 				.andExpect(status().isSeeOther());
+		}
+
+		/** Quantas OS entram no tempo médio de execução, em qualquer data. */
+		private int executedOrders() throws Exception {
+			String report = mockMvc.perform(get(PATH + "/average-execution-time").with(mechanicToken()))
+				.andExpect(status().isOk())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			return JsonPath.<Integer>read(report, "$.serviceOrderCount");
 		}
 
 		private void startTheExecution() throws Exception {
