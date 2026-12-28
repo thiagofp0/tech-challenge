@@ -99,6 +99,7 @@
 - **Quantidade em Mãos:** O que existe fisicamente do item. Aumenta com a entrada de estoque e diminui com a utilização.
 - **Quantidade Reservada:** O que está comprometido com OS em andamento. Aumenta com a reserva e diminui com a utilização ou a abdicação da reserva.
 - **Quantidade Disponível:** Quantidade em mãos menos a reservada: o que ainda pode ser reservado. É calculada, não registrada.
+- **Falta de Estoque:** Situação em que a quantidade pedida para a OS é maior que a disponível do item. A reserva é recusada por inteiro (não há reserva parcial). Não há estoque mínimo nem alerta de estoque baixo na fase 1 (ADR-0009).
 - **Cadastro de Peça/Insumo:** Registro de um novo item no catálogo, com nome, tipo, unidade de medida e preço unitário. O item nasce sem estoque e pode ser editado, visualizado ou excluído.
 - **Entrada de Estoque:** Acréscimo de unidades de um item já cadastrado, aumentando a quantidade em mãos.
 - **Baixa de Estoque:** Redução automática da quantidade em mãos quando o item é usado em uma OS, na quantidade de fato usada. O estoque guarda só as quantidades atuais, sem histórico de movimentações (ADR-0009).
@@ -132,7 +133,7 @@
 - **OS Finalizada → Notificação ao Cliente:** Em qualquer caminho (serviço concluído ou orçamento reprovado), o cliente é avisado por e-mail de que o veículo pode ser retirado. O e-mail sai depois da gravação da OS finalizada; uma falha no envio não desfaz a finalização (ADR-0026).
 - **Retirada do Bem → Status "Entregue":** Quando o cliente retira o bem, o atendente sinaliza a entrega no sistema e a OS passa para "Entregue".
 - **Adição de Peça à OS → Reserva:** Adicionar uma peça à OS reserva o item, sem reduzir o saldo. A linha na OS e a reserva no estoque são gravadas juntas, na mesma transação (ADR-0024).
-- **Reserva Somente com Disponível:** A reserva só é feita se a quantidade disponível do item (em mãos − reservada) for suficiente; senão, nada é reservado e o mecânico é informado do disponível. Itens controlados por unidade só são reservados em quantidades inteiras.
+- **Reserva Somente com Disponível:** A reserva só é feita se a quantidade disponível do item (em mãos − reservada) for suficiente; senão, há falta de estoque: nada é reservado, a OS não muda e o mecânico é informado do item, da quantidade solicitada e da disponível. Itens controlados por unidade só são reservados em quantidades inteiras.
 - **Uso de Peça → Baixa de Estoque:** Consumir um item em uma OS diminui a quantidade em mãos no que foi usado e encerra a reserva inteira do item naquela OS: a sobra volta ao disponível. A OS e o estoque são gravados juntos, na mesma transação (ADR-0009, ADR-0024).
 - **Peça Não Utilizada → Abdicação da Reserva:** Uma peça reservada e não usada volta à disponibilidade, na mesma transação que muda a OS.
 - **Decisão de Uso Única:** Cada peça/insumo da OS é utilizada ou tem a reserva liberada uma única vez, e só durante a execução.

@@ -551,8 +551,30 @@ class ServiceOrderControllerIntegrationTest {
 			reserve(orderId, filterId, "2").andExpect(status().isOk());
 
 			expectBusinessRuleViolation(reserve(orderId, filterId, "2"),
-					"Estoque insuficiente da peça/insumo. Quantidade disponível: 1.");
+					"Estoque insuficiente de \"Peça " + filterId + "\": quantidade solicitada 2, disponível 1.")
+				.andExpect(jsonPath("$.inventoryItemId").value(filterId.toString()))
+				.andExpect(jsonPath("$.requestedQuantity").value(2.0))
+				.andExpect(jsonPath("$.availableQuantity").value(1.0));
 			expectStock(filterId, 3, 2, 1);
+			expectOrder(orderId).andExpect(jsonPath("$.inventoryItems", hasSize(1)))
+				.andExpect(jsonPath("$.inventoryItems[0].reservedQuantity").value(2));
+		}
+
+		@Test
+		void shouldKeepTheOrderReceivedOnAStockShortageAndReserveAfterAStockEntry() throws Exception {
+			String orderId = openOrder();
+
+			reserve(orderId, filterId, "4").andExpect(status().isUnprocessableContent());
+
+			expectOrder(orderId).andExpect(jsonPath("$.status").value("RECEIVED"))
+				.andExpect(jsonPath("$.inventoryItems", hasSize(0)))
+				.andExpect(jsonPath("$.statusHistory", hasSize(1)));
+			expectStock(filterId, 3, 0, 3);
+
+			addStock(filterId, "1");
+			reserve(orderId, filterId, "4").andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("IN_DIAGNOSIS"));
+			expectStock(filterId, 4, 4, 0);
 		}
 
 		@Test
@@ -603,6 +625,10 @@ class ServiceOrderControllerIntegrationTest {
 					.contentType(MediaType.APPLICATION_JSON)
 					.content("{\"quantity\": %s}".formatted(quantity)))
 				.andExpect(status().isOk());
+		}
+
+		private ResultActions expectOrder(String orderId) throws Exception {
+			return mockMvc.perform(get(PATH + "/" + orderId).with(mechanicToken())).andExpect(status().isOk());
 		}
 
 		/** As quantidades do item lidas pela API do estoque. */
@@ -1110,8 +1136,8 @@ class ServiceOrderControllerIntegrationTest {
 		return mockMvc.perform(post(PATH).with(token()).contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 
-	private static void expectBusinessRuleViolation(ResultActions result, String detail) throws Exception {
-		result.andExpect(status().isUnprocessableContent())
+	private static ResultActions expectBusinessRuleViolation(ResultActions result, String detail) throws Exception {
+		return result.andExpect(status().isUnprocessableContent())
 			.andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(jsonPath("$.title").value("Regra de negócio violada"))
 			.andExpect(jsonPath("$.detail").value(detail));

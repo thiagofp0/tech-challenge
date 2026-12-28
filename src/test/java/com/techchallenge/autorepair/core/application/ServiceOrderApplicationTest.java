@@ -70,6 +70,7 @@ import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged
 import com.techchallenge.autorepair.core.domain.events.UnrequestedRepairJobAdded;
 import com.techchallenge.autorepair.core.domain.events.VehicleDelivered;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InsufficientStockException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
@@ -594,9 +595,58 @@ class ServiceOrderApplicationTest {
 			givenInventoryItem(oil);
 
 			assertThatThrownBy(() -> application.addInventoryItem(reserve(received, oil, "7.001")))
-				.isInstanceOf(DomainException.class)
-				.hasMessage("Estoque insuficiente da peça/insumo. Quantidade disponível: 7.");
+				.isInstanceOfSatisfying(InsufficientStockException.class, ex -> {
+					assertThat(ex.getInventoryItemId()).isEqualTo(oil.getId());
+					assertThat(ex.getRequestedQuantity()).isEqualTo(Quantity.of(new BigDecimal("7.001")));
+					assertThat(ex.getAvailableQuantity()).isEqualTo(Quantity.of(7));
+				})
+				.hasMessage("Estoque insuficiente de \"Óleo 5W30\": quantidade solicitada 7,001, disponível 7.");
 			verifyNothingWasSaved();
+			verifyNoInteractions(domainEventService);
+		}
+
+		@Test
+		void shouldNotReserveAnItemWithoutStock() {
+			assertNothingAvailable(Quantity.zero(), Quantity.zero());
+		}
+
+		@Test
+		void shouldNotReserveAnItemFullyReservedForOtherOrders() {
+			assertNothingAvailable(Quantity.of(5), Quantity.of(5));
+		}
+
+		/** Só o acréscimo conta: o que a OS já reservou não está mais no disponível. */
+		@Test
+		void shouldNotAddToTheReservationOfTheOrderMoreThanIsAvailable() {
+			ServiceOrderInventoryItem line = ServiceOrderTestBuilder.reservedItem("Óleo 5W30", "45.50", "3");
+			ServiceOrder inDiagnosis = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.IN_DIAGNOSIS)
+				.inventoryItems(List.of(line))
+				.build();
+			InventoryItem stock = new InventoryItem(line.getInventoryItemId(), "Óleo 5W30", null,
+					InventoryItemType.SUPPLY, UnitOfMeasure.LITER, line.getUnitPrice(), Quantity.of(5), Quantity.of(3),
+					1L);
+			givenOrder(inDiagnosis);
+			givenInventoryItem(stock);
+
+			assertThatThrownBy(() -> application.addInventoryItem(reserve(inDiagnosis, stock, "2.5")))
+				.isInstanceOf(InsufficientStockException.class)
+				.hasMessage("Estoque insuficiente de \"Óleo 5W30\": quantidade solicitada 2,5, disponível 2.");
+			verifyNothingWasSaved();
+			verifyNoInteractions(domainEventService);
+		}
+
+		private void assertNothingAvailable(Quantity onHand, Quantity reserved) {
+			InventoryItem unavailable = new InventoryItem(UUID.randomUUID(), "Filtro de óleo", null,
+					InventoryItemType.PART, UnitOfMeasure.UNIT, Money.of(new BigDecimal("30.00")), onHand, reserved, 2L);
+			ServiceOrder received = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.RECEIVED).build();
+			givenOrder(received);
+			givenInventoryItem(unavailable);
+
+			assertThatThrownBy(() -> application.addInventoryItem(reserve(received, unavailable, "1")))
+				.isInstanceOf(InsufficientStockException.class)
+				.hasMessage("Estoque insuficiente de \"Filtro de óleo\": quantidade solicitada 1, disponível 0.");
+			verifyNothingWasSaved();
+			verifyNoInteractions(domainEventService);
 		}
 
 		@Test

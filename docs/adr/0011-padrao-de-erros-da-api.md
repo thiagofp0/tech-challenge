@@ -40,6 +40,7 @@ Mapeamento:
 |---|---|---|---|
 | Regra de negócio violada | `DomainException` (core) e subclasses | 422 | Regra de negócio violada |
 | Transição inválida da OS (ação que não pode partir do status atual) | `InvalidServiceOrderTransitionException` (core, subclasse de `DomainException`) | 422 | Regra de negócio violada, com `currentStatus` e `attemptedAction` |
+| Falta de estoque (reserva maior que o disponível) | `InsufficientStockException` (core, subclasse de `DomainException`) | 422 | Regra de negócio violada, com `inventoryItemId`, `requestedQuantity` e `availableQuantity` |
 | Recurso não encontrado | `NotFoundException` (core) | 404 | Recurso não encontrado |
 | Login com usuário ou senha inválidos (ou funcionário inativo) | `InvalidCredentialsException` (core) | 401 | Credenciais inválidas |
 | Campos inválidos (Bean Validation) | `MethodArgumentNotValidException`, `HandlerMethodValidationException` | 400 | Requisição inválida |
@@ -93,6 +94,10 @@ Detalhes para quem implementa:
     "attemptedAction": "FINISH_DIAGNOSIS"
   }
   ```
+- Uma reserva maior que o disponível (issue #43) lança `InsufficientStockException`. O
+  `detail` segue o formato
+  `Estoque insuficiente de "<item>": quantidade solicitada <n>, disponível <n>.`, e o corpo traz também `inventoryItemId`, `requestedQuantity` e
+  `availableQuantity`.
 - A consulta de status pelo cliente ([ADR-0007](0007-consulta-de-status-pelo-cliente.md))
   usa a mesma `NotFoundException`, com a mesma mensagem para qualquer divergência.
 

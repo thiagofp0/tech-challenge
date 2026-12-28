@@ -56,6 +56,7 @@ import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged
 import com.techchallenge.autorepair.core.domain.events.UnrequestedRepairJobAdded;
 import com.techchallenge.autorepair.core.domain.events.VehicleDelivered;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.exceptions.InsufficientStockException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
@@ -103,7 +104,6 @@ public class ServiceOrderApplication {
 	static final String INVENTORY_ITEM_NOT_ON_ORDER_MESSAGE = "A peça/insumo não está nesta OS.";
 	static final String INVENTORY_ITEM_ALREADY_USED_MESSAGE = "A peça/insumo já foi utilizada nesta OS.";
 	static final String RESERVATION_ALREADY_RELEASED_MESSAGE = "A reserva da peça/insumo já foi liberada nesta OS.";
-	static final String INSUFFICIENT_STOCK_MESSAGE = "Estoque insuficiente da peça/insumo. Quantidade disponível: ";
 	static final String SERVICE_ORDER_CUSTOMER_NOT_FOUND_MESSAGE = "Cliente da OS não encontrado.";
 	static final String SERVICE_ORDER_VEHICLE_NOT_FOUND_MESSAGE = "Veículo da OS não encontrado.";
 	static final String INVALID_DECISION_LINK_MESSAGE = "Link de decisão inválido.";
@@ -240,8 +240,10 @@ public class ServiceOrderApplication {
 	/**
 	 * "Adiciona peça/insumo à OS" (fluxos 1.4 e 3.1): reserva a quantidade do item para a OS
 	 * (ADR-0009). A quantidade em mãos não muda; a reservada do item aumenta, e a reserva só
-	 * é feita se houver disponível suficiente. Os itens só entram até o fim do diagnóstico,
-	 * e numa OS recebida a inclusão inicia o diagnóstico ({@link #startDiagnosisOnFirstItem}).
+	 * é feita se houver disponível suficiente; senão, nada é gravado e a
+	 * {@link InsufficientStockException} diz quanto há (issue #43). Os itens só entram até
+	 * o fim do diagnóstico, e numa OS recebida a inclusão inicia o diagnóstico
+	 * ({@link #startDiagnosisOnFirstItem}).
 	 * <p>
 	 * Se o item já está na OS, a quantidade nova soma à reserva da mesma linha, que mantém
 	 * a data de inclusão, o nome e o preço da primeira reserva. Senão, a linha nova copia o
@@ -262,8 +264,7 @@ public class ServiceOrderApplication {
 			throw new DomainException(UnitOfMeasure.WHOLE_QUANTITIES_ONLY_MESSAGE);
 		}
 		if (item.getAvailableQuantity().isLessThan(quantity)) {
-			throw new DomainException(INSUFFICIENT_STOCK_MESSAGE
-					+ item.getAvailableQuantity().value().stripTrailingZeros().toPlainString() + ".");
+			throw new InsufficientStockException(item.getId(), item.getName(), quantity, item.getAvailableQuantity());
 		}
 		Instant now = clock.instant();
 		List<ServiceOrderInventoryItem> inventoryItems = reserveOnOrder(order.getInventoryItems(), item, quantity, now);

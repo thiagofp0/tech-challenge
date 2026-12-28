@@ -88,6 +88,19 @@ Os comandos são `ServiceOrderApplication.useInventoryItem` e
 `releaseInventoryItemReservation`, que gravam a OS e o estoque na mesma transação
 ([ADR-0024](0024-transacao-entre-agregados-pela-application.md)).
 
+Falta de estoque, acrescentada na issue #43 (2026-12-27), sem mudar a decisão acima:
+
+- quando a quantidade pedida é maior que a disponível, a reserva é recusada por inteiro
+  com `InsufficientStockException` (422, [ADR-0011](0011-padrao-de-erros-da-api.md)), que
+  diz o item, a quantidade solicitada e a disponível. Não há reserva parcial: a OS, o
+  status dela e o estoque não mudam;
+- **sem estoque mínimo na fase 1:** não há quantidade mínima por item nem alerta de
+  estoque baixo, que não aparecem no Event Storming nem no enunciado. O disponível de
+  cada item pode ser consultado na listagem e no detalhe de peças/insumos;
+- **o que foi reservado e não usado** já tem destino nas regras acima: a sobra de um uso
+  menor volta ao disponível na hora, e os itens ainda reservados são liberados no fim da
+  execução.
+
 ## Consequências
 
 - **Positivas:** o estoque físico só muda quando a peça é de fato usada; o
