@@ -9,33 +9,29 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
-import com.techchallenge.autorepair.core.application.FinishExecutionResult;
-import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
-import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
-import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
-import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
-import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingResponseModel;
-import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingStatusChangeResponseModel;
-import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.UseInventoryItemCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
+import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.FinishDiagnosisResult;
+import com.techchallenge.autorepair.core.domain.results.FinishExecutionResult;
+import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
@@ -53,11 +49,17 @@ import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.Service
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderRepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderStatusChangeResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingStatusChangeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Conversões da ordem de serviço: os pedidos (abertura, inclusão de serviço e de
@@ -69,10 +71,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStat
  * As datas são {@link Instant} no domínio e {@code TIMESTAMPTZ} (em UTC) no banco; os
  * valores são sempre em reais por enquanto (ADR-0015).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ServiceOrderMapper {
-
-	private ServiceOrderMapper() {
-	}
 
 	/**
 	 * Converte o pedido no comando, com o funcionário que abre a OS; o documento e a placa
@@ -157,16 +157,16 @@ public final class ServiceOrderMapper {
 		return new ViewServiceOrderDetailsCommand(serviceOrderId);
 	}
 
-	public static ServiceOrderSummaryResponseModel toResponse(ServiceOrderSummary summary) {
+	public static ServiceOrderSummaryResponseModel toResponse(ServiceOrderSummaryResult summary) {
 		return new ServiceOrderSummaryResponseModel(summary.id(), summary.status(), summary.customerId(),
 				summary.customerName(), summary.vehicleId(), summary.licensePlate().value(), summary.mechanicId(),
 				summary.openedAt(), summary.quoteTotalAmount() == null ? null : toResponse(summary.quoteTotalAmount()));
 	}
 
 	/** Uma linha da listagem; a placa e o total são revalidados pelos value objects. */
-	public static ServiceOrderSummary toDomain(ServiceOrderSummaryDbModel row) {
-		return new ServiceOrderSummary(row.id(), row.status(), row.customerId(), row.customerName(), row.vehicleId(),
-				LicensePlate.of(row.licensePlate()), row.mechanicId(), toInstant(row.openedAt()),
+	public static ServiceOrderSummaryResult toDomain(ServiceOrderSummaryDbModel row) {
+		return new ServiceOrderSummaryResult(row.id(), row.status(), row.customerId(), row.customerName(),
+				row.vehicleId(), LicensePlate.of(row.licensePlate()), row.mechanicId(), toInstant(row.openedAt()),
 				row.quoteTotalAmount() == null ? null : Money.of(row.quoteTotalAmount()));
 	}
 

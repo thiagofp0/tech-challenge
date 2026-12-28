@@ -10,7 +10,7 @@ import java.util.UUID;
  * Valida só o que está no pedido (ADR-0019): os ids são obrigatórios e a quantidade,
  * opcional, vale 1 quando ausente e precisa ser maior que zero. A OS e o serviço
  * existirem, o serviço estar ativo e ainda não estar na OS, e a OS estar recebida ou em
- * diagnóstico dependem dos dados gravados e ficam na {@code ServiceOrderApplication}.
+ * diagnóstico dependem dos dados gravados e ficam na {@code DiagnosisApplication}.
  */
 public record AddRequestedRepairJobCommand(UUID serviceOrderId, UUID repairJobId, int quantity, UUID employeeId) {
 

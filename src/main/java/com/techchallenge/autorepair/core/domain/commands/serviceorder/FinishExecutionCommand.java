@@ -8,7 +8,7 @@ import java.util.UUID;
  * <p>
  * Valida só o que está no pedido (ADR-0019): o id da OS e o funcionário que executa o
  * comando são obrigatórios. A OS estar em execução depende dos dados gravados e fica na
- * {@code ServiceOrderApplication}. Qualquer funcionário pode finalizar a execução na fase
+ * {@code ExecutionApplication}. Qualquer funcionário pode finalizar a execução na fase
  * 1; ele fica registrado no histórico de status (issue #35).
  */
 public record FinishExecutionCommand(UUID serviceOrderId, UUID employeeId) {

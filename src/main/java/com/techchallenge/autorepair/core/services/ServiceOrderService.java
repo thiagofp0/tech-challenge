@@ -5,17 +5,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
 
 /**
  * Ponte entre o core e a infraestrutura para a ordem de serviço (ADR-0016). A
- * {@code ServiceOrderApplication} decide as regras e chama este serviço para buscar os
- * dados de que elas precisam e para gravar o resultado, sem saber como isso é feito: isso
- * fica no {@code ServiceOrderServiceImpl}, em {@code infrastructure}. O cliente e o
+ * Application de cada fase da OS (ADR-0032) decide as regras e chama este serviço para
+ * buscar os dados de que elas precisam e para gravar o resultado, sem saber como isso é
+ * feito: isso fica no {@code ServiceOrderServiceImpl}, em {@code infrastructure}. O cliente e o
  * veículo são outros agregados, consultados pelo {@link CustomerService} e pelo
  * {@link VehicleService}.
  */
@@ -40,7 +40,7 @@ public interface ServiceOrderService {
 	 * Página da "Listagem de OS" (issue #36), com filtros opcionais (status vazio traz
 	 * todos; cliente ou veículo nulo não filtra), das mais antigas para as mais recentes.
 	 */
-	Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
+	Page<ServiceOrderSummaryResult> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
 			Pagination pagination);
 
 	/**

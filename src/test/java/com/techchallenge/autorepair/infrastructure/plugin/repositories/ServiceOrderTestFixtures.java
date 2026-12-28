@@ -10,6 +10,8 @@ import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -20,6 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * com peça/serviço nem seria um estado válido do agregado. Documento e placa são
  * aleatórios para não colidir com outros testes no banco compartilhado.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ServiceOrderTestFixtures {
 
 	/** Os nomes têm "fixture" para não encobrir, no classpath dos testes, o SQL de produção. */
@@ -38,9 +41,6 @@ public final class ServiceOrderTestFixtures {
 	private static final String BUMP_SERVICE_ORDER_VERSION_SQL = load("bump_fixture_service_order_version.sql");
 	private static final String FIND_QUOTE_DECISION_TOKEN_HASH_SQL = load(
 			"find_fixture_quote_decision_token_hash.sql");
-
-	private ServiceOrderTestFixtures() {
-	}
 
 	/** Cria cliente, veículo e OS, e reserva uma unidade do item nessa OS. */
 	public static UUID insertServiceOrderWithInventoryItem(JdbcClient jdbcClient, UUID inventoryItemId) {

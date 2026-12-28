@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.CustomerNotificationPolicy;
+import com.techchallenge.autorepair.core.application.CustomerNotificationApplication;
 import com.techchallenge.autorepair.core.domain.base.events.DomainEvent;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.events.DiagnosisFinished;
@@ -43,7 +43,7 @@ class DomainEventServiceImplTest {
 	private final ServiceOrderStatusChanged finished = new ServiceOrderStatusChanged(ORDER,
 			ServiceOrderStatus.IN_PROGRESS, ServiceOrderStatus.FINISHED, UUID.randomUUID(), AT);
 
-	private CustomerNotificationPolicy policy;
+	private CustomerNotificationApplication customerNotificationApplication;
 	private EventRecorder recorder;
 	private AnnotationConfigApplicationContext context;
 	private DomainEventServiceImpl domainEventService;
@@ -67,12 +67,12 @@ class DomainEventServiceImplTest {
 
 	@BeforeEach
 	void setUp() {
-		policy = mock(CustomerNotificationPolicy.class);
+		customerNotificationApplication = mock(CustomerNotificationApplication.class);
 		recorder = new EventRecorder();
 		context = new AnnotationConfigApplicationContext();
-		context.registerBean(CustomerNotificationPolicy.class, () -> policy);
+		context.registerBean(CustomerNotificationApplication.class, () -> customerNotificationApplication);
 		context.registerBean(EventRecorder.class, () -> recorder);
-		context.register(DomainEventServiceImpl.class, CustomerNotificationPolicyListener.class,
+		context.register(DomainEventServiceImpl.class, CustomerNotificationListener.class,
 				DomainEventLogListener.class);
 		context.refresh();
 		domainEventService = context.getBean(DomainEventServiceImpl.class);
@@ -86,7 +86,7 @@ class DomainEventServiceImplTest {
 	@Test
 	void shouldDeliverEveryEventInTheOrderOfTheCommand() {
 		DiagnosisFinished diagnosisFinished = new DiagnosisFinished(ORDER, UUID.randomUUID(), AT);
-		when(policy.onQuoteGenerated(any())).thenReturn(true);
+		when(customerNotificationApplication.sendQuoteForApproval(any())).thenReturn(true);
 
 		assertThat(domainEventService.publish(List.of(diagnosisFinished, quoteGenerated))).isTrue();
 
@@ -95,21 +95,21 @@ class DomainEventServiceImplTest {
 
 	@Test
 	void shouldRouteEachEventOnlyToThePolicyThatReactsToIt() {
-		when(policy.onQuoteGenerated(quoteGenerated)).thenReturn(true);
-		when(policy.onServiceOrderStatusChanged(finished)).thenReturn(true);
+		when(customerNotificationApplication.sendQuoteForApproval(quoteGenerated)).thenReturn(true);
+		when(customerNotificationApplication.notifyServiceOrderFinished(finished)).thenReturn(true);
 
 		assertThat(domainEventService.publish(List.of(quoteGenerated, finished))).isTrue();
 
-		InOrder inOrder = inOrder(policy);
-		inOrder.verify(policy).onQuoteGenerated(quoteGenerated);
-		inOrder.verify(policy).onServiceOrderStatusChanged(finished);
+		InOrder inOrder = inOrder(customerNotificationApplication);
+		inOrder.verify(customerNotificationApplication).sendQuoteForApproval(quoteGenerated);
+		inOrder.verify(customerNotificationApplication).notifyServiceOrderFinished(finished);
 	}
 
 	@Test
 	void shouldBeFulfilledWhenNoPolicyReacts() {
 		assertThat(domainEventService.publish(List.of(new QuoteApproved(ORDER, AT)))).isTrue();
 
-		verifyNoInteractions(policy);
+		verifyNoInteractions(customerNotificationApplication);
 	}
 
 	@Test
@@ -119,24 +119,24 @@ class DomainEventServiceImplTest {
 
 	@Test
 	void shouldNotBeFulfilledWhenAPolicyIsNotFulfilled() {
-		when(policy.onQuoteGenerated(quoteGenerated)).thenReturn(false);
-		when(policy.onServiceOrderStatusChanged(finished)).thenReturn(true);
+		when(customerNotificationApplication.sendQuoteForApproval(quoteGenerated)).thenReturn(false);
+		when(customerNotificationApplication.notifyServiceOrderFinished(finished)).thenReturn(true);
 
 		assertThat(domainEventService.publish(List.of(quoteGenerated, finished))).isFalse();
 
-		verify(policy).onServiceOrderStatusChanged(finished);
+		verify(customerNotificationApplication).notifyServiceOrderFinished(finished);
 	}
 
 	@Test
 	void shouldKeepPublishingTheOtherEventsWhenAListenerFails() {
 		recorder.failure = new IllegalStateException("listener fora do ar");
 		QuoteApproved approved = new QuoteApproved(ORDER, AT);
-		when(policy.onServiceOrderStatusChanged(finished)).thenReturn(true);
+		when(customerNotificationApplication.notifyServiceOrderFinished(finished)).thenReturn(true);
 
 		assertThat(domainEventService.publish(List.of(approved, finished))).isFalse();
 
 		assertThat(recorder.received).containsExactly(approved, finished);
-		verify(policy).onServiceOrderStatusChanged(finished);
+		verify(customerNotificationApplication).notifyServiceOrderFinished(finished);
 	}
 
 }

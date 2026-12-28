@@ -65,4 +65,52 @@ class ArchitectureTest {
 		.areAssignableTo(ServiceOrderStatus.class)
 		.because("o status resulta da ação, não de quem a pede (ADR-0006)");
 
+	/**
+	 * A pasta dos casos de uso só tem casos de uso (ADR-0033): resultados ficam em
+	 * {@code core/domain/results} e regras comuns em {@code core/domain/rules}.
+	 */
+	@ArchTest
+	static final ArchRule applicationPackageHoldsOnlyApplications = classes().that()
+		.resideInAPackage("..core.application..")
+		.and()
+		.areTopLevelClasses()
+		.should()
+		.haveSimpleNameEndingWith("Application")
+		.because("core/application só tem Applications (ADR-0033)");
+
+	@ArchTest
+	static final ArchRule resultsAreRecordsNamedAsResults = classes().that()
+		.resideInAPackage("..core.domain.results..")
+		.should()
+		.beRecords()
+		.andShould()
+		.haveSimpleNameEndingWith("Result")
+		.because("o sufixo diz o papel da classe (ADR-0033)");
+
+	@ArchTest
+	static final ArchRule sharedRulesAreNamedAsRules = classes().that()
+		.resideInAPackage("..core.domain.rules..")
+		.and()
+		.areTopLevelClasses()
+		.should()
+		.haveSimpleNameEndingWith("Rules")
+		.because("o sufixo diz o papel da classe (ADR-0033)");
+
+	/** O domínio e os ports não conhecem os casos de uso, nem o domínio usa os Services. */
+	@ArchTest
+	static final ArchRule domainAndPortsDoNotDependOnApplications = noClasses().that()
+		.resideInAnyPackage("..core.domain..", "..core.services..", "..core.repositories..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("..core.application..")
+		.because("a dependência vai da Application para o domínio e os ports (ADR-0033)");
+
+	@ArchTest
+	static final ArchRule domainDoesNotUseServicesNorRepositories = noClasses().that()
+		.resideInAPackage("..core.domain..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAnyPackage("..core.services..", "..core.repositories..")
+		.because("as regras do domínio são puras; quem busca e grava é a Application (ADR-0033)");
+
 }

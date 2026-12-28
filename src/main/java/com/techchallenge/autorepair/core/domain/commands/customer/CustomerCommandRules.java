@@ -7,16 +7,16 @@ import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.Email;
 import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Regras de entrada repetidas nos comandos do cliente, para a mesma regra ter a mesma
  * mensagem em todos eles. Só olha o valor recebido, nunca dados gravados (ADR-0019).
  * Visível apenas dentro do pacote dos comandos.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class CustomerCommandRules {
-
-	private CustomerCommandRules() {
-	}
 
 	static void requireId(UUID customerId) {
 		if (customerId == null) {

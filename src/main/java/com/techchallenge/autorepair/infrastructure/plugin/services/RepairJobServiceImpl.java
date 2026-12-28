@@ -8,6 +8,7 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.repositories.RepairJobRepository;
 import com.techchallenge.autorepair.core.services.RepairJobService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,13 +18,10 @@ import org.springframework.stereotype.Component;
  * SQL, atômico por si só.
  */
 @Component
+@RequiredArgsConstructor
 public class RepairJobServiceImpl implements RepairJobService {
 
 	private final RepairJobRepository repairJobRepository;
-
-	public RepairJobServiceImpl(RepairJobRepository repairJobRepository) {
-		this.repairJobRepository = repairJobRepository;
-	}
 
 	@Override
 	public Optional<RepairJob> findRepairJob(UUID id) {

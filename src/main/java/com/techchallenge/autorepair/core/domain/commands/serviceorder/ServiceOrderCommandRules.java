@@ -4,12 +4,15 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Regras de entrada repetidas nos comandos da ordem de serviço, para a mesma regra ter a
  * mesma mensagem em todos eles. Só olha o valor recebido, nunca dados gravados
  * (ADR-0019). Visível apenas dentro do pacote dos comandos.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ServiceOrderCommandRules {
 
 	/** Quantidade de um serviço na OS quando o pedido não a informa. */
@@ -20,9 +23,6 @@ final class ServiceOrderCommandRules {
 
 	/** O token de decisão gerado no e-mail: 32 bytes em base64url sem preenchimento (ADR-0026). */
 	private static final Pattern DECISION_TOKEN_FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
-
-	private ServiceOrderCommandRules() {
-	}
 
 	static void requireServiceOrderId(UUID serviceOrderId) {
 		if (serviceOrderId == null) {

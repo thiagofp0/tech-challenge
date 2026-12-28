@@ -1,11 +1,12 @@
 package com.techchallenge.autorepair.infrastructure.controllers;
 
-import com.techchallenge.autorepair.core.application.QuoteReview;
-import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
+import com.techchallenge.autorepair.core.application.QuoteApplication;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
+import com.techchallenge.autorepair.core.domain.results.QuoteReviewResult;
 import com.techchallenge.autorepair.infrastructure.mappers.QuoteDecisionMapper;
 import io.swagger.v3.oas.annotations.Hidden;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -33,6 +34,7 @@ import org.springframework.web.servlet.view.RedirectView;
 @Hidden
 @Controller
 @RequestMapping(QuoteDecisionController.PATH)
+@RequiredArgsConstructor
 public class QuoteDecisionController {
 
 	/** Caminho dos links de decisão, montados no e-mail do orçamento. */
@@ -43,17 +45,13 @@ public class QuoteDecisionController {
 
 	static final String REVIEW_VIEW = "quote-decision/review";
 
-	private final ServiceOrderApplication serviceOrderApplication;
-
-	public QuoteDecisionController(ServiceOrderApplication serviceOrderApplication) {
-		this.serviceOrderApplication = serviceOrderApplication;
-	}
+	private final QuoteApplication quoteApplication;
 
 	@GetMapping
 	public String review(@PathVariable String token,
 			@RequestParam(name = DECISION_PARAM, required = false) String decision, Model model) {
 		ReviewQuoteCommand command = QuoteDecisionMapper.toReviewCommand(token);
-		QuoteReview review = serviceOrderApplication.reviewQuote(command);
+		QuoteReviewResult review = quoteApplication.reviewQuote(command);
 		model.addAttribute("token", token);
 		model.addAttribute("quote",
 				QuoteDecisionMapper.toResponse(review, QuoteDecisionMapper.toRequestedDecision(decision)));
@@ -64,7 +62,7 @@ public class QuoteDecisionController {
 	public RedirectView decide(@PathVariable String token,
 			@RequestParam(name = DECISION_PARAM, required = false) String decision) {
 		DecideQuoteCommand command = QuoteDecisionMapper.toDecideCommand(token, decision);
-		serviceOrderApplication.decideQuote(command);
+		quoteApplication.decideQuote(command);
 		RedirectView redirect = new RedirectView(PATH.replace("{token}", token), true);
 		redirect.setStatusCode(HttpStatus.SEE_OTHER);
 		return redirect;

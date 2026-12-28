@@ -4,6 +4,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import com.techchallenge.autorepair.core.application.DiagnosisApplication;
+import com.techchallenge.autorepair.core.application.ExecutionApplication;
 import com.techchallenge.autorepair.core.application.ServiceOrderApplication;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
@@ -28,6 +30,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -47,8 +50,9 @@ import org.springframework.web.bind.annotation.RestController;
  * fica registrado em cada transição do histórico de status da OS (issue #35).
  * <p>
  * Cada endpoint converte a requisição no comando do core pelo {@link ServiceOrderMapper}
- * antes de chamar a {@link ServiceOrderApplication} (ADR-0017). Os erros saem como
- * {@link ProblemDetail} (ADR-0011).
+ * antes de chamar a Application da fase da OS (ADR-0017, ADR-0032):
+ * {@link ServiceOrderApplication}, {@link DiagnosisApplication} ou
+ * {@link ExecutionApplication}. Os erros saem como {@link ProblemDetail} (ADR-0011).
  */
 @RestController
 @RequestMapping(ServiceOrderController.PATH)
@@ -58,6 +62,7 @@ import org.springframework.web.bind.annotation.RestController;
 				+ "das peças/insumos, e entrega.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+@RequiredArgsConstructor
 public class ServiceOrderController {
 
 	public static final String PATH = "/service-orders";
@@ -80,10 +85,8 @@ public class ServiceOrderController {
 			+ "mesmo tempo.";
 
 	private final ServiceOrderApplication serviceOrderApplication;
-
-	public ServiceOrderController(ServiceOrderApplication serviceOrderApplication) {
-		this.serviceOrderApplication = serviceOrderApplication;
-	}
+	private final DiagnosisApplication diagnosisApplication;
+	private final ExecutionApplication executionApplication;
 
 	@PostMapping
 	@Operation(summary = "Abre uma OS para o veículo de um cliente",
@@ -166,7 +169,7 @@ public class ServiceOrderController {
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 	public ServiceOrderResponseModel addRequestedRepairJob(@PathVariable UUID id,
 			@Valid @RequestBody AddRepairJobRequestModel request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication
+		return ServiceOrderMapper.toResponse(diagnosisApplication
 			.addRequestedRepairJob(ServiceOrderMapper.toAddRequestedRepairJobCommand(id, request, employeeId(jwt))));
 	}
 
@@ -185,7 +188,7 @@ public class ServiceOrderController {
 			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 	public ServiceOrderResponseModel addUnrequestedRepairJob(@PathVariable UUID id,
 			@Valid @RequestBody AddRepairJobRequestModel request, @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication.addUnrequestedRepairJob(
+		return ServiceOrderMapper.toResponse(diagnosisApplication.addUnrequestedRepairJob(
 				ServiceOrderMapper.toAddUnrequestedRepairJobCommand(id, request, employeeId(jwt))));
 	}
 
@@ -215,7 +218,7 @@ public class ServiceOrderController {
 	public ServiceOrderResponseModel addInventoryItem(@PathVariable UUID id,
 			@Valid @RequestBody AddInventoryItemRequestModel request,
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication
+		return ServiceOrderMapper.toResponse(diagnosisApplication
 			.addInventoryItem(ServiceOrderMapper.toAddInventoryItemCommand(id, request, employeeId(jwt))));
 	}
 
@@ -243,7 +246,7 @@ public class ServiceOrderController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public FinishDiagnosisResponseModel finishDiagnosis(@PathVariable UUID id,
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication
+		return ServiceOrderMapper.toResponse(diagnosisApplication
 			.finishDiagnosis(ServiceOrderMapper.toFinishDiagnosisCommand(id, employeeId(jwt))));
 	}
 
@@ -265,7 +268,7 @@ public class ServiceOrderController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public ServiceOrderResponseModel startExecution(@PathVariable UUID id,
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication
+		return ServiceOrderMapper.toResponse(executionApplication
 			.startExecution(ServiceOrderMapper.toStartExecutionCommand(id, employeeId(jwt))));
 	}
 
@@ -291,7 +294,7 @@ public class ServiceOrderController {
 			@Parameter(description = "Identificador da peça ou insumo no estoque.") @PathVariable UUID inventoryItemId,
 			@Valid @RequestBody UseInventoryItemRequestModel request,
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication.useInventoryItem(
+		return ServiceOrderMapper.toResponse(executionApplication.useInventoryItem(
 				ServiceOrderMapper.toUseInventoryItemCommand(id, inventoryItemId, request, employeeId(jwt))));
 	}
 
@@ -312,7 +315,7 @@ public class ServiceOrderController {
 	public ServiceOrderResponseModel releaseInventoryItemReservation(@PathVariable UUID id,
 			@Parameter(description = "Identificador da peça ou insumo no estoque.") @PathVariable UUID inventoryItemId,
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication.releaseInventoryItemReservation(
+		return ServiceOrderMapper.toResponse(executionApplication.releaseInventoryItemReservation(
 				ServiceOrderMapper.toReleaseInventoryItemReservationCommand(id, inventoryItemId, employeeId(jwt))));
 	}
 
@@ -338,7 +341,7 @@ public class ServiceOrderController {
 					schema = @Schema(implementation = ProblemDetail.class)))
 	public FinishExecutionResponseModel finishExecution(@PathVariable UUID id,
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
-		return ServiceOrderMapper.toResponse(serviceOrderApplication
+		return ServiceOrderMapper.toResponse(executionApplication
 			.finishExecution(ServiceOrderMapper.toFinishExecutionCommand(id, employeeId(jwt))));
 	}
 

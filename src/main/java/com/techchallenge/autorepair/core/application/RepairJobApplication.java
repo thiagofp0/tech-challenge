@@ -13,6 +13,7 @@ import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.services.RepairJobService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso do catálogo de serviços (requisito do enunciado, fora dos fluxos do Event
@@ -25,15 +26,12 @@ import com.techchallenge.autorepair.core.services.RepairJobService;
  * mudança cria uma nova instância com o estado resultante, que o construtor do
  * {@link RepairJob} revalida. Buscar e gravar fica com o {@link RepairJobService}.
  */
+@RequiredArgsConstructor
 public class RepairJobApplication {
 
 	static final String NOT_FOUND_MESSAGE = "Serviço não encontrado.";
 
 	private final RepairJobService repairJobService;
-
-	public RepairJobApplication(RepairJobService repairJobService) {
-		this.repairJobService = repairJobService;
-	}
 
 	/** "Cadastra serviço no catálogo": o serviço nasce ativo. */
 	public RepairJob registerRepairJob(RegisterRepairJobCommand command) {

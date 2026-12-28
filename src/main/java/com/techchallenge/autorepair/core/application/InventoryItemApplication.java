@@ -14,6 +14,7 @@ import com.techchallenge.autorepair.core.domain.enums.UnitOfMeasure;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso das peças e insumos (fluxo 3 do Event Storming, ADR-0009).
@@ -25,15 +26,12 @@ import com.techchallenge.autorepair.core.services.InventoryItemService;
  * estado resultante, que o construtor do {@link InventoryItem} revalida. Buscar e
  * gravar fica com o {@link InventoryItemService}.
  */
+@RequiredArgsConstructor
 public class InventoryItemApplication {
 
 	static final String NOT_FOUND_MESSAGE = "Peça/insumo não encontrada.";
 
 	private final InventoryItemService inventoryItemService;
-
-	public InventoryItemApplication(InventoryItemService inventoryItemService) {
-		this.inventoryItemService = inventoryItemService;
-	}
 
 	/** "Cadastrar nova peça/insumo": o item nasce sem estoque. */
 	public InventoryItem registerInventoryItem(RegisterInventoryItemCommand command) {

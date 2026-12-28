@@ -60,8 +60,8 @@ import org.mockito.quality.Strictness;
  * que move a OS, partindo de cada status, é aceito exatamente quando a tabela
  * {@link ServiceOrderAction} permite, e leva a OS ao status resultante da ação; em todas as
  * outras combinações é recusado com {@link InvalidServiceOrderTransitionException}, sem
- * gravar nada nem publicar eventos. Os testes de cada comando, em
- * {@link ServiceOrderApplicationTest}, conferem o resto do estado novo.
+ * gravar nada nem publicar eventos. Os comandos estão nas Applications de cada fase
+ * (ADR-0032), e os testes de cada uma conferem o resto do estado novo.
  * <p>
  * Em {@code AWAITING_APPROVAL} a OS tem o orçamento aprovado, a condição a mais do início
  * da execução; o caso do orçamento pendente tem teste próprio.
@@ -102,14 +102,22 @@ class ServiceOrderApplicationTransitionMatrixTest {
 	@Mock
 	private DomainEventService domainEventService;
 
-	private ServiceOrderApplication application;
+	private ServiceOrderApplication serviceOrders;
+
+	private DiagnosisApplication diagnosis;
+
+	private ExecutionApplication execution;
 
 	@BeforeEach
 	void setUp() {
 		// Depois de todos os marcos do ServiceOrderTestBuilder
-		application = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
-				repairJobService, inventoryItemService, transactionService, domainEventService,
-				Clock.fixed(ServiceOrderTestBuilder.at(10), ZoneOffset.UTC));
+		Clock clock = Clock.fixed(ServiceOrderTestBuilder.at(10), ZoneOffset.UTC);
+		serviceOrders = new ServiceOrderApplication(serviceOrderService, customerService, vehicleService,
+				domainEventService, clock);
+		diagnosis = new DiagnosisApplication(serviceOrderService, repairJobService, inventoryItemService,
+				transactionService, domainEventService, clock);
+		execution = new ExecutionApplication(serviceOrderService, inventoryItemService, transactionService,
+				domainEventService, clock);
 		when(repairJobService.findRepairJob(oilChange.getId())).thenReturn(Optional.of(oilChange));
 		when(inventoryItemService.findInventoryItem(any())).thenReturn(Optional.of(oil));
 		when(transactionService.inTransaction(any()))
@@ -168,22 +176,22 @@ class ServiceOrderApplicationTransitionMatrixTest {
 	private ServiceOrder perform(ServiceOrderAction action, ServiceOrder order) {
 		UUID id = order.getId();
 		return switch (action) {
-			case ADD_REQUESTED_REPAIR_JOB -> application
+			case ADD_REQUESTED_REPAIR_JOB -> diagnosis
 				.addRequestedRepairJob(new AddRequestedRepairJobCommand(id, oilChange.getId(), 1, EMPLOYEE_ID));
-			case ADD_UNREQUESTED_REPAIR_JOB -> application
+			case ADD_UNREQUESTED_REPAIR_JOB -> diagnosis
 				.addUnrequestedRepairJob(new AddUnrequestedRepairJobCommand(id, oilChange.getId(), 1, EMPLOYEE_ID));
-			case ADD_INVENTORY_ITEM -> application
+			case ADD_INVENTORY_ITEM -> diagnosis
 				.addInventoryItem(new AddInventoryItemCommand(id, oil.getId(), Quantity.of(1), EMPLOYEE_ID));
-			case FINISH_DIAGNOSIS -> application.finishDiagnosis(new FinishDiagnosisCommand(id, EMPLOYEE_ID))
+			case FINISH_DIAGNOSIS -> diagnosis.finishDiagnosis(new FinishDiagnosisCommand(id, EMPLOYEE_ID))
 				.serviceOrder();
-			case START_EXECUTION -> application.startExecution(new StartExecutionCommand(id, EMPLOYEE_ID));
-			case USE_INVENTORY_ITEM -> application
+			case START_EXECUTION -> execution.startExecution(new StartExecutionCommand(id, EMPLOYEE_ID));
+			case USE_INVENTORY_ITEM -> execution
 				.useInventoryItem(new UseInventoryItemCommand(id, itemOn(order), Quantity.of(1), EMPLOYEE_ID));
-			case RELEASE_INVENTORY_ITEM_RESERVATION -> application.releaseInventoryItemReservation(
+			case RELEASE_INVENTORY_ITEM_RESERVATION -> execution.releaseInventoryItemReservation(
 					new ReleaseInventoryItemReservationCommand(id, itemOn(order), EMPLOYEE_ID));
-			case FINISH_EXECUTION -> application.finishExecution(new FinishExecutionCommand(id, EMPLOYEE_ID))
+			case FINISH_EXECUTION -> execution.finishExecution(new FinishExecutionCommand(id, EMPLOYEE_ID))
 				.serviceOrder();
-			case DELIVER_VEHICLE -> application.deliverVehicle(new DeliverVehicleCommand(id, EMPLOYEE_ID));
+			case DELIVER_VEHICLE -> serviceOrders.deliverVehicle(new DeliverVehicleCommand(id, EMPLOYEE_ID));
 		};
 	}
 

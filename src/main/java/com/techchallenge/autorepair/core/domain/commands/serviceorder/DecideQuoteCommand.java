@@ -10,7 +10,7 @@ import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
  * <p>
  * Valida só o que está no pedido (ADR-0019): o token tem o formato gerado no e-mail, e a
  * decisão é aprovar ou reprovar ({@code PENDING} não é uma decisão). O orçamento ainda
- * estar pendente depende dos dados gravados e fica na {@code ServiceOrderApplication}.
+ * estar pendente depende dos dados gravados e fica na {@code QuoteApplication}.
  */
 public record DecideQuoteCommand(String decisionToken, QuoteStatus decision) {
 

@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -17,6 +16,7 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
@@ -25,6 +25,7 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepa
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.ServiceOrderMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -47,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
  * o orçamento é atualizado (ADR-0026).
  */
 @Repository
+@RequiredArgsConstructor
 public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 
 	private static final String FIND_BY_ID_SQL = load("find_service_order_by_id.sql");
@@ -72,10 +74,6 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 			"find_service_order_id_by_quote_decision_token_hash.sql");
 
 	private final JdbcClient jdbcClient;
-
-	public JdbcServiceOrderRepositoryImpl(JdbcClient jdbcClient) {
-		this.jdbcClient = jdbcClient;
-	}
 
 	@Override
 	@Transactional(readOnly = true)
@@ -144,13 +142,13 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	}
 
 	@Override
-	public Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
+	public Page<ServiceOrderSummaryResult> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
 			Pagination pagination) {
 		// Sem filtro de status, todos: assim o IN da consulta nunca fica vazio
 		List<String> statusNames = (statuses.isEmpty() ? EnumSet.allOf(ServiceOrderStatus.class) : statuses).stream()
 			.map(ServiceOrderStatus::name)
 			.toList();
-		List<ServiceOrderSummary> orders = jdbcClient.sql(SEARCH_SQL)
+		List<ServiceOrderSummaryResult> orders = jdbcClient.sql(SEARCH_SQL)
 			.param("statuses", statusNames)
 			.param("customerId", customerId)
 			.param("vehicleId", vehicleId)

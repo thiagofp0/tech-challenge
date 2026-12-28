@@ -9,6 +9,7 @@ import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
 import com.techchallenge.autorepair.core.repositories.InventoryItemRepository;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,13 +19,10 @@ import org.springframework.stereotype.Component;
  * Cada operação é um único comando SQL, atômico por si só.
  */
 @Component
+@RequiredArgsConstructor
 public class InventoryItemServiceImpl implements InventoryItemService {
 
 	private final InventoryItemRepository inventoryItemRepository;
-
-	public InventoryItemServiceImpl(InventoryItemRepository inventoryItemRepository) {
-		this.inventoryItemRepository = inventoryItemRepository;
-	}
 
 	@Override
 	public Optional<InventoryItem> findInventoryItem(UUID id) {

@@ -48,3 +48,5 @@ Status possíveis: `Proposta`, `Aceita`, `Rejeitada`, `Obsoleta`, `Substituída 
 | [0029](0029-regras-de-arquitetura-com-archunit.md) | Regras de arquitetura verificadas com ArchUnit | Aceita | 2026-12-22 |
 | [0030](0030-historico-de-status-conferido-com-os-marcos.md) | Histórico de status como entidade interna conferida com os marcos | Aceita | 2026-12-22 |
 | [0031](0031-eventos-de-dominio-da-os.md) | Eventos de domínio da OS publicados pela Application após a gravação | Aceita | 2026-12-23 |
+| [0032](0032-applications-da-os-por-fase.md) | Applications da OS divididas por fase | Aceita | 2026-12-27 |
+| [0033](0033-core-application-so-com-applications.md) | core/application só com Applications | Aceita | 2026-12-27 |

@@ -11,6 +11,7 @@ import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.repositories.VehicleRepository;
 import com.techchallenge.autorepair.infrastructure.dto.database.VehicleDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.VehicleMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Repository;
  * {@link OptimisticLockingFailureException} (409 na API).
  */
 @Repository
+@RequiredArgsConstructor
 public class JdbcVehicleRepositoryImpl implements VehicleRepository {
 
 	private static final String FIND_BY_ID_SQL = load("find_vehicle_by_id.sql");
@@ -37,10 +39,6 @@ public class JdbcVehicleRepositoryImpl implements VehicleRepository {
 	private static final String COUNT_SQL = load("count_vehicles.sql");
 
 	private final JdbcClient jdbcClient;
-
-	public JdbcVehicleRepositoryImpl(JdbcClient jdbcClient) {
-		this.jdbcClient = jdbcClient;
-	}
 
 	@Override
 	public Optional<Vehicle> findById(UUID id) {

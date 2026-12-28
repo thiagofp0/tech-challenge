@@ -11,6 +11,7 @@ import com.techchallenge.autorepair.core.domain.enums.InventoryItemType;
 import com.techchallenge.autorepair.core.repositories.InventoryItemRepository;
 import com.techchallenge.autorepair.infrastructure.dto.database.InventoryItemDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.InventoryItemMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Repository;
  * {@link OptimisticLockingFailureException} (409 na API).
  */
 @Repository
+@RequiredArgsConstructor
 public class JdbcInventoryItemRepositoryImpl implements InventoryItemRepository {
 
 	private static final String FIND_BY_ID_SQL = load("find_inventory_item_by_id.sql");
@@ -38,10 +40,6 @@ public class JdbcInventoryItemRepositoryImpl implements InventoryItemRepository 
 	private static final String COUNT_SQL = load("count_inventory_items.sql");
 
 	private final JdbcClient jdbcClient;
-
-	public JdbcInventoryItemRepositoryImpl(JdbcClient jdbcClient) {
-		this.jdbcClient = jdbcClient;
-	}
 
 	@Override
 	public Optional<InventoryItem> findById(UUID id) {

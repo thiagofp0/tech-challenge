@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 
 /**
@@ -11,10 +13,8 @@ import org.springframework.core.io.ClassPathResource;
  * da classe que os usa, na pasta {@code sql/} (convenção do CLAUDE.md: SQL nunca fica
  * inline no Java).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SqlFiles {
-
-	private SqlFiles() {
-	}
 
 	/**
 	 * @param owner a classe que usa o SQL; o caminho é resolvido a partir do pacote dela

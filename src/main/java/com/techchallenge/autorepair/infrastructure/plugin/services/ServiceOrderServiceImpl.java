@@ -5,14 +5,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.core.services.ServiceOrderService;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,16 +27,11 @@ import org.springframework.stereotype.Component;
  * (ADR-0026).
  */
 @Component
+@RequiredArgsConstructor
 public class ServiceOrderServiceImpl implements ServiceOrderService {
 
 	private final ServiceOrderRepository serviceOrderRepository;
 	private final QuoteDecisionTokens quoteDecisionTokens;
-
-	public ServiceOrderServiceImpl(ServiceOrderRepository serviceOrderRepository,
-			QuoteDecisionTokens quoteDecisionTokens) {
-		this.serviceOrderRepository = serviceOrderRepository;
-		this.quoteDecisionTokens = quoteDecisionTokens;
-	}
 
 	@Override
 	public Optional<ServiceOrder> findServiceOrder(UUID id) {
@@ -58,7 +54,7 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 	}
 
 	@Override
-	public Page<ServiceOrderSummary> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
+	public Page<ServiceOrderSummaryResult> search(Set<ServiceOrderStatus> statuses, UUID customerId, UUID vehicleId,
 			Pagination pagination) {
 		return serviceOrderRepository.search(statuses, customerId, vehicleId, pagination);
 	}

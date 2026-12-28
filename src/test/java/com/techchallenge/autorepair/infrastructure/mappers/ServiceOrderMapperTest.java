@@ -13,34 +13,34 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.FinishDiagnosisResult;
-import com.techchallenge.autorepair.core.application.FinishExecutionResult;
-import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
-import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
-import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.SearchServiceOrdersCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.UseInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ViewServiceOrderDetailsCommand;
-import com.techchallenge.autorepair.core.domain.commands.serviceorder.OpenServiceOrderCommand;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
-import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder;
 import com.techchallenge.autorepair.core.domain.enums.DocumentType;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import com.techchallenge.autorepair.core.domain.results.FinishDiagnosisResult;
+import com.techchallenge.autorepair.core.domain.results.FinishExecutionResult;
+import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
@@ -501,7 +501,7 @@ class ServiceOrderMapperTest {
 		ServiceOrderSummaryDbModel row = new ServiceOrderSummaryDbModel(ID, ServiceOrderStatus.AWAITING_APPROVAL,
 				CUSTOMER_ID, "Maria Silva", VEHICLE_ID, "ABC1D23", MECHANIC_ID, OPENED_AT, new BigDecimal("484.750"));
 
-		ServiceOrderSummary summary = ServiceOrderMapper.toDomain(row);
+		ServiceOrderSummaryResult summary = ServiceOrderMapper.toDomain(row);
 		ServiceOrderSummaryResponseModel response = ServiceOrderMapper.toResponse(summary);
 
 		assertThat(summary.licensePlate()).isEqualTo(LicensePlate.of("ABC1D23"));

@@ -2,11 +2,12 @@ package com.techchallenge.autorepair.core.domain.base.events;
 
 import java.util.Objects;
 
-/** Regras de construção comuns aos eventos de domínio: os dados do fato são obrigatórios. */
-public final class DomainEventRules {
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
-	private DomainEventRules() {
-	}
+/** Regras de construção comuns aos eventos de domínio: os dados do fato são obrigatórios. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class DomainEventRules {
 
 	/**
 	 * Confere um dado obrigatório do evento. Um evento é criado pela Application a partir de

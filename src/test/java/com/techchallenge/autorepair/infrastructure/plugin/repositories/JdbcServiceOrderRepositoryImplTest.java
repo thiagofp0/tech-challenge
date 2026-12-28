@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.Quote;
@@ -24,6 +23,7 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -324,9 +324,9 @@ class JdbcServiceOrderRepositoryImplTest {
 		ServiceOrder oldest = repository.save(ServiceOrder.open(customerId, secondVehicle, null, at(0), mechanicId));
 		ServiceOrder middle = repository.save(ServiceOrder.open(customerId, thirdVehicle, null, at(1), mechanicId));
 
-		Page<ServiceOrderSummary> page = repository.search(Set.of(), customerId, null, new Pagination(0, 20));
+		Page<ServiceOrderSummaryResult> page = repository.search(Set.of(), customerId, null, new Pagination(0, 20));
 
-		assertThat(page.items()).extracting(ServiceOrderSummary::id)
+		assertThat(page.items()).extracting(ServiceOrderSummaryResult::id)
 			.containsExactly(oldest.getId(), middle.getId(), newest.getId());
 		assertThat(page.totalItems()).isEqualTo(3);
 		assertThat(page.items().getFirst()).satisfies(summary -> {
@@ -378,7 +378,7 @@ class JdbcServiceOrderRepositoryImplTest {
 		Pagination firstPage = new Pagination(0, 20);
 
 		assertThat(repository.search(Set.of(ServiceOrderStatus.RECEIVED), null, vehicleId, firstPage).items())
-			.extracting(ServiceOrderSummary::id)
+			.extracting(ServiceOrderSummaryResult::id)
 			.containsExactly(received.getId());
 		assertThat(repository.search(Set.of(ServiceOrderStatus.DELIVERED, ServiceOrderStatus.FINISHED), customerId,
 				vehicleId, firstPage)
@@ -399,7 +399,7 @@ class JdbcServiceOrderRepositoryImplTest {
 			repository.save(ServiceOrder.open(customerId, vehicle, null, at(hour), mechanicId));
 		}
 
-		Page<ServiceOrderSummary> secondPage = repository.search(Set.of(), customerId, null, new Pagination(1, 2));
+		Page<ServiceOrderSummaryResult> secondPage = repository.search(Set.of(), customerId, null, new Pagination(1, 2));
 
 		assertThat(secondPage.items()).singleElement()
 			.satisfies(summary -> assertThat(summary.openedAt()).isEqualTo(at(2)));

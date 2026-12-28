@@ -19,6 +19,7 @@ import com.techchallenge.autorepair.infrastructure.controllers.QuoteDecisionCont
 import com.techchallenge.autorepair.infrastructure.plugin.clients.EmailClient;
 import com.techchallenge.autorepair.infrastructure.plugin.config.notification.CustomerNotificationProperties;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -47,20 +48,13 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class CustomerNotificationServiceImpl implements CustomerNotificationService {
 
 	private final ServiceOrderRepository serviceOrderRepository;
 	private final QuoteDecisionTokens decisionTokens;
 	private final EmailClient emailClient;
 	private final CustomerNotificationProperties properties;
-
-	public CustomerNotificationServiceImpl(ServiceOrderRepository serviceOrderRepository,
-			QuoteDecisionTokens decisionTokens, EmailClient emailClient, CustomerNotificationProperties properties) {
-		this.serviceOrderRepository = serviceOrderRepository;
-		this.decisionTokens = decisionTokens;
-		this.emailClient = emailClient;
-		this.properties = properties;
-	}
 
 	@Override
 	public boolean sendQuoteForApproval(Customer customer, Vehicle vehicle, ServiceOrder serviceOrder) {

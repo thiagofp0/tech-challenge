@@ -9,7 +9,7 @@ import java.util.UUID;
  * <p>
  * Valida só o que está no pedido (ADR-0019): os ids são obrigatórios. A OS estar em
  * execução e a peça/insumo estar reservada nela dependem dos dados gravados e ficam na
- * {@code ServiceOrderApplication}.
+ * {@code ExecutionApplication}.
  */
 public record ReleaseInventoryItemReservationCommand(UUID serviceOrderId, UUID inventoryItemId, UUID employeeId) {
 

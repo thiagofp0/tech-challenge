@@ -10,11 +10,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import com.techchallenge.autorepair.core.application.ServiceOrderSummary;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,7 +79,7 @@ class ServiceOrderServiceImplTest {
 	@Test
 	void shouldSearchTheOrdersThroughTheRepository() {
 		Pagination firstPage = new Pagination(0, 20);
-		Page<ServiceOrderSummary> page = new Page<>(List.of(), firstPage, 0);
+		Page<ServiceOrderSummaryResult> page = new Page<>(List.of(), firstPage, 0);
 		UUID customerId = UUID.randomUUID();
 		when(repository.search(Set.of(ServiceOrderStatus.RECEIVED), customerId, VEHICLE_ID, firstPage))
 			.thenReturn(page);

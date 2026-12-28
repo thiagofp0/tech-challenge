@@ -10,6 +10,7 @@ import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.repositories.RepairJobRepository;
 import com.techchallenge.autorepair.infrastructure.dto.database.RepairJobDbModel;
 import com.techchallenge.autorepair.infrastructure.mappers.RepairJobMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Repository;
  * {@link OptimisticLockingFailureException} (409 na API).
  */
 @Repository
+@RequiredArgsConstructor
 public class JdbcRepairJobRepositoryImpl implements RepairJobRepository {
 
 	private static final String FIND_BY_ID_SQL = load("find_repair_job_by_id.sql");
@@ -37,10 +39,6 @@ public class JdbcRepairJobRepositoryImpl implements RepairJobRepository {
 	private static final String COUNT_SQL = load("count_repair_jobs.sql");
 
 	private final JdbcClient jdbcClient;
-
-	public JdbcRepairJobRepositoryImpl(JdbcClient jdbcClient) {
-		this.jdbcClient = jdbcClient;
-	}
 
 	@Override
 	public Optional<RepairJob> findById(UUID id) {

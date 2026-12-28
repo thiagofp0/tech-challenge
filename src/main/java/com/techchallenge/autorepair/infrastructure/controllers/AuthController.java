@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,15 +28,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/auth")
 @Tag(name = "Autenticação", description = "Login dos funcionários e emissão do token de acesso.")
+@RequiredArgsConstructor
 public class AuthController {
 
 	public static final String TOKEN_PATH = "/auth/token";
 
 	private final AuthApplication authApplication;
-
-	public AuthController(AuthApplication authApplication) {
-		this.authApplication = authApplication;
-	}
 
 	@PostMapping("/token")
 	@SecurityRequirements
