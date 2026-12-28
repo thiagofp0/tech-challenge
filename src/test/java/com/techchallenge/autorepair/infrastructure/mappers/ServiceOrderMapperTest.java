@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -46,12 +47,14 @@ import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResul
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.ServiceOrderStatusQueryRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.UseInventoryItemRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.AverageExecutionTimeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderResponseModel;
@@ -67,6 +70,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepa
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ServiceOrderMapperTest {
 
@@ -578,6 +583,30 @@ class ServiceOrderMapperTest {
 	void shouldKeepTheAverageExecutionTimeAbsentWithoutOrders() {
 		assertThat(ServiceOrderMapper.toDomain(new AverageExecutionTimeDbModel(null, 0)))
 			.isEqualTo(new AverageExecutionTimeResult(null, 0));
+	}
+
+	@Test
+	void shouldMapTheDatesToTheAverageExecutionTimeCommand() {
+		LocalDate startDate = LocalDate.parse("2026-12-01");
+		LocalDate endDate = LocalDate.parse("2026-12-31");
+
+		assertThat(ServiceOrderMapper.toCalculateAverageExecutionTimeCommand(startDate, endDate).period())
+			.isEqualTo(new Period(startDate, endDate));
+		assertThat(ServiceOrderMapper.toCalculateAverageExecutionTimeCommand(null, null).period())
+			.isEqualTo(new Period(null, null));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "5400, 1.50", "600, 0.17", "17, 0.00", "18, 0.01", "180000, 50.00" })
+	void shouldShowTheAverageExecutionTimeInHoursWithTwoDecimalPlaces(long seconds, BigDecimal hours) {
+		assertThat(ServiceOrderMapper.toResponse(new AverageExecutionTimeResult(Duration.ofSeconds(seconds), 2)))
+			.isEqualTo(new AverageExecutionTimeResponseModel(hours, 2));
+	}
+
+	@Test
+	void shouldShowNoAverageExecutionTimeWithoutOrders() {
+		assertThat(ServiceOrderMapper.toResponse(new AverageExecutionTimeResult(null, 0)))
+			.isEqualTo(new AverageExecutionTimeResponseModel(null, 0));
 	}
 
 }

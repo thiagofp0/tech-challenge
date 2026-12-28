@@ -1,6 +1,7 @@
 package com.techchallenge.autorepair.infrastructure.controllers;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInven
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.UseInventoryItemRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.AverageExecutionTimeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.PageResponseModel;
@@ -31,6 +33,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -59,7 +62,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Ordens de serviço",
 		description = "Abertura, listagem e detalhe das ordens de serviço (OS), inclusão dos serviços e das "
 				+ "peças/insumos no diagnóstico, fim do diagnóstico com a geração do orçamento, execução, com o uso "
-				+ "das peças/insumos, e entrega.")
+				+ "das peças/insumos, entrega e tempo médio de execução.")
 @ApiResponse(responseCode = "401", description = "Token ausente, inválido ou expirado.",
 		content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 @RequiredArgsConstructor
@@ -141,6 +144,29 @@ public class ServiceOrderController {
 		return PageMapper.toResponse(serviceOrderApplication.searchServiceOrders(
 				ServiceOrderMapper.toSearchCommand(statuses, customerId, vehicleId, page, size)),
 				ServiceOrderMapper::toResponse);
+	}
+
+	@GetMapping("/average-execution-time")
+	@Operation(summary = "Calcula o tempo médio de execução das OS",
+			description = "Média, por OS, do tempo corrido entre o início e o fim da execução, incluindo noites e fins "
+					+ "de semana. Entram as OS cuja execução terminou no período, já entregues ou não; as com orçamento "
+					+ "reprovado não foram executadas e ficam de fora. As datas são opcionais, fazem parte do período e "
+					+ "são dias no fuso da oficina (America/Sao_Paulo); sem nenhuma, a média é de todas as OS "
+					+ "executadas.")
+	@ApiResponse(responseCode = "200",
+			description = "Tempo médio e quantidade de OS. Sem nenhuma OS no período, a média vem nula e a quantidade, "
+					+ "zero.")
+	@ApiResponse(responseCode = "400", description = "Data em formato inválido.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	@ApiResponse(responseCode = "422", description = "Data inicial depois da data final.", content = @Content(
+			mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+	public AverageExecutionTimeResponseModel calculateAverageExecutionTime(
+			@Parameter(description = "Primeiro dia do período (AAAA-MM-DD).", example = "2026-12-01")
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+			@Parameter(description = "Último dia do período (AAAA-MM-DD).", example = "2026-12-31")
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+		return ServiceOrderMapper.toResponse(executionApplication.calculateAverageExecutionTime(
+				ServiceOrderMapper.toCalculateAverageExecutionTimeCommand(startDate, endDate)));
 	}
 
 	@GetMapping("/{id}")
