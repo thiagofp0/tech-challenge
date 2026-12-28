@@ -12,8 +12,8 @@ import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FieldErrorResponseModel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -99,9 +99,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return problem(ex, HttpStatus.UNAUTHORIZED, "Credenciais inválidas", ex.getMessage(), request);
 	}
 
-	@ExceptionHandler(OptimisticLockingFailureException.class)
-	ResponseEntity<Object> handleOptimisticLockingFailure(OptimisticLockingFailureException ex,
-			WebRequest request) {
+	/**
+	 * Outra operação mudou o registro (lock otimista) ou disputou o mesmo registro no banco
+	 * (deadlock ou lock não obtido). Nos dois casos nada foi gravado, e basta repetir.
+	 */
+	@ExceptionHandler(ConcurrencyFailureException.class)
+	ResponseEntity<Object> handleConcurrencyFailure(ConcurrencyFailureException ex, WebRequest request) {
+		log.warn("Conflito de concorrência: {}", ex.getMostSpecificCause().getMessage());
 		return problem(ex, HttpStatus.CONFLICT, "Conflito de atualização",
 				"O registro foi alterado por outra operação. Consulte-o novamente e repita a operação.", request);
 	}

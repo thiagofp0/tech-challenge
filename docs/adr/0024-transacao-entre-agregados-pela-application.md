@@ -84,6 +84,24 @@ Adotaremos a opção 1.
 - **Uso da peça com baixa de estoque (issues #41 e #42, 2026-12-27):** os comandos "Utiliza
   peça/insumo na OS" e "Não utiliza peça/insumo na OS" gravam a linha da OS e o estoque
   pelo mesmo `inTransaction`, com testes no mesmo padrão (tabela acima).
+- **Falhas vindas do estoque e OS concorrentes (issue #44, 2026-12-27):**
+  - **Ordem fixa de gravação:** quando um comando muda mais de uma peça/insumo (fim da
+    execução e reprovação do orçamento), o estoque é gravado sempre pela ordem do id
+    (`InventoryReservationRules.inSavingOrder`), e não pela ordem das linhas da OS. Sem
+    isso, duas OS com as mesmas peças em ordem inversa, resolvidas ao mesmo tempo, esperavam
+    uma pela outra, e o PostgreSQL cancelava uma delas por deadlock. Com a ordem fixa, a
+    segunda espera a primeira terminar e é recusada pelo lock otimista. Dentro da
+    transação, o estoque vem sempre antes da OS. Um fluxo novo que grave várias
+    peças/insumos deve seguir a mesma ordem.
+  - **409 em qualquer falha de concorrência:** se ainda assim o banco cancelar uma
+    transação (deadlock, lock não obtido), a resposta é a mesma do lock otimista
+    ([ADR-0011](0011-padrao-de-erros-da-api.md)). Nada é repetido automaticamente: quem fez o
+    pedido consulta de novo e repete.
+  - **Testes:** `ServiceOrderTransactionsIntegrationTest` também derruba os comandos pelo
+    lado do estoque (uma entrada de estoque gravada no meio do comando, inclusive depois de a
+    primeira de duas peças já ter sido gravada) e roda duas OS ao mesmo tempo, em
+    transações separadas: as duas disputando a última peça e as duas finalizando com as
+    mesmas peças em ordem inversa.
 
 ## Referências
 

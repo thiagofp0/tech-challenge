@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,10 +17,12 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DecideQuoteCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReviewQuoteCommand;
@@ -254,6 +257,29 @@ class QuoteApplicationTest {
 			assertThat(savedStock.getValue().getReservedQuantity()).isEqualTo(Quantity.of(new BigDecimal("1.5")));
 			assertThat(savedStock.getValue().getOnHandQuantity()).isEqualTo(Quantity.of(10));
 			assertThat(savedStock.getValue().getVersion()).isEqualTo(3L);
+		}
+
+		@Test
+		void shouldSaveTheStockAlwaysInTheSameOrderWhenTheQuoteIsRejected() {
+			List<ServiceOrderInventoryItem> lines = Stream
+				.of(ServiceOrderTestBuilder.reservedItem("Óleo", "40", "2"),
+						ServiceOrderTestBuilder.reservedItem("Filtro", "30", "1"))
+				.sorted(Comparator.comparing(ServiceOrderInventoryItem::getInventoryItemId).reversed())
+				.toList();
+			givenTheDecisionTokenOf(ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.AWAITING_APPROVAL)
+				.inventoryItems(lines)
+				.build());
+			lines.forEach(line -> when(inventoryItemService.findInventoryItem(line.getInventoryItemId()))
+				.thenReturn(Optional.of(stockOf(line))));
+			givenTheSavesSucceed();
+
+			application.decideQuote(new DecideQuoteCommand(DECISION_TOKEN, QuoteStatus.REJECTED));
+
+			ArgumentCaptor<InventoryItem> savedStock = ArgumentCaptor.forClass(InventoryItem.class);
+			verify(inventoryItemService, times(2)).save(savedStock.capture());
+			// Pelo id, o inverso da ordem das linhas: assim duas OS não travam uma à outra (ADR-0024)
+			assertThat(savedStock.getAllValues()).extracting(InventoryItem::getId)
+				.containsExactly(lines.get(1).getInventoryItemId(), lines.get(0).getInventoryItemId());
 		}
 
 		@Test

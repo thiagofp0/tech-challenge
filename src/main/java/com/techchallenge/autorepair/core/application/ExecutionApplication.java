@@ -1,5 +1,6 @@
 package com.techchallenge.autorepair.core.application;
 
+import static com.techchallenge.autorepair.core.domain.rules.InventoryReservationRules.inSavingOrder;
 import static com.techchallenge.autorepair.core.domain.rules.InventoryReservationRules.releasePendingReservations;
 import static com.techchallenge.autorepair.core.domain.rules.InventoryReservationRules.reservationsReleased;
 import static com.techchallenge.autorepair.core.domain.rules.InventoryReservationRules.resolved;
@@ -235,7 +236,7 @@ public class ExecutionApplication {
 	 */
 	private ServiceOrder saveWithStock(ServiceOrder order, List<InventoryItem> stock) {
 		return transactionService.inTransaction(() -> {
-			stock.forEach(inventoryItemService::save);
+			inSavingOrder(stock).forEach(inventoryItemService::save);
 			return serviceOrderService.save(order);
 		});
 	}

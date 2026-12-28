@@ -7,7 +7,7 @@ import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,8 +39,9 @@ public class QuoteDecisionExceptionHandler {
 		return page(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage());
 	}
 
-	@ExceptionHandler(OptimisticLockingFailureException.class)
-	ModelAndView handleConflict(OptimisticLockingFailureException ex) {
+	@ExceptionHandler(ConcurrencyFailureException.class)
+	ModelAndView handleConflict(ConcurrencyFailureException ex) {
+		log.warn("Conflito de concorrência na decisão do orçamento: {}", ex.getMostSpecificCause().getMessage());
 		return page(HttpStatus.CONFLICT, CONFLICT_MESSAGE);
 	}
 

@@ -1,6 +1,7 @@
 package com.techchallenge.autorepair.core.domain.rules;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 
 import com.techchallenge.autorepair.core.domain.base.events.DomainEvent;
@@ -49,6 +50,16 @@ public final class InventoryReservationRules {
 			InventoryItemUsageStatus usageStatus, Quantity usedQuantity, Instant now) {
 		return new ServiceOrderInventoryItem(line.getId(), line.getInventoryItemId(), line.getName(),
 				line.getUnitPrice(), line.getReservedQuantity(), usedQuantity, usageStatus, line.getAddedAt(), now);
+	}
+
+	/**
+	 * Os itens do estoque na ordem em que são gravados: sempre pelo id, e não pela ordem das
+	 * linhas da OS. Duas OS com as mesmas peças/insumos, resolvidas ao mesmo tempo, gravam o
+	 * estoque na mesma sequência: a segunda espera a primeira terminar, em vez de cada uma
+	 * esperar um item que a outra já gravou (deadlock, ADR-0024).
+	 */
+	public static List<InventoryItem> inSavingOrder(List<InventoryItem> stock) {
+		return stock.stream().sorted(Comparator.comparing(InventoryItem::getId)).toList();
 	}
 
 	/** Um evento de liberação para cada linha que ainda estava reservada na OS. */
