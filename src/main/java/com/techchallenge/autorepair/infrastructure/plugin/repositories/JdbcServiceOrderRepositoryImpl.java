@@ -16,8 +16,11 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
+import com.techchallenge.autorepair.infrastructure.dto.database.AverageExecutionTimeDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
@@ -70,6 +73,7 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 	private static final String SEARCH_SQL = load("search_service_orders.sql");
 	private static final String COUNT_SQL = load("count_service_orders.sql");
 	private static final String FIND_BY_CUSTOMER_AND_VEHICLE_SQL = load("find_service_orders_by_customer_and_vehicle.sql");
+	private static final String CALCULATE_AVERAGE_EXECUTION_TIME_SQL = load("calculate_average_execution_time.sql");
 	private static final String FIND_ID_BY_QUOTE_DECISION_TOKEN_HASH_SQL = load(
 			"find_service_order_id_by_quote_decision_token_hash.sql");
 
@@ -179,6 +183,15 @@ public class JdbcServiceOrderRepositoryImpl implements ServiceOrderRepository {
 			.stream()
 			.map(this::loadAggregate)
 			.toList();
+	}
+
+	@Override
+	public AverageExecutionTimeResult calculateAverageExecutionTime(Period period) {
+		return ServiceOrderMapper.toDomain(jdbcClient.sql(CALCULATE_AVERAGE_EXECUTION_TIME_SQL)
+			.param("startsAt", toTimestamp(period.startsAt().orElse(null)))
+			.param("endsBefore", toTimestamp(period.endsBefore().orElse(null)))
+			.query(AverageExecutionTimeDbModel.class)
+			.single());
 	}
 
 	private ServiceOrder loadAggregate(ServiceOrderDbModel row) {

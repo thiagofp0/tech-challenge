@@ -2,11 +2,11 @@ package com.techchallenge.autorepair.infrastructure.mappers;
 
 import java.text.NumberFormat;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -21,11 +21,8 @@ public final class BrazilianFormat {
 
 	private static final Locale PT_BR = Locale.of("pt", "BR");
 
-	/** Fuso da oficina, usado para mostrar datas ao cliente. */
-	private static final ZoneId SHOP_ZONE = ZoneId.of("America/Sao_Paulo");
-
 	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm", PT_BR)
-		.withZone(SHOP_ZONE);
+		.withZone(Period.SHOP_ZONE);
 
 	/** Valor em reais no formato brasileiro, como "R$ 1.234,50" (até 3 casas, ADR-0015). */
 	public static String money(Money money) {

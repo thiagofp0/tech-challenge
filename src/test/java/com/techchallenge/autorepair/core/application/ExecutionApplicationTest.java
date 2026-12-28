@@ -16,7 +16,9 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
@@ -25,6 +27,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CalculateAverageExecutionTimeCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
@@ -48,7 +51,9 @@ import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.FinishExecutionResult;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.core.services.DomainEventService;
 import com.techchallenge.autorepair.core.services.InventoryItemService;
@@ -626,6 +631,35 @@ class ExecutionApplicationTest {
 				.hasMessage("Peça/insumo não encontrada.");
 			verifyNoInteractions(transactionService, domainEventService);
 			verify(serviceOrderService, never()).save(any());
+		}
+
+	}
+
+	@Nested
+	class CalculateAverageExecutionTime {
+
+		private static final Period DECEMBER = new Period(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+
+		@Test
+		void shouldAverageTheExecutionsFinishedInThePeriod() {
+			AverageExecutionTimeResult average = new AverageExecutionTimeResult(Duration.ofMinutes(90), 4);
+			when(serviceOrderService.calculateAverageExecutionTime(DECEMBER)).thenReturn(average);
+
+			assertThat(application.calculateAverageExecutionTime(new CalculateAverageExecutionTimeCommand(DECEMBER)))
+				.isEqualTo(average);
+			verifyNoInteractions(transactionService, domainEventService);
+		}
+
+		@Test
+		void shouldNotRefuseAPeriodWithoutExecutedOrders() {
+			when(serviceOrderService.calculateAverageExecutionTime(DECEMBER))
+				.thenReturn(new AverageExecutionTimeResult(null, 0));
+
+			AverageExecutionTimeResult result = application
+				.calculateAverageExecutionTime(new CalculateAverageExecutionTimeCommand(DECEMBER));
+
+			assertThat(result.averageExecutionTime()).isNull();
+			assertThat(result.serviceOrderCount()).isZero();
 		}
 
 	}

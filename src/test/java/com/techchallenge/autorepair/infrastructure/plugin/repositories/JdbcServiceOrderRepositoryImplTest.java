@@ -7,6 +7,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -23,11 +26,14 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderTestBuilder
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.infrastructure.plugin.config.database.PostgresTestcontainersConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
@@ -45,6 +51,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @DataJdbcTest
 @Import({ PostgresTestcontainersConfig.class, JdbcServiceOrderRepositoryImpl.class })
 class JdbcServiceOrderRepositoryImplTest {
+
+	/** Longe das datas dos outros testes, que gravam no mesmo banco. */
+	private static final Period MARCH_2100 = new Period(LocalDate.of(2100, 3, 1), LocalDate.of(2100, 3, 31));
+	private static final Period EVERY_DATE = new Period(null, null);
 
 	@Autowired
 	private JdbcServiceOrderRepositoryImpl repository;
@@ -405,6 +415,87 @@ class JdbcServiceOrderRepositoryImplTest {
 			.satisfies(summary -> assertThat(summary.openedAt()).isEqualTo(at(2)));
 		assertThat(secondPage.totalItems()).isEqualTo(3);
 		assertThat(secondPage.totalPages()).isEqualTo(2);
+	}
+
+	@Test
+	void shouldAverageTheExecutionTimeOfFinishedAndDeliveredOrders() {
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-03-10T12:00:00Z", Duration.ofHours(1));
+		saveExecuted(ServiceOrderStatus.DELIVERED, "2100-03-20T12:00:00Z", Duration.ofHours(26));
+
+		assertThat(repository.calculateAverageExecutionTime(MARCH_2100))
+			.isEqualTo(new AverageExecutionTimeResult(Duration.ofMinutes(13 * 60 + 30), 2));
+	}
+
+	@Test
+	void shouldRoundTheAverageExecutionTimeToSeconds() {
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-03-10T12:00:00Z", Duration.ofSeconds(10));
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-03-11T12:00:00Z", Duration.ofSeconds(10));
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-03-12T12:00:00Z", Duration.ofSeconds(12));
+
+		assertThat(repository.calculateAverageExecutionTime(MARCH_2100))
+			.isEqualTo(new AverageExecutionTimeResult(Duration.ofSeconds(11), 3));
+	}
+
+	/** Os dias são os da oficina: março começa e termina às 03:00 UTC. */
+	@Test
+	void shouldOnlyAverageTheExecutionsFinishedInThePeriod() {
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-03-01T02:59:59Z", Duration.ofHours(10));
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-03-01T03:00:00Z", Duration.ofHours(2));
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-04-01T02:59:59Z", Duration.ofHours(4));
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-04-01T03:00:00Z", Duration.ofHours(10));
+
+		assertThat(repository.calculateAverageExecutionTime(MARCH_2100))
+			.isEqualTo(new AverageExecutionTimeResult(Duration.ofHours(3), 2));
+	}
+
+	/** Sem uma das datas, podem entrar OS gravadas por outros testes: só a diferença importa. */
+	@Test
+	void shouldLeaveThePeriodOpenOnTheSideWithoutADate() {
+		Period sinceMarch = new Period(MARCH_2100.startDate(), null);
+		Period untilMarch = new Period(null, MARCH_2100.endDate());
+		long sinceMarchBefore = executedOrders(sinceMarch);
+		long untilMarchBefore = executedOrders(untilMarch);
+		long everyDateBefore = executedOrders(EVERY_DATE);
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-02-10T12:00:00Z", Duration.ofHours(1));
+		saveExecuted(ServiceOrderStatus.FINISHED, "2100-04-10T12:00:00Z", Duration.ofHours(1));
+
+		assertThat(executedOrders(sinceMarch)).isEqualTo(sinceMarchBefore + 1);
+		assertThat(executedOrders(untilMarch)).isEqualTo(untilMarchBefore + 1);
+		assertThat(executedOrders(EVERY_DATE)).isEqualTo(everyDateBefore + 2);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "IN_PROGRESS, APPROVED", "FINISHED, REJECTED", "DELIVERED, REJECTED" })
+	void shouldNotAverageOrdersWithoutAFinishedExecution(ServiceOrderStatus status, QuoteStatus decision) {
+		long before = executedOrders(EVERY_DATE);
+
+		repository.save(persistable(inStatus(status, decision)).build());
+
+		assertThat(executedOrders(EVERY_DATE)).isEqualTo(before);
+	}
+
+	@Test
+	void shouldHaveNoAverageExecutionTimeWithoutOrdersInThePeriod() {
+		assertThat(repository.calculateAverageExecutionTime(MARCH_2100))
+			.isEqualTo(new AverageExecutionTimeResult(null, 0));
+	}
+
+	private long executedOrders(Period period) {
+		return repository.calculateAverageExecutionTime(period).serviceOrderCount();
+	}
+
+	/** Grava uma OS nova, de outro veículo, com a execução terminada no momento informado. */
+	private void saveExecuted(ServiceOrderStatus status, String executionFinishedAt, Duration executionTime) {
+		orderId = UUID.randomUUID();
+		vehicleId = ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId);
+		Instant finishedAt = Instant.parse(executionFinishedAt);
+		ServiceOrderTestBuilder executed = inStatus(status).executionStartedAt(finishedAt.minus(executionTime))
+			.executionFinishedAt(finishedAt)
+			.finishedAt(finishedAt);
+		if (status == ServiceOrderStatus.DELIVERED) {
+			executed.deliveredAt(finishedAt.plus(Duration.ofHours(1)));
+		}
+		repository.save(persistable(executed).build());
 	}
 
 	/**

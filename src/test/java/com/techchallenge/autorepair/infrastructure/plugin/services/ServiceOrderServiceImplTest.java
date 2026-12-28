@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -14,7 +15,9 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Page;
 import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.repositories.ServiceOrderRepository;
 import com.techchallenge.autorepair.infrastructure.plugin.security.QuoteDecisionTokens;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +98,15 @@ class ServiceOrderServiceImplTest {
 		when(repository.findByCustomerAndVehicle(customerId, VEHICLE_ID)).thenReturn(orders);
 
 		assertThat(service.findServiceOrdersOfCustomerVehicle(customerId, VEHICLE_ID)).isSameAs(orders);
+	}
+
+	@Test
+	void shouldCalculateTheAverageExecutionTimeThroughTheRepository() {
+		Period period = new Period(null, null);
+		AverageExecutionTimeResult average = new AverageExecutionTimeResult(Duration.ofHours(2), 3);
+		when(repository.calculateAverageExecutionTime(period)).thenReturn(average);
+
+		assertThat(service.calculateAverageExecutionTime(period)).isSameAs(average);
 	}
 
 }

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.base.events.DomainEvent;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CalculateAverageExecutionTimeCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishExecutionCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.ReleaseInventoryItemReservationCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.StartExecutionCommand;
@@ -36,6 +37,7 @@ import com.techchallenge.autorepair.core.domain.events.InventoryItemUsed;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.domain.exceptions.NotFoundException;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.FinishExecutionResult;
 import com.techchallenge.autorepair.core.domain.rules.ServiceOrderTransitionRules;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
@@ -47,7 +49,8 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Casos de uso da execução da OS (fluxos 1.7 e 3.1 do Event Storming, ADR-0032): o início e o
- * fim da execução e, durante ela, o uso ou não de cada peça/insumo reservada.
+ * fim da execução, durante ela o uso ou não de cada peça/insumo reservada, e o tempo médio
+ * de execução.
  * <p>
  * Recebe os comandos já válidos (ADR-0017) e confere as regras que dependem dos dados
  * gravados. As transições de status seguem a tabela única da máquina de estados
@@ -189,6 +192,16 @@ public class ExecutionApplication {
 		events.addAll(statusChanges(order, saved));
 		boolean notified = domainEventService.publish(events);
 		return new FinishExecutionResult(saved, notified);
+	}
+
+	/**
+	 * "Tempo Médio de Execução" (requisito do desafio, issue #46): a média, por OS, do tempo
+	 * corrido entre o início e o fim da execução. Entram as OS cuja execução terminou no
+	 * período, já entregues ou não; as com orçamento reprovado nunca foram executadas e ficam
+	 * de fora. Um período sem nenhuma OS não é um erro: o resultado vem sem média.
+	 */
+	public AverageExecutionTimeResult calculateAverageExecutionTime(CalculateAverageExecutionTimeCommand command) {
+		return serviceOrderService.calculateAverageExecutionTime(command.period());
 	}
 
 	/** A linha desta peça/insumo na OS, que precisa ainda estar reservada: a decisão de uso é uma só. */

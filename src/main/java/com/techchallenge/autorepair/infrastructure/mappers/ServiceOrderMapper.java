@@ -1,5 +1,6 @@
 package com.techchallenge.autorepair.infrastructure.mappers;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -29,6 +30,7 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderRepairJob;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrderStatusChange;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
+import com.techchallenge.autorepair.core.domain.results.AverageExecutionTimeResult;
 import com.techchallenge.autorepair.core.domain.results.FinishDiagnosisResult;
 import com.techchallenge.autorepair.core.domain.results.FinishExecutionResult;
 import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResult;
@@ -52,6 +54,7 @@ import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.Service
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderSummaryResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.ServiceOrderTrackingStatusChangeResponseModel;
+import com.techchallenge.autorepair.infrastructure.dto.database.AverageExecutionTimeDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.QuoteDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInventoryItemDbModel;
@@ -168,6 +171,12 @@ public final class ServiceOrderMapper {
 		return new ServiceOrderSummaryResult(row.id(), row.status(), row.customerId(), row.customerName(),
 				row.vehicleId(), LicensePlate.of(row.licensePlate()), row.mechanicId(), toInstant(row.openedAt()),
 				row.quoteTotalAmount() == null ? null : Money.of(row.quoteTotalAmount()));
+	}
+
+	/** O tempo médio de execução; sem nenhuma OS no período, a média continua nula. */
+	public static AverageExecutionTimeResult toDomain(AverageExecutionTimeDbModel row) {
+		return new AverageExecutionTimeResult(
+				row.averageSeconds() == null ? null : Duration.ofSeconds(row.averageSeconds()), row.serviceOrderCount());
 	}
 
 	public static FinishExecutionResponseModel toResponse(FinishExecutionResult result) {
