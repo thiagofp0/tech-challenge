@@ -37,6 +37,7 @@ import java.util.stream.Stream;
 import com.jayway.jsonpath.JsonPath;
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.entities.ServiceOrder;
+import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryItem;
 import com.techchallenge.autorepair.core.domain.enums.EmployeeRole;
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
@@ -486,7 +487,7 @@ class ServiceOrderTransactionsIntegrationTest {
 
 	/**
 	 * Duas requisições de verdade ao mesmo tempo, cada uma na sua transação, sobre as mesmas
-	 * peças/insumos (issue #44): as duas leem o estoque antes de qualquer uma gravar.
+	 * peças/insumos (issues #44 e #45): as duas leem o estoque antes de qualquer uma gravar.
 	 */
 	@Nested
 	class TwoOrdersSharingTheStock {
@@ -516,6 +517,27 @@ class ServiceOrderTransactionsIntegrationTest {
 				.andExpect(jsonPath("$.availableQuantity").value(0.0));
 		}
 
+		/** Nenhuma baixa se perde: a recusada não muda nada e, repetida, parte do estoque já baixado. */
+		@Test
+		void shouldNotLoseAnyDeductionWhenBothOrdersUseTheSamePart() throws Exception {
+			startExecutionWith(orderId, oilId);
+			startExecutionWith(otherOrderId, oilId);
+			expectStock(10, 5);
+			makeBothReadTheStockBeforeSavingIt();
+
+			expectOneDoneAndOneRefused(
+					atTheSameTime(() -> use(orderId, oilId).andReturn(), () -> use(otherOrderId, oilId).andReturn()));
+
+			// Só a baixa de 2 e o fim da reserva de 2,5 da OS atendida
+			expectStock(8, 2.5);
+			reset(inventoryItemService);
+			String refused = usageStatusOfTheOnlyPart(orderId) == InventoryItemUsageStatus.USED ? otherOrderId : orderId;
+			assertThat(usageStatusOfTheOnlyPart(refused)).isEqualTo(InventoryItemUsageStatus.RESERVED);
+			use(refused, oilId).andExpect(status().isOk());
+			expectStock(6, 0);
+			assertThat(usageStatusOfTheOnlyPart(refused)).isEqualTo(InventoryItemUsageStatus.USED);
+		}
+
 		/**
 		 * As linhas estão em ordem inversa nas duas OS. Se o estoque fosse gravado nessa ordem,
 		 * cada transação esperaria a outra e o banco cancelaria uma delas por deadlock. Com a
@@ -540,6 +562,12 @@ class ServiceOrderTransactionsIntegrationTest {
 			finishTheExecutionOf(refused).andExpect(status().isOk());
 			expectStock(parts.getFirst(), 10, 0);
 			expectStock(parts.getLast(), 10, 0);
+		}
+
+		private InventoryItemUsageStatus usageStatusOfTheOnlyPart(String serviceOrderId) {
+			List<ServiceOrderInventoryItem> lines = order(serviceOrderId).getInventoryItems();
+			assertThat(lines).hasSize(1);
+			return lines.getFirst().getUsageStatus();
 		}
 
 		private void expectOneDoneAndOneRefused(List<MvcResult> results) {
