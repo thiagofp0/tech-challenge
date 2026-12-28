@@ -58,7 +58,9 @@ migrations Flyway em `src/main/resources/db/migration`.
     ```
 
     Se nenhuma linha for afetada, falta estoque disponível (alternativa: lock
-    otimista com `@Version`, também suportado);
+    otimista com `@Version`, também suportado). **Substituído** (issue #45, 2026-12-27):
+    foi adotada a alternativa, o lock otimista pela coluna `version`
+    ([ADR-0009](0009-reserva-e-baixa-de-estoque.md));
   - tempo médio de execução com `AVG(finished_at - started_at)` numa `@Query`;
   - listagens (read models) com consultas de projeção, sem carregar o agregado
     inteiro.

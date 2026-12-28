@@ -101,6 +101,31 @@ Falta de estoque, acrescentada na issue #43 (2026-12-27), sem mudar a decisão a
   menor volta ao disponível na hora, e os itens ainda reservados são liberados no fim da
   execução.
 
+Concorrência, decidida na issue #45 (2026-12-27), sem mudar a decisão acima:
+
+- **lock otimista, sem nova tentativa automática:** toda gravação de um `InventoryItem`
+  só vale se a `version` ainda for a que foi lida. Se duas OS reservam ou baixam a mesma
+  peça ao mesmo tempo, a primeira grava, e a segunda recebe 409
+  ([ADR-0011](0011-padrao-de-erros-da-api.md)) sem que nada dela seja gravado. Ao repetir a
+  operação, ela parte do estoque atual, e as regras (como a do disponível) são conferidas
+  de novo. O `CHECK` `reserved_quantity <= on_hand_quantity` é a última proteção;
+- **trade-off aceito:** a segunda operação recebe 409 mesmo quando havia peça para as
+  duas. Numa oficina a disputa pelo mesmo item no mesmo instante é rara, e repetir basta;
+- alternativas descartadas:
+  - **nova tentativa automática:** esconderia quase todos os 409, mas obrigaria a refazer o
+    comando inteiro (leitura, regras e gravação), e um pedido enviado duas vezes por engano
+    (clique duplo) reservaria a quantidade em dobro em vez de parar no 409;
+  - **`UPDATE` condicional** (`... WHERE on_hand_quantity - reserved_quantity >= :qty`): não
+    gera conflito desnecessário, mas leva a regra do disponível para o SQL, fora da
+    Application e do construtor do `InventoryItem` ([ADR-0016](0016-applications-e-services-no-core.md),
+    [ADR-0019](0019-entidades-sem-operacoes.md));
+  - **lock pessimista** (`SELECT ... FOR UPDATE`): exige ler e conferir as regras dentro da
+    transação, ao contrário da [ADR-0024](0024-transacao-entre-agregados-pela-application.md), e
+    faz as operações esperarem umas pelas outras.
+
+`ServiceOrderTransactionsIntegrationTest` roda os dois casos com requisições simultâneas:
+duas OS reservando a última peça e duas OS usando a mesma peça.
+
 ## Consequências
 
 - **Positivas:** o estoque físico só muda quando a peça é de fato usada; o
