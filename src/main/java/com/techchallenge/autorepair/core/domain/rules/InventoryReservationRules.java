@@ -10,6 +10,8 @@ import com.techchallenge.autorepair.core.domain.entities.ServiceOrderInventoryIt
 import com.techchallenge.autorepair.core.domain.enums.InventoryItemUsageStatus;
 import com.techchallenge.autorepair.core.domain.events.InventoryItemReservationReleased;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * A resolução das reservas de peças/insumos da OS (ADR-0009), comum à reprovação do orçamento
@@ -17,10 +19,8 @@ import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
  * usada ou liberada. São funções puras: a Application busca o estoque, confere as regras do
  * comando e grava os dois agregados na mesma transação (ADR-0024).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InventoryReservationRules {
-
-	private InventoryReservationRules() {
-	}
 
 	/**
 	 * O item do estoque depois de resolvida a reserva desta linha da OS: sai a reserva inteira

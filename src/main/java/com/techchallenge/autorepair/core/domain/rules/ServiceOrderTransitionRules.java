@@ -14,6 +14,8 @@ import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.events.ServiceOrderStatusChanged;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * As transições de status da OS, comuns às Applications de cada fase (ADR-0033): recusa a
@@ -21,6 +23,7 @@ import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTr
  * e monta a OS no estado novo, com o histórico e os eventos da mudança de status. São funções
  * puras: não buscam nem gravam nada.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ServiceOrderTransitionRules {
 
 	// Dicas que completam a mensagem de transição inválida (InvalidServiceOrderTransitionException)
@@ -36,9 +39,6 @@ public final class ServiceOrderTransitionRules {
 	static final String SERVICE_ORDER_NOT_FINISHED_HINT = "O veículo só pode ser entregue depois de a OS ser "
 			+ "finalizada.";
 	static final String VEHICLE_ALREADY_DELIVERED_HINT = "O veículo já foi entregue.";
-
-	private ServiceOrderTransitionRules() {
-	}
 
 	/**
 	 * Recusa a ação que não pode partir do status atual da OS ({@link ServiceOrderAction}):

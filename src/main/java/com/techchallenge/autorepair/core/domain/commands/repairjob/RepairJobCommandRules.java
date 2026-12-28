@@ -5,16 +5,16 @@ import java.util.UUID;
 import com.techchallenge.autorepair.core.domain.entities.RepairJob;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Regras de entrada repetidas nos comandos do serviço do catálogo, para a mesma regra
  * ter a mesma mensagem em todos eles. Só olha o valor recebido, nunca dados gravados
  * (ADR-0019). Visível apenas dentro do pacote dos comandos.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class RepairJobCommandRules {
-
-	private RepairJobCommandRules() {
-	}
 
 	static void requireId(UUID repairJobId) {
 		if (repairJobId == null) {

@@ -18,6 +18,8 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.Inventor
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.InventoryItemResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.InventoryItemDbModel;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Conversões das peças e insumos: o corpo e os parâmetros das requisições viram os
@@ -25,10 +27,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.InventoryItemDbM
  * linha de {@code inventory_item} vira o {@link InventoryItem}, que valida o estado ao
  * ser construído. O preço é sempre em reais por enquanto (ADR-0015).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InventoryItemMapper {
-
-	private InventoryItemMapper() {
-	}
 
 	public static RegisterInventoryItemCommand toRegisterCommand(InventoryItemDetailsRequestModel request) {
 		return new RegisterInventoryItemCommand(request.name(), request.description(), request.type(),

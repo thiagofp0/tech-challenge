@@ -12,12 +12,15 @@ import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Monta, nos testes, uma {@link ServiceOrder} válida em qualquer status, com as datas,
  * os itens e o orçamento coerentes; cada teste muda só o campo que quer verificar. As
  * datas ficam em hora cheia para sobreviver à precisão do banco.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ServiceOrderTestBuilder {
 
 	public static final Instant OPENED_AT = Instant.parse("2026-12-19T10:00:00Z");
@@ -43,9 +46,6 @@ public final class ServiceOrderTestBuilder {
 	private boolean statusHistoryGiven;
 	private UUID openedBy = UUID.randomUUID();
 	private Long version;
-
-	private ServiceOrderTestBuilder() {
-	}
 
 	/** OS válida no status, com o orçamento aprovado quando o status depende da decisão. */
 	public static ServiceOrderTestBuilder inStatus(ServiceOrderStatus status) {

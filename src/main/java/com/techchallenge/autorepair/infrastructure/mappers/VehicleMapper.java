@@ -17,6 +17,8 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.Transfer
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.VehicleDetailsRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.VehicleResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.VehicleDbModel;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Conversões do veículo: o corpo e os parâmetros das requisições viram os comandos do
@@ -24,10 +26,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.VehicleDbModel;
  * serem criados; o {@link Vehicle} vira o corpo da resposta, e a linha de
  * {@code vehicle} vira o {@link Vehicle}.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class VehicleMapper {
-
-	private VehicleMapper() {
-	}
 
 	public static RegisterVehicleCommand toRegisterCommand(RegisterVehicleRequestModel request) {
 		return new RegisterVehicleCommand(request.customerId(), LicensePlate.of(request.licensePlate()),

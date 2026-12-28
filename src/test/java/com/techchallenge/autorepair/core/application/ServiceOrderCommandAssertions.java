@@ -15,14 +15,14 @@ import com.techchallenge.autorepair.core.domain.enums.ServiceOrderAction;
 import com.techchallenge.autorepair.core.domain.enums.ServiceOrderStatus;
 import com.techchallenge.autorepair.core.domain.exceptions.InvalidServiceOrderTransitionException;
 import com.techchallenge.autorepair.core.services.DomainEventService;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.mockito.ArgumentCaptor;
 
 /** O que os testes das Applications da OS conferem em comum: eventos, histórico e transições recusadas. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ServiceOrderCommandAssertions {
-
-	private ServiceOrderCommandAssertions() {
-	}
 
 	/** Os eventos que o comando publicou, na ordem, depois de gravar (ADR-0031). */
 	@SuppressWarnings("unchecked")

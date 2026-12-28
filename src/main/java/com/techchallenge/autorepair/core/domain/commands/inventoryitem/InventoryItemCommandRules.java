@@ -4,16 +4,16 @@ import java.util.UUID;
 
 import com.techchallenge.autorepair.core.domain.entities.InventoryItem;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Regras de entrada repetidas nos comandos de peça/insumo, para a mesma regra ter a
  * mesma mensagem em todos eles. Só olha o valor recebido, nunca dados gravados
  * (ADR-0019). Visível apenas dentro do pacote dos comandos.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class InventoryItemCommandRules {
-
-	private InventoryItemCommandRules() {
-	}
 
 	static void requireId(UUID inventoryItemId) {
 		if (inventoryItemId == null) {

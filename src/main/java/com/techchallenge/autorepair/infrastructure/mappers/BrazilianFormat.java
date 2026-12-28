@@ -8,12 +8,15 @@ import java.util.Locale;
 
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Formatos brasileiros dos textos que o cliente lê (o e-mail e a página de decisão do
  * orçamento), para os dois mostrarem os mesmos valores do mesmo jeito. A API JSON não usa
  * estes formatos: ela devolve os valores crus.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrazilianFormat {
 
 	private static final Locale PT_BR = Locale.of("pt", "BR");
@@ -23,9 +26,6 @@ public final class BrazilianFormat {
 
 	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm", PT_BR)
 		.withZone(SHOP_ZONE);
-
-	private BrazilianFormat() {
-	}
 
 	/** Valor em reais no formato brasileiro, como "R$ 1.234,50" (até 3 casas, ADR-0015). */
 	public static String money(Money money) {

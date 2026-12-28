@@ -6,16 +6,16 @@ import com.techchallenge.autorepair.core.domain.entities.Vehicle;
 import com.techchallenge.autorepair.core.domain.exceptions.DomainException;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.ModelYear;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Regras de entrada repetidas nos comandos do veículo, para a mesma regra ter a mesma
  * mensagem em todos eles. Só olha o valor recebido, nunca dados gravados (ADR-0019).
  * Visível apenas dentro do pacote dos comandos.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class VehicleCommandRules {
-
-	private VehicleCommandRules() {
-	}
 
 	static void requireId(UUID vehicleId) {
 		if (vehicleId == null) {

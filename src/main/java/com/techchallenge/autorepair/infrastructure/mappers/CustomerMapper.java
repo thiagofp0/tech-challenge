@@ -16,6 +16,8 @@ import com.techchallenge.autorepair.core.domain.valueobjects.PhoneNumber;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.CustomerDetailsRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.CustomerResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.CustomerDbModel;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Conversões do cliente: o corpo e os parâmetros das requisições viram os comandos do
@@ -23,10 +25,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.CustomerDbModel;
  * validam ao serem criados; o {@link Customer} vira o corpo da resposta, e a linha de
  * {@code customer} vira o {@link Customer}.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CustomerMapper {
-
-	private CustomerMapper() {
-	}
 
 	public static RegisterCustomerCommand toRegisterCommand(CustomerDetailsRequestModel request) {
 		return new RegisterCustomerCommand(request.name(),

@@ -15,6 +15,8 @@ import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.RepairJo
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.RepairJobResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.RepairJobDbModel;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Conversões do serviço do catálogo: o corpo e os parâmetros das requisições viram os
@@ -22,10 +24,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.RepairJobDbModel
  * {@code repair_job} vira o {@link RepairJob}, que valida o estado ao ser construído. O
  * preço é sempre em reais por enquanto (ADR-0015).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RepairJobMapper {
-
-	private RepairJobMapper() {
-	}
 
 	public static RegisterRepairJobCommand toRegisterCommand(RepairJobDetailsRequestModel request) {
 		return new RegisterRepairJobCommand(request.name(), request.description(), Money.of(request.price()));

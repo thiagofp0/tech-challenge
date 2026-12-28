@@ -58,6 +58,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderInve
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderRepairJobDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderStatusChangeDbModel;
 import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSummaryDbModel;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Conversões da ordem de serviço: os pedidos (abertura, inclusão de serviço e de
@@ -69,10 +71,8 @@ import com.techchallenge.autorepair.infrastructure.dto.database.ServiceOrderSumm
  * As datas são {@link Instant} no domínio e {@code TIMESTAMPTZ} (em UTC) no banco; os
  * valores são sempre em reais por enquanto (ADR-0015).
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ServiceOrderMapper {
-
-	private ServiceOrderMapper() {
-	}
 
 	/**
 	 * Converte o pedido no comando, com o funcionário que abre a OS; o documento e a placa

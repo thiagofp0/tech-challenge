@@ -17,16 +17,16 @@ import com.techchallenge.autorepair.core.domain.enums.QuoteStatus;
 import com.techchallenge.autorepair.core.domain.results.QuoteReviewResult;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel.Line;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.QuoteReviewResponseModel;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Conversões da página de decisão do orçamento: o token e a decisão recebidos no link ou
  * no formulário viram comandos, e o {@link QuoteReviewResult} vira o modelo da página. Sem regra
  * de negócio: os comandos validam o que receberam.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class QuoteDecisionMapper {
-
-	private QuoteDecisionMapper() {
-	}
 
 	public static ReviewQuoteCommand toReviewCommand(String decisionToken) {
 		return new ReviewQuoteCommand(decisionToken);
