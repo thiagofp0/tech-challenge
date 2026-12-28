@@ -105,7 +105,7 @@
 - [x] Garantir a consistência entre estoque e OS dentro da mesma transação
 - [x] Tratar a concorrência na baixa de estoque (ex.: duas OS usando a mesma peça)
 - [x] Implementar o cálculo do tempo médio de execução dos serviços
-- [ ] Expor o endpoint de monitoramento do tempo médio
+- [x] Expor o endpoint de monitoramento do tempo médio
 - [ ] Escrever os testes do estoque e do relatório
 
 ## Fase 6: Qualidade e vulnerabilidades

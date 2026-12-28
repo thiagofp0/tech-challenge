@@ -1,7 +1,10 @@
 package com.techchallenge.autorepair.infrastructure.mappers;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -14,6 +17,7 @@ import com.techchallenge.autorepair.core.domain.base.query.pagination.Pagination
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddInventoryItemCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddRequestedRepairJobCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.AddUnrequestedRepairJobCommand;
+import com.techchallenge.autorepair.core.domain.commands.serviceorder.CalculateAverageExecutionTimeCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.CheckServiceOrderStatusCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.DeliverVehicleCommand;
 import com.techchallenge.autorepair.core.domain.commands.serviceorder.FinishDiagnosisCommand;
@@ -37,12 +41,14 @@ import com.techchallenge.autorepair.core.domain.results.ServiceOrderSummaryResul
 import com.techchallenge.autorepair.core.domain.valueobjects.CustomerDocument;
 import com.techchallenge.autorepair.core.domain.valueobjects.LicensePlate;
 import com.techchallenge.autorepair.core.domain.valueobjects.Money;
+import com.techchallenge.autorepair.core.domain.valueobjects.Period;
 import com.techchallenge.autorepair.core.domain.valueobjects.Quantity;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddInventoryItemRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.AddRepairJobRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.OpenServiceOrderRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.ServiceOrderStatusQueryRequestModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.requestmodel.UseInventoryItemRequestModel;
+import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.AverageExecutionTimeResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishDiagnosisResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.FinishExecutionResponseModel;
 import com.techchallenge.autorepair.infrastructure.dto.api.responsemodel.MoneyResponseModel;
@@ -76,6 +82,9 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ServiceOrderMapper {
+
+	private static final BigDecimal SECONDS_PER_HOUR = BigDecimal.valueOf(3600);
+	private static final int HOURS_SCALE = 2;
 
 	/**
 	 * Converte o pedido no comando, com o funcionário que abre a OS; o documento e a placa
@@ -171,6 +180,23 @@ public final class ServiceOrderMapper {
 		return new ServiceOrderSummaryResult(row.id(), row.status(), row.customerId(), row.customerName(),
 				row.vehicleId(), LicensePlate.of(row.licensePlate()), row.mechanicId(), toInstant(row.openedAt()),
 				row.quoteTotalAmount() == null ? null : Money.of(row.quoteTotalAmount()));
+	}
+
+	/** Converte as datas da consulta do tempo médio no comando; o {@link Period} as valida. */
+	public static CalculateAverageExecutionTimeCommand toCalculateAverageExecutionTimeCommand(LocalDate startDate,
+			LocalDate endDate) {
+		return new CalculateAverageExecutionTimeCommand(new Period(startDate, endDate));
+	}
+
+	/** A API mostra a média em horas; sem nenhuma OS no período, ela continua nula. */
+	public static AverageExecutionTimeResponseModel toResponse(AverageExecutionTimeResult result) {
+		return new AverageExecutionTimeResponseModel(
+				result.averageExecutionTime() == null ? null : toHours(result.averageExecutionTime()),
+				result.serviceOrderCount());
+	}
+
+	private static BigDecimal toHours(Duration duration) {
+		return BigDecimal.valueOf(duration.toSeconds()).divide(SECONDS_PER_HOUR, HOURS_SCALE, RoundingMode.HALF_UP);
 	}
 
 	/** O tempo médio de execução; sem nenhuma OS no período, a média continua nula. */

@@ -20,6 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -362,6 +364,62 @@ class ServiceOrderControllerIntegrationTest {
 
 		private RequestPostProcessor mechanicToken() {
 			return jwt().jwt(token -> token.subject(mechanicId.toString()).claim("role", EmployeeRole.MECHANIC.name()));
+		}
+
+	}
+
+	/**
+	 * Tempo médio de execução (issue #47). As execuções terminam em 2101, porque o banco tem
+	 * as OS de todos os testes: nenhum outro grava OS nesse ano.
+	 */
+	@Nested
+	class AverageExecutionTime {
+
+		private static final String AVERAGE_PATH = PATH + "/average-execution-time";
+
+		@Test
+		void shouldAverageTheExecutionsFinishedInThePeriodInHours() throws Exception {
+			saveExecuted("2101-05-01T03:00:00Z", Duration.ofHours(1));
+			saveExecuted("2101-06-01T02:59:59Z", Duration.ofHours(2));
+			// Já é 1º de junho no fuso da oficina: fica fora de maio
+			saveExecuted("2101-06-01T03:00:00Z", Duration.ofHours(10));
+
+			average("2101-05-01", "2101-05-31").andExpect(status().isOk())
+				.andExpect(jsonPath("$.averageExecutionTimeInHours").value(1.5))
+				.andExpect(jsonPath("$.serviceOrderCount").value(2));
+		}
+
+		@Test
+		void shouldShowNoAverageWhenNoExecutionFinishedInThePeriod() throws Exception {
+			average("2101-01-01", "2101-01-31").andExpect(status().isOk())
+				.andExpect(content().json("{\"averageExecutionTimeInHours\": null, \"serviceOrderCount\": 0}"));
+		}
+
+		@Test
+		void shouldRequireAToken() throws Exception {
+			mockMvc.perform(get(AVERAGE_PATH)).andExpect(status().isUnauthorized());
+		}
+
+		private ResultActions average(String startDate, String endDate) throws Exception {
+			return mockMvc
+				.perform(get(AVERAGE_PATH).param("startDate", startDate).param("endDate", endDate).with(token()));
+		}
+
+		/** Grava uma OS finalizada, de um veículo novo, com a execução terminada no momento informado. */
+		private void saveExecuted(String executionFinishedAt, Duration executionTime) {
+			Instant finishedAt = Instant.parse(executionFinishedAt);
+			ServiceOrderTestBuilder executed = ServiceOrderTestBuilder.inStatus(ServiceOrderStatus.FINISHED)
+				.customerId(customerId)
+				.vehicleId(ServiceOrderTestFixtures.insertVehicle(jdbcClient, customerId))
+				.mechanicId(ServiceOrderTestFixtures.insertMechanic(jdbcClient))
+				.openedBy(attendantId)
+				.executionStartedAt(finishedAt.minus(executionTime))
+				.executionFinishedAt(finishedAt)
+				.finishedAt(finishedAt);
+			executed.repairJobs().forEach(job -> ServiceOrderTestFixtures.insertRepairJob(jdbcClient, job.getRepairJobId()));
+			executed.inventoryItems()
+				.forEach(item -> ServiceOrderTestFixtures.insertInventoryItem(jdbcClient, item.getInventoryItemId()));
+			serviceOrderRepository.save(executed.build());
 		}
 
 	}
